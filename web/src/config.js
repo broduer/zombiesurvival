@@ -491,6 +491,233 @@ export const WEAPONS = {
   }),
 };
 
+// ---------- Weapon components, assembly variants & scrap ----------
+export const COMPONENTS = {
+  barrel: {
+    id: 'barrel',
+    name: 'Modular Barrel',
+    icon: 'barrel',
+    color: '#c9a35a',
+    desc: 'A spare gun barrel. Used to build long-barreled weapon variants.',
+  },
+  sawblade: {
+    id: 'sawblade',
+    name: 'Saw Blade',
+    icon: 'sawblade',
+    color: '#b8c2cc',
+    desc: 'A sharp saw blade. Used to graft cutting edges onto melee weapons.',
+  },
+  energy_core: {
+    id: 'energy_core',
+    name: 'Energy Core',
+    icon: 'energy',
+    color: '#5ad2d8',
+    desc: 'A humming energy cell. Used to charge weapons with extra punch.',
+  },
+  propane: {
+    id: 'propane',
+    name: 'Propane Canister',
+    icon: 'propane',
+    color: '#f07b41',
+    desc: 'A volatile canister. Used to soup up shotguns and heavy handguns.',
+  },
+};
+
+export const COMPONENT_ORDER = ['barrel', 'sawblade', 'energy_core', 'propane'];
+
+export const WEAPON_VARIANTS = {};
+const VARIANT_ORDER = [];
+
+function registerVariant(id, baseId, component, overrides, price) {
+  const base = WEAPONS[baseId];
+  if (!base) return;
+  const variant = {
+    ...base,
+    ...overrides,
+    id,
+    price,
+    worth: 0,
+    unlock: 1,
+    isVariant: true,
+    variantOf: baseId,
+    component,
+  };
+  WEAPONS[id] = variant;
+  WEAPON_VARIANTS[id] = variant;
+  VARIANT_ORDER.push(id);
+}
+
+// Barrels: long-barreled firearms
+registerVariant(
+  'v_longslide',
+  'battleaxe_pistol',
+  'barrel',
+  {
+    name: "'Battleaxe II' Longslide",
+    desc: 'A modular barrel stretched into a longslide. Harder hitting and more accurate, with extra kick.',
+    dmg: 30,
+    clip: 15,
+    spread: 1.8,
+    reload: 1.25,
+    knock: 95,
+    delay: 0.22,
+    icon: 'pistol',
+    sfx: 'pistol',
+  },
+  55
+);
+registerVariant(
+  'v_breacher',
+  'blaster',
+  'barrel',
+  {
+    name: "'Breacher' Long Blaster",
+    desc: 'A long-barreled breacher shotgun: tighter spread, an extra shell and much longer reach.',
+    dmg: 10,
+    pellets: 9,
+    clip: 6,
+    spread: 7,
+    range: 440,
+    reload: 2.2,
+    delay: 0.85,
+    knock: 65,
+    icon: 'shotgun',
+    sfx: 'shotgun',
+  },
+  65
+);
+
+// Saw blades: bladed melee conversions
+registerVariant(
+  'v_sawhack',
+  'axe',
+  'sawblade',
+  {
+    name: "'Sawhack' Axe",
+    desc: 'A saw blade lashed to an axe head. Wide, brutal swings that cleave through two zombies.',
+    dmg: 74,
+    delay: 0.84,
+    arc: 1.9,
+    cleave: 2,
+    knock: 230,
+    range: 50,
+    icon: 'melee',
+    sfx: 'heavy',
+  },
+  65
+);
+registerVariant(
+  'v_ripsaw',
+  'crowbar',
+  'sawblade',
+  {
+    name: "'Ripsaw' Crowbar",
+    desc: 'Jagged teeth welded along the crowbar. Faster tearing and wider reach, still lethal to headcrabs.',
+    dmg: 48,
+    delay: 0.56,
+    range: 50,
+    arc: 1.65,
+    cleave: 2,
+    knock: 200,
+    headcrabMul: 5,
+    icon: 'melee',
+    sfx: 'swing',
+  },
+  45
+);
+
+// Energy cores: charged firearms
+registerVariant(
+  'v_ion',
+  'glock3',
+  'energy_core',
+  {
+    name: "'Ion' Glock 3",
+    desc: 'An energy core feeds the three-round burst: harder hits, a bigger magazine and ricocheting rounds.',
+    dmg: 18,
+    clip: 24,
+    ricochet: true,
+    spread: 5,
+    reload: 1.4,
+    icon: 'pistol',
+    sfx: 'pistol',
+  },
+  65
+);
+registerVariant(
+  'v_volt',
+  'akbar',
+  'energy_core',
+  {
+    name: "'Volt' Akbar",
+    desc: 'A charged assault rifle with a larger magazine, tighter grouping and heavy knockback.',
+    dmg: 27,
+    clip: 36,
+    spread: 1.8,
+    reload: 1.45,
+    knock: 95,
+    icon: 'rifle',
+    sfx: 'rifle',
+  },
+  95
+);
+registerVariant(
+  'v_gauss',
+  'crossbow',
+  'energy_core',
+  {
+    name: "'Gauss' Impaler",
+    desc: 'An electrified impaler: faster, harder-hitting bolts that skewer through even more zombies.',
+    dmg: 125,
+    speed: 920,
+    pierce: 5,
+    reload: 1.6,
+    icon: 'crossbow',
+    sfx: 'crossbow',
+  },
+  100
+);
+
+// Propane canisters: volatile shotguns and heavy handguns
+registerVariant(
+  'v_incinerator',
+  'sawedoff',
+  'propane',
+  {
+    name: "'Incinerator' Sawed-Off",
+    desc: 'A propane-fed sawed-off: three punishing blasts with a hotter and wider spread of shot.',
+    dmg: 15,
+    pellets: 9,
+    clip: 3,
+    spread: 8.5,
+    delay: 0.62,
+    reload: 1.9,
+    range: 350,
+    knock: 120,
+    icon: 'shotgun',
+    sfx: 'shotgun',
+  },
+  65
+);
+registerVariant(
+  'v_firecracker',
+  'magnum',
+  'propane',
+  {
+    name: "'Firecracker' Magnum",
+    desc: 'Propane-charged hand cannon rounds with extra knockback and an extra chamber.',
+    dmg: 70,
+    clip: 7,
+    knock: 240,
+    spread: 1.5,
+    icon: 'pistol',
+    sfx: 'heavyPistol',
+  },
+  65
+);
+
+export const WEAPON_VARIANT_ORDER = VARIANT_ORDER;
+
 // Tools are the "third slot" in the starting loadout.
 export const TOOLS = {
   tool_barricade: {

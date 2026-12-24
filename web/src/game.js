@@ -32,6 +32,8 @@ import {
   ENDLESS_PERK_INTERVAL,
   ENDLESS_PERKS,
   ENDLESS_PERK_ORDER,
+  COMPONENTS,
+  COMPONENT_ORDER,
 } from './config.js';
 import {
   clamp,
@@ -43,6 +45,7 @@ import {
   angleDiff,
   approachAngle,
   weightedPick,
+  saveProfile,
 } from './utils.js';
 import { getMap } from './maps.js';
 
@@ -252,6 +255,8 @@ export class Game {
       gun: null,
       melee: WEAPONS.crowbar,
       ammoReserves: { pistol: 0, shotgun: 0, smg: 0, rifle: 0, bolts: 0 },
+      components: { barrel: 0, sawblade: 0, energy_core: 0, propane: 0 },
+      scrap: 0,
       boards: 3,
       medCharges: 1,
       rations: 1,
@@ -2562,12 +2567,106 @@ export class Game {
       this.spawnPickup(z.x - 14, z.y, 'health');
       this.spawnPickup(z.x + 14, z.y, 'ammo');
       this.spawnPickup(z.x, z.y + 16, 'points');
+      this.spawnComponentPickup(z.x, z.y - 16);
       return;
     }
     const roll = Math.random();
     if (roll < 0.1) this.spawnPickup(z.x, z.y, 'ammo');
     else if (roll < 0.16) this.spawnPickup(z.x, z.y, 'health');
     else if (roll < 0.19) this.spawnPickup(z.x, z.y, 'points');
+    else if (roll < 0.27) this.spawnComponentPickup(z.x, z.y);
+  }
+
+  spawnComponentPickup(x, y, componentId) {
+    const id = componentId && COMPONENTS[componentId] ? componentId : pick(COMPONENT_ORDER);
+    this.spawnPickup(x + rand(-6, 6), y + rand(-6, 6), 'comp_' + id);
+  }
+
+  // ---------- Workbench: crafting, scrapping & scrap discounts ----------
+  getScrapDiscount(cost) {
+    const scrap = this.player?.scrap || 0;
+    const discount = Math.min(scrap, Math.floor(cost * 0.5));
+    return { finalCost: Math.max(0, cost - discount), discount };
+  }
+
+  getScrapValue(def) {
+    if (!def) return 0;
+    if (def.isVariant) return Math.max(6, Math.round((def.price || 40) / 4));
+    return Math.max(3, Math.round((def.price || def.worth || 15) / 5));
+  }
+
+  craftVariant(variantId) {
+    const deny = (msg) => {
+      this.audio.deny();
+      return { ok: false, msg };
+    };
+    if (this.mode !== 'survivor' || !this.player) return deny('Workbench unavailable');
+    const p = this.player;
+    const def = WEAPONS[variantId];
+    if (!def || !def.isVariant) return deny('Unknown assembly recipe');
+    const comp = COMPONENTS[def.component];
+    const have = p.components?.[def.component] || 0;
+    if (have <= 0) return deny(`Need ${comp?.name || 'a component'}`);
+    const baseDef = WEAPONS[def.variantOf];
+    if (def.class === 'gun') {
+      if (!p.gun || p.gun.def.id !== def.variantOf) return deny(`Equip ${baseDef.name} first`);
+      p.components[def.component] = have - 1;
+      p.weapons.gun = variantId;
+      p.gun = { def, clip: def.clip };
+      p.activeSlot = 'gun';
+      p.reloading = false;
+      p.attackCd = 0.15;
+    } else {
+      if (p.weapons.melee !== def.variantOf) return deny(`Equip ${baseDef.name} first`);
+      p.components[def.component] = have - 1;
+      p.weapons.melee = variantId;
+      p.melee = def;
+      p.activeSlot = 'melee';
+      p.reloading = false;
+      p.attackCd = 0.15;
+    }
+    this.profile.craftedVariants = this.profile.craftedVariants || {};
+    const isNew = !this.profile.craftedVariants[variantId];
+    this.profile.craftedVariants[variantId] = true;
+    saveProfile(this.profile);
+    this.audio.build();
+    this.audio.buy();
+    this.hooks.notify?.(`Assembled ${def.name}!${isNew ? ' Variant catalogued in your profile.' : ''}`, 'gold');
+    this.addFloating(p.x, p.y - 26, 'ASSEMBLED', '#ffd98a', true);
+    return { ok: true, msg: `Assembled ${def.name}` };
+  }
+
+  scrapWeapon(slot) {
+    const deny = (msg) => {
+      this.audio.deny();
+      return { ok: false, msg };
+    };
+    if (this.mode !== 'survivor' || !this.player) return deny('Workbench unavailable');
+    const p = this.player;
+    let def = null;
+    if (slot === 'gun') {
+      if (!p.gun) return deny('No firearm equipped');
+      def = p.gun.def;
+      p.gun = null;
+      p.weapons.gun = null;
+      p.reloading = false;
+      p.activeSlot = 'melee';
+      p.attackCd = 0.15;
+    } else {
+      if (!p.weapons.melee || p.weapons.melee === 'fists') return deny('No melee weapon to dismantle');
+      def = p.melee || WEAPONS[p.weapons.melee];
+      p.weapons.melee = 'fists';
+      p.melee = WEAPONS.fists;
+      p.activeSlot = 'melee';
+      p.reloading = false;
+      p.attackCd = 0.15;
+    }
+    const value = this.getScrapValue(def);
+    p.scrap = (p.scrap || 0) + value;
+    this.audio.build();
+    this.hooks.notify?.(`Dismantled ${def.name} into ${value} scrap`, 'teal');
+    this.addFloating(p.x, p.y - 26, `+${value} SCRAP`, '#9fe4ea', false);
+    return { ok: true, msg: `Dismantled ${def.name} for ${value} scrap` };
   }
 
   // ---------- Points / shop ----------
@@ -2606,37 +2705,47 @@ export class Game {
       this.audio.deny();
       return { ok: false, msg };
     };
+    const charge = (baseCost) => {
+      const { finalCost, discount } = this.getScrapDiscount(baseCost);
+      if (this.points < finalCost) return null;
+      this.points -= finalCost;
+      this.stats.pointsSpent += finalCost;
+      if (discount > 0) p.scrap = Math.max(0, (p.scrap || 0) - discount);
+      return { paid: finalCost, discount };
+    };
+    const done = (msg, info) => {
+      this.audio.buy();
+      return {
+        ok: true,
+        msg: info && info.discount > 0 ? `${msg} (−${info.discount} scrap)` : msg,
+      };
+    };
     // Weapons
     const weapon = WEAPONS[id];
     if (weapon && weapon.price !== null && weapon.price !== undefined && weapon.price > 0) {
-      if (this.points < weapon.price) return deny('Not enough points');
       if (weapon.class === 'melee') {
         if (p.weapons.melee === id) return deny('Already equipped');
-        this.points -= weapon.price;
-        this.stats.pointsSpent += weapon.price;
+        const info = charge(weapon.price);
+        if (!info) return deny('Not enough points');
         p.weapons.melee = id;
         p.melee = weapon;
         p.activeSlot = 'melee';
         p.reloading = false;
         p.attackCd = 0.15;
-        this.audio.buy();
-        return { ok: true, msg: `Equipped ${weapon.name}` };
+        return done(`Equipped ${weapon.name}`, info);
       }
       if (weapon.class === 'gun') {
         if (p.gun && p.gun.def.id === id && p.gun.clip >= weapon.clip) {
           // allow buying for a refill + reserve top-up
-          if (this.points < weapon.price) return deny('Not enough points');
-          this.points -= weapon.price;
-          this.stats.pointsSpent += weapon.price;
+          const info = charge(weapon.price);
+          if (!info) return deny('Not enough points');
           p.gun.clip = weapon.clip;
           const cap = this.maxReserve(weapon.ammo);
           p.ammoReserves[weapon.ammo] = Math.min(cap, p.ammoReserves[weapon.ammo] + Math.round(cap * 0.5));
-          this.audio.buy();
-          return { ok: true, msg: `Refilled ${weapon.name}` };
+          return done(`Refilled ${weapon.name}`, info);
         }
-        if (this.points < weapon.price) return deny('Not enough points');
-        this.points -= weapon.price;
-        this.stats.pointsSpent += weapon.price;
+        const info = charge(weapon.price);
+        if (!info) return deny('Not enough points');
         p.weapons.gun = id;
         p.gun = { def: weapon, clip: weapon.clip };
         const cap = this.maxReserve(weapon.ammo);
@@ -2644,8 +2753,7 @@ export class Game {
         p.activeSlot = 'gun';
         p.reloading = false;
         p.attackCd = 0.18;
-        this.audio.buy();
-        return { ok: true, msg: `Equipped ${weapon.name}` };
+        return done(`Equipped ${weapon.name}`, info);
       }
     }
     // Ammo
@@ -2653,39 +2761,33 @@ export class Game {
     if (ammoItem) {
       const cap = this.maxReserve(ammoItem.ammo);
       if (p.ammoReserves[ammoItem.ammo] >= cap) return deny('Ammo already full');
-      if (this.points < ammoItem.cost) return deny('Not enough points');
-      this.points -= ammoItem.cost;
-      this.stats.pointsSpent += ammoItem.cost;
+      const info = charge(ammoItem.cost);
+      if (!info) return deny('Not enough points');
       p.ammoReserves[ammoItem.ammo] = Math.min(cap, p.ammoReserves[ammoItem.ammo] + ammoItem.amount);
-      this.audio.buy();
-      return { ok: true, msg: `Bought ${ammoItem.name}` };
+      return done(`Bought ${ammoItem.name}`, info);
     }
     // Supplies
     const supply = SHOP_SUPPLIES.find((s) => s.id === id);
     if (supply) {
-      if (this.points < supply.cost) return deny('Not enough points');
-      this.points -= supply.cost;
-      this.stats.pointsSpent += supply.cost;
+      const info = charge(supply.cost);
+      if (!info) return deny('Not enough points');
       if (id === 'supply_boards') p.boards += 4;
       else if (id === 'supply_medkit') p.medCharges += 2;
       else if (id === 'supply_rations') p.rations += 2;
       else if (id === 'supply_grenade') p.grenades += 1;
       else if (id === 'supply_turret') p.turretKits += 1;
-      this.audio.buy();
-      return { ok: true, msg: `Bought ${supply.name}` };
+      return done(`Bought ${supply.name}`, info);
     }
     // Trinkets
     const trinket = TRINKETS[id];
     if (trinket) {
       if (p.trinkets.includes(id)) return deny('Already own this trinket');
       if (p.trinkets.length >= MAX_TRINKETS_IN_RUN) return deny('Trinket slots full (3 max)');
-      if (this.points < trinket.price) return deny('Not enough points');
-      this.points -= trinket.price;
-      this.stats.pointsSpent += trinket.price;
+      const info = charge(trinket.price);
+      if (!info) return deny('Not enough points');
       p.trinkets.push(id);
       this.recomputeMultipliers(false);
-      this.audio.buy();
-      return { ok: true, msg: `Installed ${trinket.name}` };
+      return done(`Installed ${trinket.name}`, info);
     }
     return deny('Unknown item');
   }
@@ -3611,6 +3713,14 @@ export class Game {
         } else if (pk.type === 'points') {
           this.addPoints(12, p.x, p.y - 24, false);
           this.hooks.notify?.('Found a cache of points! +12', 'gold');
+        } else if (pk.type.startsWith('comp_')) {
+          const cid = pk.type.slice(5);
+          const comp = COMPONENTS[cid];
+          if (!comp) continue;
+          if (!p.components) p.components = {};
+          p.components[cid] = (p.components[cid] || 0) + 1;
+          this.addFloating(p.x, p.y - 24, comp.name, '#9fe4ea', false);
+          this.hooks.notify?.(`Salvaged component: ${comp.name}`, 'teal');
         }
         this.audio.pickup();
         this.pickups.splice(i, 1);

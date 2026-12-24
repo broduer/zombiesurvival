@@ -1,6 +1,6 @@
 // Canvas renderer: pre-rendered maps, atmospheric lighting, characters and effects.
 
-import { TILE } from './config.js';
+import { TILE, COMPONENTS } from './config.js';
 import { clamp, seededRng, hashString } from './utils.js';
 
 const MAP_SCALE = 2;
@@ -1210,6 +1210,70 @@ export class Renderer {
         ctx.fillStyle = '#c53a3a';
         ctx.fillRect(-2, -6, 4, 12);
         ctx.fillRect(-6, -2, 12, 4);
+      } else if (p.type.startsWith('comp_')) {
+        const cid = p.type.slice(5);
+        const comp = COMPONENTS[cid] || { color: '#9fe4ea' };
+        const col = comp.color;
+        ctx.strokeStyle = `rgba(255,255,255,${0.28 + Math.sin(t * 6 + p.seed) * 0.12})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.stroke();
+        if (cid === 'barrel') {
+          ctx.fillStyle = '#8a6a3c';
+          this.roundRect(ctx, -8, -6, 16, 12, 3);
+          ctx.fill();
+          ctx.fillStyle = '#d2a760';
+          ctx.fillRect(-6, -3, 12, 2);
+          ctx.fillRect(-6, 2, 12, 2);
+          ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+          ctx.lineWidth = 1.4;
+          this.roundRect(ctx, -8, -6, 16, 12, 3);
+          ctx.stroke();
+        } else if (cid === 'sawblade') {
+          ctx.fillStyle = '#b8c2cc';
+          ctx.beginPath();
+          for (let i = 0; i < 12; i++) {
+            const rr = i % 2 === 0 ? 10 : 7.5;
+            const a = (i / 12) * Math.PI * 2 + t * 0.6;
+            const x = Math.cos(a) * rr;
+            const y = Math.sin(a) * rr;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#3a4148';
+          ctx.beginPath();
+          ctx.arc(0, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (cid === 'energy_core') {
+          ctx.fillStyle = 'rgba(90,210,216,0.35)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#5ad2d8';
+          ctx.beginPath();
+          ctx.arc(0, 0, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#e7ffff';
+          ctx.beginPath();
+          ctx.arc(-1.5, -1.5, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#c0562c';
+          this.roundRect(ctx, -6, -8, 12, 16, 4);
+          ctx.fill();
+          ctx.fillStyle = '#f59a55';
+          ctx.fillRect(-6, -7, 12, 3);
+          ctx.fillStyle = '#3a2a20';
+          ctx.fillRect(-2, -11, 4, 4);
+          ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+          ctx.lineWidth = 1.4;
+          this.roundRect(ctx, -6, -8, 12, 16, 4);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       } else {
         ctx.fillStyle = '#f0b541';
         ctx.beginPath();

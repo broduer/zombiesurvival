@@ -94,6 +94,7 @@ export function defaultProfile() {
     totalPoints: 0,
     bestWave: {},
     endlessBest: {},
+    craftedVariants: {},
     settings: {
       sfx: 0.75,
       music: 0.45,
@@ -118,6 +119,7 @@ export function loadProfile() {
       ...data,
       bestWave: { ...(data.bestWave || {}) },
       endlessBest: { ...(data.endlessBest || {}) },
+      craftedVariants: { ...(data.craftedVariants || {}) },
       settings: { ...base.settings, ...(data.settings || {}) },
     };
   } catch (err) {

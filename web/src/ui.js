@@ -25,6 +25,10 @@ import {
   ENDLESS_PERKS,
   ENDLESS_PERK_ORDER,
   ENDLESS_PERK_INTERVAL,
+  COMPONENTS,
+  COMPONENT_ORDER,
+  WEAPON_VARIANTS,
+  WEAPON_VARIANT_ORDER,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -98,6 +102,18 @@ function iconSvg(name) {
       return base + '<path d="M4 3c4 3 7 7 9 13l-2 1C9 11 6 7 3 5zm6-1c3 3 5 7 6 12l-2 1c-1-4-3-8-6-11zm6 0c2 3 3 6 3 10l-2 1c0-4-1-7-3-10z"/></svg>';
     case 'evolution':
       return base + '<path d="M12 2l7 6h-4v7h4l-7 7-7-7h4V8H5zm-2 8v5l2 2 2-2v-5z"/></svg>';
+    case 'barrel':
+      return base + '<path d="M6 5h12v14H6zM4 8h2v2H4zm0 6h2v2H4zm14-6h2v2h-2zm0 6h2v2h-2zM9 3h6v2H9z" fill-rule="evenodd"/></svg>';
+    case 'sawblade':
+      return base + '<path d="M12 2l2.2 3.1 3.6-1.2 1 3.7 3.7 1-1.2 3.6L22 12l-3.1 2.2 1.2 3.6-3.7 1-1 3.7-3.6-1.2L12 22l-2.2-3.1-3.6 1.2-1-3.7-3.7-1 1.2-3.6L2 12l3.1-2.2-1.2-3.6 3.7-1 1-3.7 3.6 1.2zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>';
+    case 'energy':
+      return base + '<path d="M12 2l6 6-6 14L6 8zm0 4.5L8.7 9.8 12 17.5l3.3-7.7z"/></svg>';
+    case 'propane':
+      return base + '<path d="M9 4h6v2h-6zm-2 3h10v13H7zm3 3v7h4v-7zm1-7h2V1h-2z"/></svg>';
+    case 'workbench':
+      return base + '<path d="M3 6h18v4H3zm2 6h5v7H5zm7 0h7v2h-7zm0 4h7v2h-7z"/></svg>';
+    case 'scrap':
+      return base + '<path d="M4 6l5 2-2 5 5-2 1 5 4-5 3 2-6 8-2-4-5 2 1-5-5 1z"/></svg>';
     case 'none':
       return base + '<path d="M5 12h14v2H5z"/></svg>';
     default:
@@ -494,9 +510,9 @@ export class UI {
     const groups = [
       {
         name: 'Melee weapons',
-        items: Object.values(WEAPONS).filter((w) => w.class === 'melee' && w.id !== 'fists' && (w.worth > 0 || w.price !== null)),
+        items: Object.values(WEAPONS).filter((w) => !w.isVariant && w.class === 'melee' && w.id !== 'fists' && (w.worth > 0 || w.price !== null)),
       },
-      { name: 'Firearms', items: Object.values(WEAPONS).filter((w) => w.class === 'gun') },
+      { name: 'Firearms', items: Object.values(WEAPONS).filter((w) => !w.isVariant && w.class === 'gun') },
       { name: 'Tools', items: Object.values(TOOLS) },
       { name: 'Trinkets', items: Object.values(TRINKETS) },
     ];
@@ -1741,8 +1757,116 @@ export class UI {
       ['melee', 'Melee'],
       ['ammo', 'Ammo'],
       ['supplies', 'Supplies'],
+      ['workbench', 'Workbench'],
       ['trinkets', `Trinkets ${this.activeGame ? this.activeGame.player.trinkets.length : 0}/${MAX_TRINKETS_IN_RUN}`],
     ];
+  }
+
+  describeVariantChanges(base, def) {
+    const parts = [];
+    const cmp = (label, key, digits) => {
+      if (def[key] === undefined || base[key] === undefined || def[key] === base[key]) return;
+      const fmt = (v) => (typeof v === 'number' ? (digits !== undefined ? Number(v.toFixed(digits)).toString() : String(v)) : String(v));
+      parts.push(`${label} ${fmt(base[key])}→${fmt(def[key])}`);
+    };
+    cmp('DMG', 'dmg', 1);
+    cmp('PELLETS', 'pellets');
+    cmp('CLIP', 'clip');
+    cmp('SPREAD', 'spread', 1);
+    cmp('DELAY', 'delay', 2);
+    cmp('RELOAD', 'reload', 2);
+    cmp('RANGE', 'range');
+    cmp('SPEED', 'speed');
+    cmp('KNOCK', 'knock');
+    cmp('CLEAVE', 'cleave');
+    cmp('ARC', 'arc', 2);
+    cmp('PIERCE', 'pierce');
+    cmp('HEADCRAB x', 'headcrabMul', 1);
+    if (def.ricochet && !base.ricochet) parts.push('RICOCHET ROUNDS');
+    return parts.join(' · ') || 'Adjusted handling';
+  }
+
+  renderWorkbench(game) {
+    const p = game.player;
+    const grid = $id('shop-grid');
+    const compHtml = COMPONENT_ORDER.map((id) => {
+      const c = COMPONENTS[id];
+      const n = p.components?.[id] || 0;
+      return `<div class="wb-comp ${n > 0 ? 'have' : ''}">
+        <div class="wb-comp-icon">${iconSvg(c.icon)}</div>
+        <div class="wb-comp-text"><b>${esc(c.name)} <em>×${n}</em></b><small>${esc(c.desc)}</small></div>
+      </div>`;
+    }).join('');
+    const recipesHtml = WEAPON_VARIANT_ORDER.map((vid) => {
+      const def = WEAPONS[vid];
+      if (!def) return '';
+      const base = WEAPONS[def.variantOf];
+      const comp = COMPONENTS[def.component];
+      const have = p.components?.[def.component] || 0;
+      const equippedBase = def.class === 'gun' ? p.gun && p.gun.def.id === def.variantOf : p.weapons.melee === def.variantOf;
+      const inProfile = !!this.profile.craftedVariants?.[vid];
+      const changes = this.describeVariantChanges(base, def);
+      let btnTxt;
+      let disabled = false;
+      if (have <= 0) {
+        btnTxt = `NEED ${comp.name.toUpperCase()}`;
+        disabled = true;
+      } else if (!equippedBase) {
+        btnTxt = `EQUIP ${base.name.toUpperCase()} FIRST`;
+        disabled = true;
+      } else {
+        btnTxt = 'ASSEMBLE';
+      }
+      return `<div class="wb-recipe ${inProfile ? 'known' : ''} ${equippedBase && have > 0 ? 'ready' : ''}">
+        <div class="wb-recipe-head">
+          <div class="si-icon">${iconSvg(def.icon)}</div>
+          <div class="si-title">
+            <div class="si-name">${esc(def.name)}</div>
+            <div class="si-meta">${esc(base.name)} + ${esc(comp.name)}${inProfile ? ' · In profile ✓' : ''}</div>
+          </div>
+        </div>
+        <div class="si-desc">${esc(def.desc)}</div>
+        <div class="wb-changes">${esc(changes)}</div>
+        <div class="wb-have">${esc(comp.name)}: ${have} available</div>
+        <button class="shop-buy" data-craft="${vid}" type="button" ${disabled ? 'disabled' : ''}>${esc(btnTxt)}</button>
+      </div>`;
+    }).join('');
+    const dismantle = [];
+    if (p.gun) dismantle.push({ slot: 'gun', def: p.gun.def });
+    if (p.weapons.melee && p.weapons.melee !== 'fists') dismantle.push({ slot: 'melee', def: p.melee || WEAPONS[p.weapons.melee] });
+    const dismantleHtml = dismantle.length
+      ? dismantle
+          .map(
+            (d) =>
+              `<div class="wb-dismantle-item"><div><b>${esc(d.def.name)}</b><small>${d.slot === 'gun' ? 'Equipped firearm' : 'Equipped melee'}</small></div><button class="shop-buy" data-scrap="${d.slot}" type="button">BREAK DOWN · +${game.getScrapValue(d.def)} SCRAP</button></div>`
+          )
+          .join('')
+      : '<p class="muted tiny">No weapons equipped to dismantle.</p>';
+    grid.innerHTML = `<div class="workbench-wrap">
+      <div class="wb-section-title">Salvaged components</div>
+      <div class="wb-components">${compHtml}</div>
+      <div class="wb-section-title">Assembly recipes</div>
+      <div class="wb-recipes">${recipesHtml}</div>
+      <div class="wb-section-title">Dismantle for scrap</div>
+      <div class="wb-dismantle">${dismantleHtml}</div>
+      <div class="wb-note">Scrap automatically discounts Arsenal purchases by 1 point per scrap, up to half the item's cost. Crafted variants are saved to your profile and listed in the shop weapon tabs.</div>
+    </div>`;
+    grid.querySelectorAll('[data-craft]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = game.craftVariant(btn.dataset.craft);
+        this.toast(res.msg, res.ok ? '' : 'bad');
+        this.renderShop();
+        this.updateHud(game);
+      });
+    });
+    grid.querySelectorAll('[data-scrap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = game.scrapWeapon(btn.dataset.scrap);
+        this.toast(res.msg, res.ok ? '' : 'bad');
+        this.renderShop();
+        this.updateHud(game);
+      });
+    });
   }
 
   renderShop() {
@@ -1750,6 +1874,7 @@ export class UI {
     if (!game) return;
     const p = game.player;
     $id('shop-points-value').textContent = game.points;
+    $id('shop-scrap-value').textContent = p.scrap || 0;
     // tabs
     $id('shop-tabs').innerHTML = this.shopTabDefs()
       .map(([id, label]) => `<button class="shop-tab ${this.currentTab === id ? 'active' : ''}" data-tab="${id}" type="button">${esc(label)}</button>`)
@@ -1764,138 +1889,165 @@ export class UI {
         });
       });
 
-    const items = [];
-    const mkCard = (opts) => {
-      const canBuy = opts.canBuy && game.points >= (opts.cost || 0);
-      const btnLabel = opts.owned ? opts.ownedLabel || 'EQUIPPED' : `BUY · ◆ ${opts.cost}`;
-      return `<div class="shop-item ${opts.owned ? 'owned' : ''} ${canBuy ? '' : 'cant'}">
-        <div class="si-head">
-          <div class="si-icon">${iconSvg(opts.icon)}</div>
-          <div class="si-title">
-            <div class="si-name">${esc(opts.name)}</div>
-            <div class="si-meta">${esc(opts.meta || '')}</div>
-          </div>
-        </div>
-        <div class="si-desc">${esc(opts.desc || '')}</div>
-        <button class="shop-buy ${opts.owned ? 'equipped' : ''}" data-buy="${opts.id}" type="button" ${canBuy ? '' : 'disabled'}>${esc(btnLabel)}</button>
-      </div>`;
-    };
-
-    if (this.currentTab === 'guns') {
-      const sorted = Object.values(WEAPONS)
-        .filter((w) => w.class === 'gun')
-        .sort((a, b) => a.price - b.price);
-      for (const w of sorted) {
-        const owned = p.gun && p.gun.def.id === w.id;
-        items.push(
-          mkCard({
-            id: w.id,
-            icon: w.icon,
-            name: w.name,
-            meta: `${weaponStatsLine(w)} · ${AMMO[w.ammo].name}`,
-            desc: w.desc,
-            cost: w.price,
-            canBuy: true,
-            owned,
-            ownedLabel: owned ? `REFILL+AMMO · ◆ ${w.price}` : 'EQUIPPED',
-          })
-        );
-      }
-    } else if (this.currentTab === 'melee') {
-      const sorted = Object.values(WEAPONS)
-        .filter((w) => w.class === 'melee' && w.price !== null && w.price !== undefined && w.price > 0)
-        .sort((a, b) => a.price - b.price);
-      for (const w of sorted) {
-        const owned = p.weapons.melee === w.id;
-        items.push(
-          mkCard({
-            id: w.id,
-            icon: w.icon,
-            name: w.name,
-            meta: weaponStatsLine(w),
-            desc: w.desc,
-            cost: w.price,
-            canBuy: true,
-            owned,
-          })
-        );
-      }
-    } else if (this.currentTab === 'ammo') {
-      for (const a of SHOP_AMMO) {
-        const cur = p.ammoReserves[a.ammo] || 0;
-        const max = game.maxReserve(a.ammo);
-        const full = cur >= max;
-        const owned = p.gun && p.gun.def.ammo === a.ammo;
-        items.push(
-          mkCard({
-            id: a.id,
-            icon: 'ammo',
-            name: a.name,
-            meta: `Your reserve: ${cur} / ${max}${owned ? ' · current weapon' : ''}`,
-            desc: a.desc,
-            cost: a.cost,
-            canBuy: !full,
-            owned: full,
-            ownedLabel: 'FULL',
-          })
-        );
-      }
-    } else if (this.currentTab === 'supplies') {
-      const counts = {
-        supply_boards: [`Boards: ${p.boards}`, p.boards],
-        supply_medkit: [`Medical charges: ${p.medCharges}`, p.medCharges],
-        supply_rations: [`Rations: ${p.rations}`, p.rations],
-        supply_grenade: [`Grenades: ${p.grenades}`, p.grenades],
-        supply_turret: [`Turret kits: ${p.turretKits}`, p.turretKits],
-      };
-      for (const s of SHOP_SUPPLIES) {
-        items.push(
-          mkCard({
-            id: s.id,
-            icon: s.icon,
-            name: s.name,
-            meta: counts[s.id]?.[0] || '',
-            desc: s.desc,
-            cost: s.cost,
-            canBuy: true,
-          })
-        );
-      }
-    } else if (this.currentTab === 'trinkets') {
-      for (const t of Object.values(TRINKETS)) {
-        const owned = p.trinkets.includes(t.id);
-        const full = p.trinkets.length >= MAX_TRINKETS_IN_RUN;
-        items.push(
-          mkCard({
-            id: t.id,
-            icon: t.icon,
-            name: t.name,
-            meta: owned ? 'Installed' : `Run upgrade · slots ${p.trinkets.length}/${MAX_TRINKETS_IN_RUN}`,
-            desc: t.desc,
-            cost: t.price,
-            canBuy: !owned && !full,
-            owned,
-            ownedLabel: full && !owned ? 'SLOTS FULL' : 'INSTALLED',
-          })
-        );
-      }
-    }
     const grid = $id('shop-grid');
-    grid.innerHTML = items.join('') || '<p class="muted">Nothing here.</p>';
-    grid.querySelectorAll('[data-buy]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.buy;
-        const res = game.buyItem(id);
-        this.toast(res.msg, res.ok ? '' : 'bad');
-        this.renderShop();
-        this.updateHud(game);
+    if (this.currentTab === 'workbench') {
+      this.renderWorkbench(game);
+    } else {
+      const items = [];
+      const crafted = this.profile.craftedVariants || {};
+      const mkCard = (opts) => {
+        let canBuy;
+        let btnLabel;
+        if (opts.owned && !opts.refill) {
+          canBuy = false;
+          btnLabel = opts.ownedLabel || 'EQUIPPED';
+        } else {
+          const baseCost = opts.refill ? opts.refill : opts.cost || 0;
+          const disc = game.getScrapDiscount(baseCost);
+          canBuy = opts.canBuy !== false && game.points >= disc.finalCost;
+          if (opts.canBuy === false && opts.disabledLabel) {
+            canBuy = false;
+            btnLabel = opts.disabledLabel;
+          } else {
+            const priceTxt = `◆ ${disc.finalCost}${disc.discount > 0 ? ` (−${disc.discount} scrap)` : ''}`;
+            btnLabel = opts.owned ? `REFILL + AMMO · ${priceTxt}` : `BUY · ${priceTxt}`;
+          }
+        }
+        return `<div class="shop-item ${opts.owned ? 'owned' : ''} ${canBuy ? '' : 'cant'}">
+          <div class="si-head">
+            <div class="si-icon">${iconSvg(opts.icon)}</div>
+            <div class="si-title">
+              <div class="si-name">${esc(opts.name)}</div>
+              <div class="si-meta">${esc(opts.meta || '')}</div>
+            </div>
+          </div>
+          <div class="si-desc">${esc(opts.desc || '')}</div>
+          <button class="shop-buy ${opts.owned ? 'equipped' : ''}" data-buy="${opts.id}" type="button" ${canBuy ? '' : 'disabled'}>${esc(btnLabel)}</button>
+        </div>`;
+      };
+
+      if (this.currentTab === 'guns') {
+        const sorted = Object.values(WEAPONS)
+          .filter((w) => w.class === 'gun' && (!w.isVariant || crafted[w.id]))
+          .sort((a, b) => a.price - b.price);
+        for (const w of sorted) {
+          const owned = p.gun && p.gun.def.id === w.id;
+          items.push(
+            mkCard({
+              id: w.id,
+              icon: w.icon,
+              name: w.name,
+              meta: `${w.isVariant ? 'Crafted variant · ' : ''}${weaponStatsLine(w)} · ${AMMO[w.ammo].name}`,
+              desc: w.desc,
+              cost: w.price,
+              canBuy: true,
+              owned,
+              refill: owned ? w.price : null,
+              ownedLabel: 'EQUIPPED',
+            })
+          );
+        }
+      } else if (this.currentTab === 'melee') {
+        const sorted = Object.values(WEAPONS)
+          .filter((w) => w.class === 'melee' && w.price !== null && w.price !== undefined && w.price > 0 && (!w.isVariant || crafted[w.id]))
+          .sort((a, b) => a.price - b.price);
+        for (const w of sorted) {
+          const owned = p.weapons.melee === w.id;
+          items.push(
+            mkCard({
+              id: w.id,
+              icon: w.icon,
+              name: w.name,
+              meta: `${w.isVariant ? 'Crafted variant · ' : ''}${weaponStatsLine(w)}`,
+              desc: w.desc,
+              cost: w.price,
+              canBuy: true,
+              owned,
+            })
+          );
+        }
+      } else if (this.currentTab === 'ammo') {
+        for (const a of SHOP_AMMO) {
+          const cur = p.ammoReserves[a.ammo] || 0;
+          const max = game.maxReserve(a.ammo);
+          const full = cur >= max;
+          const owned = p.gun && p.gun.def.ammo === a.ammo;
+          items.push(
+            mkCard({
+              id: a.id,
+              icon: 'ammo',
+              name: a.name,
+              meta: `Your reserve: ${cur} / ${max}${owned ? ' · current weapon' : ''}`,
+              desc: a.desc,
+              cost: a.cost,
+              canBuy: !full,
+              owned: full,
+              ownedLabel: 'FULL',
+            })
+          );
+        }
+      } else if (this.currentTab === 'supplies') {
+        const counts = {
+          supply_boards: `Boards: ${p.boards}`,
+          supply_medkit: `Medical charges: ${p.medCharges}`,
+          supply_rations: `Rations: ${p.rations}`,
+          supply_grenade: `Grenades: ${p.grenades}`,
+          supply_turret: `Turret kits: ${p.turretKits}`,
+        };
+        for (const s of SHOP_SUPPLIES) {
+          items.push(
+            mkCard({
+              id: s.id,
+              icon: s.icon,
+              name: s.name,
+              meta: counts[s.id] || '',
+              desc: s.desc,
+              cost: s.cost,
+              canBuy: true,
+            })
+          );
+        }
+      } else if (this.currentTab === 'trinkets') {
+        for (const t of Object.values(TRINKETS)) {
+          const owned = p.trinkets.includes(t.id);
+          const full = p.trinkets.length >= MAX_TRINKETS_IN_RUN;
+          items.push(
+            mkCard({
+              id: t.id,
+              icon: t.icon,
+              name: t.name,
+              meta: owned ? 'Installed' : `Run upgrade · slots ${p.trinkets.length}/${MAX_TRINKETS_IN_RUN}`,
+              desc: t.desc,
+              cost: t.price,
+              canBuy: !owned && !full,
+              owned,
+              ownedLabel: 'INSTALLED',
+              disabledLabel: !owned && full ? 'SLOTS FULL' : undefined,
+            })
+          );
+        }
+      }
+      grid.innerHTML = items.join('') || '<p class="muted">Nothing here.</p>';
+      grid.querySelectorAll('[data-buy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.buy;
+          const res = game.buyItem(id);
+          this.toast(res.msg, res.ok ? '' : 'bad');
+          this.renderShop();
+          this.updateHud(game);
+        });
       });
-    });
+    }
 
     // current kit
+    const compSummary = COMPONENT_ORDER.filter((id) => (p.components?.[id] || 0) > 0)
+      .map((id) => `${COMPONENTS[id].name} ×${p.components[id]}`)
+      .join(', ');
     const kitRows = [
       ['Melee', p.melee?.name || 'Bare Fists'],
       ['Firearm', p.gun ? `${p.gun.def.name} (${p.gun.clip}/${p.ammoReserves[p.gun.def.ammo] || 0})` : 'None'],
+      ['Scrap', p.scrap || 0],
+      ['Components', compSummary || 'None'],
       ['Boards', p.boards],
       ['Medical charges', p.medCharges],
       ['Rations', p.rations],
@@ -2006,6 +2158,7 @@ export class UI {
     let xpText = prof.level >= 30 ? 'Maximum level reached.' : `${prof.xp} / ${need} XP toward level ${prof.level + 1}`;
     if (xpInfo && xpInfo.levelsGained > 0) {
       const unlocked = Object.values(WEAPONS)
+        .filter((w) => !w.isVariant)
         .concat(Object.values(TRINKETS), Object.values(TOOLS))
         .filter((it) => it.unlock && it.unlock > xpInfo.newLevel - xpInfo.levelsGained && it.unlock <= xpInfo.newLevel)
         .map((it) => it.name);
