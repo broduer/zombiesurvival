@@ -116,7 +116,7 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, mutators, role }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, mutators, role, dailyDate, dailyCondition }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
@@ -128,6 +128,8 @@ export class Game {
     this.mutators = this.mode === 'zombie' || this.coop ? [] : MUTATOR_ORDER.filter((id) => cleanMutators.includes(id));
     this.mutatorXpMul = mutatorXpMultiplier(this.mutators);
     this.role = this.mode === 'zombie' || this.coop || !ROLES[role] ? null : role;
+    this.dailyDate = typeof dailyDate === 'string' ? dailyDate : null;
+    this.dailyCondition = typeof dailyCondition === 'string' ? dailyCondition : null;
     this.squadOrder = 'follow';
     this.squadOrderNoDoorway = false;
     this._guardSlotSig = null;
@@ -713,8 +715,13 @@ export class Game {
     return z;
   }
 
+  canPickZombieClass() {
+    return this.mode === 'zombie' && this.dailyCondition !== 'classic_only';
+  }
+
   setZombieClass(classId) {
     if (this.mode !== 'zombie' || this.roundOver) return false;
+    if (this.dailyCondition === 'classic_only' && classId !== ZOMBIE_DEFAULT_CLASS) return false;
     const pd = this.getPlayableDef(classId);
     if (!pd) return false;
     if (pd.unlockWave > this.getEffectiveWave()) return false;
@@ -734,6 +741,7 @@ export class Game {
       this.audio.deny();
       return { ok: false, msg };
     };
+    if (this.dailyCondition === 'no_evolutions') return deny('Daily condition: no evolutions');
     if (!evo) return deny('Unknown evolution');
     const lvl = this.zombieUpgrades[id] || 0;
     if (lvl >= evo.maxLevel) return deny('Already at maximum level');
@@ -817,7 +825,7 @@ export class Game {
     this.abilityCd = Math.max(0, this.abilityCd - dt);
 
     if (input.wasPressed('shop')) this.hooks.openEvolve?.(this);
-    if (input.wasPressed('classPicker')) this.hooks.openClassPicker?.(this);
+    if (input.wasPressed('classPicker') && this.canPickZombieClass()) this.hooks.openClassPicker?.(this);
 
     const z = this.zombiePlayer;
     if (z && !z.dead) {
@@ -1480,10 +1488,14 @@ export class Game {
       const newClasses = ZOMBIE_CLASS_ORDER.filter((id) => ZOMBIE_PLAYABLES[id].unlockWave === waveNum).map(
         (id) => (ZOMBIE_PLAYABLES[id].source === 'boss' ? BOSSES[id].name : ZOMBIES[id].name)
       );
-      let sub = `Infect all ${this.humans.length} survivors before wave ${NUMBER_OF_WAVES} ends · Press C to pick a class`;
+      let sub = `Infect all ${this.humans.length} survivors before wave ${NUMBER_OF_WAVES} ends`;
+      if (this.dailyCondition === 'classic_only') sub += ' · Daily: Classic only';
+      else if (this.dailyCondition === 'no_evolutions') sub += ' · Daily: No evolutions';
+      if (this.canPickZombieClass()) sub += ' · Press C to pick a class';
       if (newClasses.length) sub += ` · Unlocked: ${newClasses.join(', ')}`;
       this.hooks.banner?.(`WAVE ${waveNum} / ${NUMBER_OF_WAVES}`, sub, 'wave');
-      this.hooks.notify?.(`Wave ${waveNum} begun — you are a ${ZOMBIES[ZOMBIE_DEFAULT_CLASS].name}. Press C to change class.`, 'red');
+      const classNote = this.dailyCondition === 'classic_only' ? 'Classic only today.' : `Press C to change class.`;
+      this.hooks.notify?.(`Wave ${waveNum} begun — you are a ${ZOMBIES[ZOMBIE_DEFAULT_CLASS].name}. ${classNote}`, 'red');
       return;
     }
     if (this.squadOrder !== 'follow') this.setSquadOrder('follow');
@@ -4842,6 +4854,7 @@ export class Game {
         time: this.time,
         perks: { ...this.endlessPerks },
         role: this.role,
+        dailyDate: this.dailyDate,
         mutators: [...this.mutators],
         mutatorXpMul: this.mutatorXpMul,
         medals,
@@ -4875,6 +4888,7 @@ export class Game {
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
         role: null,
+        dailyDate: this.dailyDate,
         mutators: [],
         mutatorXpMul: 1,
         medals,
@@ -4925,6 +4939,7 @@ export class Game {
       botsTurned: s.botsTurned,
       time: this.time,
       role: this.role,
+      dailyDate: this.dailyDate,
       mutators: [...this.mutators],
       mutatorXpMul: this.mutatorXpMul,
       medals,

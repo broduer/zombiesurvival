@@ -8,6 +8,7 @@ import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES } from './config.js';
+import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
 
 class App {
   constructor() {
@@ -70,7 +71,18 @@ class App {
     requestAnimationFrame(loop);
   }
 
-  startRun({ mapId, difficultyId, items, mode, coop, mutators, role }) {
+  startRun({ mapId, difficultyId, items, mode, coop, mutators, role, dailyDate }) {
+    const dailyKey = isDateKey(dailyDate) ? dailyDate : null;
+    const daily = dailyKey ? getDailyChallenge(dailyKey) : null;
+    if (daily) {
+      mapId = daily.mapId;
+      difficultyId = daily.difficultyId;
+      mode = daily.mode;
+      items = [...DAILY_LOADOUT];
+      coop = false;
+      mutators = daily.mutatorId ? [daily.mutatorId] : [];
+      role = daily.role || null;
+    }
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
     const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : 'survivor';
@@ -79,8 +91,10 @@ class App {
     const cleanMutators = cleanMode !== 'zombie' && !cleanCoop && Array.isArray(mutators) ? MUTATOR_ORDER.filter((id) => mutators.includes(id)) : [];
     const selectedRole = ROLES[role] ? role : null;
     const cleanRole = cleanMode !== 'zombie' && !cleanCoop ? selectedRole : null;
-    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole };
-    saveLoadout(this.loadout);
+    if (!daily) {
+      this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole };
+      saveLoadout(this.loadout);
+    }
     this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: cleanRole };
     if (this.game) {
       this.game.destroy();
@@ -99,6 +113,8 @@ class App {
       coop: cleanCoop,
       mutators: cleanMutators,
       role: cleanRole,
+      dailyDate: dailyKey,
+      dailyCondition: daily?.zombieCondition || null,
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {
@@ -166,6 +182,40 @@ class App {
     }
     this.input.setEnabled(false);
     const profile = this.profile;
+    let dailyInfo = null;
+    let dailyBonusXp = 0;
+    if (isDateKey(result.dailyDate)) {
+      const challenge = getDailyChallenge(result.dailyDate);
+      const evaluation = evaluateDailyResult(challenge, result);
+      profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0 };
+      profile.daily.days = profile.daily.days || {};
+      const prev = profile.daily.days[result.dailyDate] || { attempted: true };
+      const alreadyCompleted = !!prev.completed;
+      const completed = !!evaluation.completed || alreadyCompleted;
+      dailyBonusXp = evaluation.completed && !alreadyCompleted ? challenge.rewardXp : 0;
+      const summary = dailyResultSummary(result);
+      profile.daily.days[result.dailyDate] = {
+        ...prev,
+        attempted: true,
+        completed,
+        rewardXp: (prev.rewardXp || 0) + dailyBonusXp,
+        finishedAt: Date.now(),
+        result: summary,
+        best: summary,
+      };
+      const streakInfo = syncDailyStreak(profile, result.dailyDate);
+      dailyInfo = {
+        dateKey: result.dailyDate,
+        challenge,
+        completed,
+        rewardXp: dailyBonusXp,
+        totalRewardXp: profile.daily.days[result.dailyDate].rewardXp,
+        streak: streakInfo.streak,
+        bestStreak: streakInfo.bestStreak,
+      };
+    }
+    result.daily = dailyInfo;
+    result.xp += dailyBonusXp;
     const xpInfo = addXP(profile, result.xp);
     profile.runs = (profile.runs || 0) + 1;
     if (result.victory) profile.wins = (profile.wins || 0) + 1;

@@ -40,6 +40,17 @@ import {
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
+  todayKey,
+  getDailyChallenge,
+  dailyDateParts,
+  formatDailyLongDate,
+  formatDailyShortDate,
+  lastNDateKeys,
+  computeDailyStreak,
+  syncDailyStreak,
+  dailyResultLabel,
+} from './daily.js';
+import {
   $id,
   clamp,
   formatTime,
@@ -225,6 +236,7 @@ export class UI {
     this.initPause();
     this.initResult();
     this.initRecords();
+    this.initDaily();
     this.initTouch();
     this.initKeyboard();
     this.renderProfile();
@@ -1060,6 +1072,13 @@ export class UI {
         if (e.code === 'Escape') {
           e.preventDefault();
           this.closeRecords();
+        }
+        return;
+      }
+      if (this.currentScreen === 'daily') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeDaily();
         }
         return;
       }
@@ -2164,6 +2183,10 @@ export class UI {
 
   openClassPicker(game) {
     if (!game || game.mode !== 'zombie' || game.roundOver) return;
+    if (game.canPickZombieClass && !game.canPickZombieClass()) {
+      this.toast('Daily condition: Classic only', 'bad');
+      return;
+    }
     if (this.classOpen || this.evolveOpen || this.shopOpen || this.pauseOpen || this.perkDraftOpen) return;
     this.classOpen = true;
     game.setPaused(true);
@@ -2274,7 +2297,8 @@ export class UI {
       const lvl = game.zombieUpgrades[id] || 0;
       const maxed = lvl >= evo.maxLevel;
       const cost = maxed ? 0 : evo.costs[lvl];
-      const canBuy = !maxed && game.points >= cost;
+      const lockedByDaily = game.dailyCondition === 'no_evolutions';
+      const canBuy = !maxed && !lockedByDaily && game.points >= cost;
       const pips = Array.from({ length: evo.maxLevel }, (_, i) => `<span class="evo-pip ${i < lvl ? 'on' : ''}"></span>`).join('');
       return `<div class="shop-item ${maxed ? 'owned' : ''} ${canBuy ? '' : 'cant'}">
         <div class="si-head">
@@ -2286,7 +2310,7 @@ export class UI {
         </div>
         <div class="evo-pips">${pips}</div>
         <div class="si-desc">${esc(evo.desc)}</div>
-        <button class="shop-buy ${maxed ? 'equipped' : ''}" data-evo="${id}" type="button" ${canBuy ? '' : 'disabled'}>${maxed ? 'MAXED' : `EVOLVE · ◆ ${cost}`}</button>
+        <button class="shop-buy ${maxed ? 'equipped' : ''}" data-evo="${id}" type="button" ${canBuy ? '' : 'disabled'}>${maxed ? 'MAXED' : lockedByDaily ? 'NO EVOLUTIONS' : `EVOLVE · ◆ ${cost}`}</button>
       </div>`;
     }).join('');
     grid.querySelectorAll('[data-evo]').forEach((btn) => {
@@ -2760,6 +2784,191 @@ export class UI {
     $id('shop-current').innerHTML = kitRows.map(([k, v]) => `<div class="shop-current-row"><span>${esc(k)}</span><span>${esc(String(v))}</span></div>`).join('');
   }
 
+  // ================= Daily Challenge =================
+  initDaily() {
+    $id('btn-daily').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openDaily();
+    });
+    $id('daily-back').addEventListener('click', () => this.closeDaily());
+    $id('daily-start').addEventListener('click', () => this.startDailyChallenge());
+  }
+
+  openDaily() {
+    this.renderDaily();
+    this.showScreen('daily');
+    const el = $id('screen-daily');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeDaily() {
+    this.app.audio.uiClick();
+    this.showScreen('title');
+  }
+
+  markDailyAttempt(dateKey) {
+    const daily = this.profile.daily || (this.profile.daily = { days: {}, streak: 0, bestStreak: 0 });
+    daily.days = daily.days || {};
+    if (daily.days[dateKey]?.attempted) return false;
+    daily.days[dateKey] = { attempted: true, completed: false, startedAt: Date.now() };
+    syncDailyStreak(this.profile, dateKey);
+    saveProfile(this.profile);
+    return true;
+  }
+
+  startDailyChallenge() {
+    const dateKey = todayKey();
+    if (this.profile.daily?.days?.[dateKey]?.attempted) {
+      this.app.audio.deny?.();
+      return;
+    }
+    this.app.audio.ensure();
+    this.app.audio.uiClick();
+    if (!this.markDailyAttempt(dateKey)) return;
+    this.app.startRun({ dailyDate: dateKey });
+  }
+
+  renderDaily() {
+    const today = todayKey();
+    const challenge = getDailyChallenge(today);
+    const daily = this.profile.daily || { days: {}, streak: 0, bestStreak: 0 };
+    const records = daily.days || {};
+    const todayRec = records[today];
+    const attempted = !!todayRec?.attempted;
+    const completed = !!todayRec?.completed;
+    const streak = computeDailyStreak(daily, today);
+    const bestStreak = Math.max(daily.bestStreak || 0, streak);
+
+    $id('daily-date').textContent = formatDailyLongDate(today);
+    $id('daily-streak').innerHTML = `Streak <b>${streak}</b> · Best <b>${bestStreak}</b>`;
+
+    const keys = lastNDateKeys(today, 7);
+    $id('daily-strip').innerHTML = keys
+      .map((key) => {
+        const p = dailyDateParts(key);
+        const rec = records[key];
+        const done = !!rec?.completed;
+        const failed = !done && !!rec?.attempted;
+        const isToday = key === today;
+        const isPast = key < today;
+        const cls = [
+          'daily-day',
+          done ? 'done' : '',
+          isToday ? 'today' : '',
+          failed ? 'failed' : '',
+          isPast && !done && !failed ? 'missed' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const title = done ? 'Completed' : failed ? 'Attempted' : isToday ? 'Today' : 'Missed';
+        return `<div class="${cls}" data-date="${key}" title="${esc(`${formatDailyShortDate(key)} — ${title}`)}">
+          <span class="dd-week">${esc(p.weekdayShort)}</span>
+          <span class="dd-num">${p.day}</span>
+          <span class="dd-month">${esc(p.monthShort)}</span>
+          <span class="dd-stamp">${done ? '✓' : failed ? '✕' : isToday ? 'TODAY' : ''}</span>
+        </div>`;
+      })
+      .join('');
+
+    const condRows = [['Objective', challenge.objective]];
+    if (challenge.mode === 'zombie') {
+      condRows.push(['Starting Condition', `${challenge.conditionLabel} — ${challenge.conditionDesc}`]);
+    } else {
+      condRows.push(['Active Mutator', `${challenge.mutatorName} — ${challenge.mutatorDesc}`]);
+      condRows.push(['Role', `${challenge.roleName} — ${challenge.roleDesc}`]);
+    }
+    condRows.push(['Run Rules', 'Standard survivor kit · solo · one attempt per day']);
+
+    $id('daily-card').innerHTML = `<div class="daily-card-head">
+        <div>
+          <div class="kicker">TODAY'S SEED · ${esc(today)}</div>
+          <div class="daily-card-title">${esc(challenge.mapName)}</div>
+          <div class="daily-card-sub">${esc(challenge.mapSubtitle)} — ${esc(challenge.mapBlurb)}</div>
+        </div>
+        <span class="threat">${'☠'.repeat(challenge.mapThreat || 1)}</span>
+      </div>
+      <div class="daily-stat-grid">
+        <div class="daily-stat"><small>Map</small><b>${esc(challenge.mapName)}</b></div>
+        <div class="daily-stat"><small>Difficulty</small><b>${this.diffBadge(challenge.difficultyId)}</b><span>${esc(DIFFICULTIES[challenge.difficultyId]?.blurb || challenge.difficultyName)}</span></div>
+        <div class="daily-stat"><small>Mode</small><b>${esc(challenge.modeName)}</b></div>
+        <div class="daily-stat reward"><small>Reward</small><b>+${challenge.rewardXp} XP</b><span>on completion</span></div>
+      </div>
+      <div class="daily-conditions">
+        ${condRows.map(([label, val]) => `<div class="daily-cond-row"><span>${esc(label)}</span><b>${esc(val)}</b></div>`).join('')}
+      </div>
+      ${completed ? `<div class="daily-done-stamp"><span>✓ COMPLETED TODAY</span><small>Reward claimed: +${todayRec.rewardXp || challenge.rewardXp} XP</small></div>` : ''}`;
+
+    const pbSummary = todayRec?.result || null;
+    if (pbSummary) {
+      $id('daily-pb').innerHTML = `<div class="daily-pb-head">
+          <span class="section-label">PERSONAL BEST <span class="muted">— today's seed</span></span>
+          <span class="daily-pb-status ${completed ? 'done' : 'failed'}">${completed ? 'COMPLETED' : 'NOT COMPLETED'}</span>
+        </div>
+        <div class="daily-pb-main">${esc(dailyResultLabel(challenge, todayRec))}</div>
+        <div class="daily-pb-sub">${completed ? `Reward claimed: +${todayRec.rewardXp || challenge.rewardXp} XP` : `Reward missed: +${challenge.rewardXp} XP · one attempt per day`}</div>`;
+    } else {
+      $id('daily-pb').innerHTML = `<div class="daily-pb-head">
+          <span class="section-label">PERSONAL BEST <span class="muted">— today's seed</span></span>
+          <span class="daily-pb-status pending">${attempted ? 'IN PROGRESS' : 'NO ATTEMPT YET'}</span>
+        </div>
+        <div class="daily-pb-main muted">${attempted ? 'Attempt consumed — finish the run to record your best.' : 'Complete today\'s challenge to set your personal best.'}</div>`;
+    }
+
+    const historyKeys = [...keys].reverse();
+    $id('daily-history-list').innerHTML = historyKeys
+      .map((key) => {
+        const ch = getDailyChallenge(key);
+        const rec = records[key];
+        const isToday = key === today;
+        const done = !!rec?.completed;
+        const tried = !!rec?.attempted;
+        const failed = tried && !done;
+        let status = 'available';
+        let cls = 'pending';
+        let stamp = '·';
+        if (done) {
+          status = 'completed';
+          cls = 'done';
+          stamp = '✓';
+        } else if (failed) {
+          status = 'attempted';
+          cls = 'failed';
+          stamp = '✕';
+        } else if (!isToday) {
+          status = 'missed';
+          cls = 'missed';
+          stamp = '—';
+        }
+        const detail = rec?.result ? dailyResultLabel(ch, rec) : `${ch.modeName} · ${ch.mapName} · ${ch.difficultyName}`;
+        const dateLabel = isToday ? 'Today' : formatDailyShortDate(key);
+        return `<div class="daily-history-row ${cls}" data-date="${key}">
+          <div class="dhr-date"><b>${esc(dateLabel)}</b><small>${esc(status)}</small></div>
+          <div class="dhr-body">
+            <div class="dhr-map">${esc(ch.mapName)} · ${esc(ch.modeName)}</div>
+            <div class="dhr-meta">${esc(detail)}</div>
+          </div>
+          <span class="dhr-stamp" aria-hidden="true">${stamp}</span>
+        </div>`;
+      })
+      .join('');
+
+    const startBtn = $id('daily-start');
+    const note = $id('daily-start-note');
+    startBtn.disabled = attempted;
+    startBtn.classList.toggle('completed', completed);
+    startBtn.classList.toggle('failed', attempted && !completed);
+    if (attempted) {
+      startBtn.innerHTML = completed ? 'COMPLETED TODAY' : 'ATTEMPTED TODAY';
+      note.textContent = completed
+        ? `Come back tomorrow for a new seed. Reward claimed: +${todayRec.rewardXp || challenge.rewardXp} XP.`
+        : 'One attempt used today. Come back tomorrow for a new seed.';
+    } else {
+      startBtn.innerHTML = 'START CHALLENGE <span class="arrow">→</span>';
+      note.textContent = "One attempt only · all modifiers and rewards are fixed for today's seed.";
+    }
+  }
+
   // ================= Records & Medal Cabinet =================
   initRecords() {
     $id('btn-records').addEventListener('click', () => {
@@ -2972,6 +3181,25 @@ export class UI {
     $id('records-mutator-wins').textContent = mutatorWins;
     $id('records-mutator-best').textContent = mutatorBest ? `Best: ${mutatorBest}` : 'Best: —';
 
+    const dailyToday = todayKey();
+    const dailyChallenge = getDailyChallenge(dailyToday);
+    const dailyRec = p.daily?.days?.[dailyToday];
+    const dailyStreak = computeDailyStreak(p.daily || { days: {} }, dailyToday);
+    const dailyBestStreak = Math.max(p.daily?.bestStreak || 0, dailyStreak);
+    const dailySummaryEl = $id('records-daily-summary');
+    if (dailySummaryEl) {
+      if (dailyRec?.completed) {
+        dailySummaryEl.className = 'records-daily-summary done';
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})`;
+      } else if (dailyRec?.attempted) {
+        dailySummaryEl.className = 'records-daily-summary failed';
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})`;
+      } else {
+        dailySummaryEl.className = 'records-daily-summary pending';
+        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}`;
+      }
+    }
+
     $id('records-medal-grid').innerHTML = medalIds
       .map((id) => {
         const def = MEDALS[id];
@@ -3040,6 +3268,21 @@ export class UI {
       } else {
         roleBadge.classList.add('hidden');
         roleBadge.innerHTML = '';
+      }
+    }
+    const dailyEl = $id('result-daily');
+    if (dailyEl) {
+      const dailyContent = $id('result-daily-content');
+      if (result.daily && result.daily.challenge) {
+        const d = result.daily;
+        const ch = d.challenge;
+        dailyEl.classList.remove('hidden');
+        dailyContent.innerHTML = `<div class="daily-result-status ${d.completed ? 'done' : 'failed'}">${d.completed ? '✓ COMPLETED' : 'NOT COMPLETED'}</div>
+          <div class="daily-result-line">${esc(ch.mapName)} · ${esc(ch.difficultyName)} · ${esc(ch.modeName)} — ${esc(ch.conditionLabel)}</div>
+          <div class="daily-result-line">${d.completed ? `Reward claimed: +${d.rewardXp} XP` : `Reward missed: +${ch.rewardXp} XP`} · Streak ${d.streak} (best ${d.bestStreak})</div>`;
+      } else {
+        dailyEl.classList.add('hidden');
+        dailyContent.innerHTML = '';
       }
     }
     let stats;

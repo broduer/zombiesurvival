@@ -98,6 +98,7 @@ export function defaultProfile() {
     mutatorBest: {},
     medals: {},
     craftedVariants: {},
+    daily: { days: {}, streak: 0, bestStreak: 0 },
     settings: {
       sfx: 0.75,
       music: 0.45,
@@ -117,6 +118,7 @@ export function loadProfile() {
     if (!raw) return base;
     const data = JSON.parse(raw);
     if (!data || typeof data !== 'object') return base;
+    const dailyData = data.daily && typeof data.daily === 'object' ? data.daily : {};
     return {
       ...base,
       ...data,
@@ -126,6 +128,11 @@ export function loadProfile() {
       mutatorBest: { ...(data.mutatorBest || {}) },
       medals: { ...(data.medals || {}) },
       craftedVariants: { ...(data.craftedVariants || {}) },
+      daily: {
+        ...base.daily,
+        ...dailyData,
+        days: dailyData.days && typeof dailyData.days === 'object' ? { ...dailyData.days } : {},
+      },
       settings: { ...base.settings, ...(data.settings || {}) },
     };
   } catch (err) {

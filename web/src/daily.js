@@ -1,0 +1,217 @@
+// Deterministic daily challenge board: dates, seeded challenge definitions and streak tracking.
+
+import { seededRng, hashString, formatTime } from './utils.js';
+import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER } from './config.js';
+import { MAP_LIST } from './maps.js';
+
+const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const DAILY_LOADOUT = ['crowbar', 'battleaxe_pistol', 'tool_barricade'];
+
+export function isDateKey(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+export function todayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function dateFromKey(key) {
+  const parts = String(key || '').split('-').map((n) => Number(n));
+  const y = Number.isFinite(parts[0]) ? parts[0] : 2026;
+  const m = Number.isFinite(parts[1]) ? parts[1] : 1;
+  const d = Number.isFinite(parts[2]) ? parts[2] : 1;
+  return new Date(y, m - 1, d, 12, 0, 0, 0);
+}
+
+export function shiftDateKey(key, delta) {
+  const dt = dateFromKey(key);
+  dt.setDate(dt.getDate() + delta);
+  return todayKey(dt);
+}
+
+export function lastNDateKeys(endKey, count = 7) {
+  const out = [];
+  for (let i = count - 1; i >= 0; i--) out.push(shiftDateKey(endKey, -i));
+  return out;
+}
+
+export function dailyDateParts(key) {
+  const dt = dateFromKey(key);
+  const weekday = dt.getDay();
+  const month = dt.getMonth();
+  return {
+    key,
+    year: dt.getFullYear(),
+    month: month + 1,
+    day: dt.getDate(),
+    weekdayLong: WEEKDAYS_LONG[weekday],
+    weekdayShort: WEEKDAYS_SHORT[weekday],
+    monthLong: MONTHS_LONG[month],
+    monthShort: MONTHS_SHORT[month],
+  };
+}
+
+export function formatDailyLongDate(key) {
+  const p = dailyDateParts(key);
+  return `${p.weekdayLong}, ${p.day} ${p.monthLong} ${p.year}`;
+}
+
+export function formatDailyShortDate(key) {
+  const p = dailyDateParts(key);
+  return `${p.weekdayShort} ${p.day} ${p.monthShort}`;
+}
+
+const challengeCache = new Map();
+
+export function getDailyChallenge(dateKey) {
+  const key = isDateKey(dateKey) ? dateKey : todayKey();
+  if (challengeCache.has(key)) return challengeCache.get(key);
+  const seed = hashString(`zs-daily-challenge-v1:${key}`);
+  const rng = seededRng(seed);
+  const map = MAP_LIST[Math.floor(rng() * MAP_LIST.length)] || MAP_LIST[0];
+  const diffRoll = rng();
+  const difficultyId = diffRoll < 0.45 ? 'standard' : diffRoll < 0.8 ? 'hard' : 'nightmare';
+  const modeRoll = rng();
+  const mode = modeRoll < 1 / 3 ? 'survivor' : modeRoll < 2 / 3 ? 'endless' : 'zombie';
+  let mutatorId = null;
+  let role = null;
+  let targetWaves = null;
+  let zombieCondition = null;
+  if (mode === 'zombie') {
+    zombieCondition = rng() < 0.5 ? 'classic_only' : 'no_evolutions';
+  } else {
+    mutatorId = MUTATOR_ORDER[Math.floor(rng() * MUTATOR_ORDER.length)];
+    role = ROLE_ORDER[Math.floor(rng() * ROLE_ORDER.length)];
+    if (mode === 'endless') {
+      const waves = [8, 10, 12];
+      targetWaves = waves[Math.floor(rng() * waves.length)];
+    }
+  }
+  const diff = DIFFICULTIES[difficultyId] || { id: difficultyId, name: difficultyId };
+  const modeNames = { survivor: 'Survivor', endless: 'Endless', zombie: 'Zombie' };
+  const rewardBase = difficultyId === 'nightmare' ? 420 : difficultyId === 'hard' ? 300 : 200;
+  const modeBonus = mode === 'survivor' ? 0 : 80;
+  const rewardXp = Math.round((rewardBase + modeBonus) / 10) * 10;
+
+  let conditionLabel;
+  let conditionDesc;
+  let objective;
+  if (mode === 'zombie') {
+    if (zombieCondition === 'classic_only') {
+      conditionLabel = 'Classic only';
+      conditionDesc = 'No class switching — play the whole outbreak as the Classic Zombie.';
+    } else {
+      conditionLabel = 'No evolutions';
+      conditionDesc = 'Evolution upgrades are locked for this outbreak.';
+    }
+    objective = 'Turn all three survivors before wave 6 ends';
+  } else {
+    const mut = MUTATORS[mutatorId];
+    const roleDef = ROLES[role];
+    conditionLabel = `${mut.name} · ${roleDef.name} role`;
+    conditionDesc = `${mut.name}: ${mut.desc} ${roleDef.name}: ${roleDef.desc}`;
+    objective = mode === 'endless' ? `Survive to wave ${targetWaves}` : 'Survive all six waves';
+  }
+
+  const challenge = {
+    dateKey: key,
+    seed,
+    mapId: map.id,
+    mapName: map.name,
+    mapSubtitle: map.subtitle,
+    mapBlurb: map.blurb,
+    mapThreat: map.threat,
+    difficultyId,
+    difficultyName: diff.name,
+    mode,
+    modeName: modeNames[mode],
+    role,
+    roleName: role ? ROLES[role].name : null,
+    roleDesc: role ? ROLES[role].desc : null,
+    mutatorId,
+    mutatorName: mutatorId ? MUTATORS[mutatorId].name : null,
+    mutatorDesc: mutatorId ? MUTATORS[mutatorId].desc : null,
+    zombieCondition,
+    targetWaves,
+    objective,
+    conditionLabel,
+    conditionDesc,
+    rewardXp,
+  };
+  challengeCache.set(key, challenge);
+  return challenge;
+}
+
+export function evaluateDailyResult(challenge, result) {
+  if (!challenge || !result) return { completed: false, mismatch: false };
+  const modeOk =
+    challenge.mode === 'zombie'
+      ? result.mode === 'zombie'
+      : challenge.mode === 'endless'
+        ? result.mode === 'endless'
+        : result.mode !== 'zombie' && result.mode !== 'endless';
+  const mapOk = result.mapId === challenge.mapId;
+  const diffOk = result.difficulty === challenge.difficultyId;
+  if (!modeOk || !mapOk || !diffOk) return { completed: false, mismatch: true };
+  let completed;
+  if (challenge.mode === 'endless') completed = (result.wavesSurvived || 0) >= (challenge.targetWaves || 10);
+  else completed = !!result.victory;
+  return { completed, mismatch: false };
+}
+
+export function dailyResultSummary(result) {
+  return {
+    victory: !!result.victory,
+    waveReached: result.waveReached || 0,
+    wavesSurvived: result.wavesSurvived || 0,
+    time: Math.round((result.time || 0) * 10) / 10,
+    kills: result.kills || 0,
+    survivorsInfected: result.survivorsInfected || 0,
+    rewardXp: 0,
+  };
+}
+
+export function dailyResultLabel(challenge, dayRecordOrSummary) {
+  const summary = dayRecordOrSummary?.result || dayRecordOrSummary;
+  if (!summary) return 'No attempt recorded';
+  const mode = challenge?.mode || 'survivor';
+  if (mode === 'endless') {
+    return `${summary.wavesSurvived || 0} waves survived · ${formatTime(summary.time || 0)} · ${summary.kills || 0} kills`;
+  }
+  if (mode === 'zombie') {
+    return `${summary.survivorsInfected || 0}/3 infected · wave ${summary.waveReached || 0} · ${formatTime(summary.time || 0)}`;
+  }
+  return `${summary.victory ? 'Victory' : `Wave ${summary.waveReached || 0}`} · ${summary.kills || 0} kills · ${formatTime(summary.time || 0)}`;
+}
+
+export function computeDailyStreak(daily, referenceKey) {
+  const days = daily?.days || {};
+  const today = days[referenceKey];
+  let cursor = referenceKey;
+  if (today && today.attempted && !today.completed) return 0;
+  if (!today || !today.completed) cursor = shiftDateKey(referenceKey, -1);
+  let streak = 0;
+  while (days[cursor]?.completed) {
+    streak++;
+    cursor = shiftDateKey(cursor, -1);
+    if (streak > 3660) break;
+  }
+  return streak;
+}
+
+export function syncDailyStreak(profile, referenceKey) {
+  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0 };
+  profile.daily.days = profile.daily.days || {};
+  const streak = computeDailyStreak(profile.daily, referenceKey);
+  const bestStreak = Math.max(profile.daily.bestStreak || 0, streak);
+  profile.daily.streak = streak;
+  profile.daily.bestStreak = bestStreak;
+  return { streak, bestStreak };
+}

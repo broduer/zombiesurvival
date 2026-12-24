@@ -187,6 +187,7 @@
         <p class="tagline">Hold out. Board up. Survive six waves.</p>
         <div class="title-actions">
           <button id="btn-play" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
+          <button id="btn-daily" class="btn ghost daily-btn" type="button">DAILY CHALLENGE</button>
           <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
           <button id="btn-records" class="btn ghost" type="button">RECORDS &amp; MEDALS</button>
           <button id="btn-settings" class="btn ghost" type="button">SETTINGS</button>
@@ -304,6 +305,7 @@
             <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
             <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points) and Scarce Supplies (half the scrap and pickups). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
             <li><b>Survivor roles:</b> pick a solo Survivor or Endless role before deploying — Assault (+25% weapon damage, extra starting ammo), Engineer (stronger boards, faster repairs, cheaper turrets, extra boards and turret kit), Medic (stronger heals, squad regeneration, extra medical charge) or Scout (+15% speed, shorter dash cooldown, extra ration). Your active role shows beside the squad HUD and on the result screen, and never changes Zombie mode or overwrites your unlocks.</li>
+            <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completed days are stamped gold and today's result appears in the Records summary.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -429,6 +431,37 @@
       </div>
     </section>
 
+    <!-- Daily Challenge -->
+    <section id="screen-daily" class="screen">
+      <header class="screen-head">
+        <button id="daily-back" class="btn text back-btn" type="button">← BACK</button>
+        <div>
+          <div class="kicker">DAILY CHALLENGE</div>
+          <h2>Today's Challenge</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="daily-wrap">
+        <div class="daily-head-row">
+          <div class="daily-date" id="daily-date">—</div>
+          <div class="daily-streak" id="daily-streak"></div>
+        </div>
+        <div class="daily-strip" id="daily-strip" aria-label="Seven-day challenge calendar"></div>
+        <div class="daily-main">
+          <div class="daily-card hud-card" id="daily-card"></div>
+          <div class="daily-pb hud-card" id="daily-pb"></div>
+        </div>
+        <aside class="daily-history hud-card">
+          <div class="section-label">PAST SEVEN DAYS <span class="muted">— results and streaks</span></div>
+          <div id="daily-history-list"></div>
+        </aside>
+        <div class="daily-start-wrap">
+          <button id="daily-start" class="btn primary big daily-start" type="button">START CHALLENGE →</button>
+          <div class="daily-start-note" id="daily-start-note"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Records & Medal Cabinet -->
     <section id="screen-records" class="screen">
       <header class="screen-head">
@@ -473,6 +506,7 @@
               <div class="records-metric-sub" id="records-mutator-best">Best: —</div>
             </div>
           </div>
+          <div id="records-daily-summary" class="records-daily-summary"></div>
         </div>
         <div id="records-view-medals" class="records-view">
           <div class="records-split">
@@ -527,6 +561,10 @@
         <div class="hud-card result-bounties">
           <h3>Bounty Contracts <span id="result-bounties-count" class="result-bounties-count"></span></h3>
           <div id="result-bounties-list"></div>
+        </div>
+        <div class="hud-card result-daily hidden" id="result-daily">
+          <h3>Daily Challenge</h3>
+          <div id="result-daily-content"></div>
         </div>
         <div class="hud-card result-mutators hidden" id="result-mutators">
           <h3>Challenge Mutators <span id="result-mutators-mul" class="result-bounties-count"></span></h3>
