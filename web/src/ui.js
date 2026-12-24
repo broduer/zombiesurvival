@@ -1014,6 +1014,7 @@ export class UI {
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
     if (squadEyebrow) squadEyebrow.textContent = isZombie ? 'SURVIVORS' : 'SQUAD';
     this._orderSig = null;
+    this._bountySig = null;
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
       ? 'B · Evolution upgrades'
@@ -1051,6 +1052,7 @@ export class UI {
     this._zChipSig = null;
     this._perkSig = null;
     this._shopHint = null;
+    this._bountySig = null;
     this.lastHpPct = null;
     this.lastHpText = null;
     $id('prompt').classList.add('hidden');
@@ -1155,6 +1157,7 @@ export class UI {
 
   updateHud(game) {
     if (!this.activeGame || this.activeGame !== game) return;
+    this.updateBountyHud(game);
     if (game.mode === 'zombie') {
       this.updateHudZombie(game);
       return;
@@ -1510,6 +1513,36 @@ export class UI {
     } else {
       pc.classList.add('hidden');
     }
+  }
+
+  updateBountyHud(game) {
+    const panel = $id('bounty-panel');
+    if (!panel) return;
+    const list = game.bounties || [];
+    if (!list.length) {
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+    const prep = game.phase === 'prep';
+    const sig = `${prep ? 'p' : 'a'}|` + list.map((b) => `${b.id}:${b.done ? 1 : 0}:${Math.floor(b.progress)}`).join('|');
+    if (sig === this._bountySig) return;
+    this._bountySig = sig;
+    $id('bounty-note').textContent = prep ? 'Starts wave 1' : 'Optional';
+    $id('bounty-list').innerHTML = list
+      .map((b) => {
+        const done = !!b.done;
+        const prog = Math.min(b.target, Math.floor(b.progress));
+        const reward = b.reward || { points: 0, scrap: 0 };
+        return `<div class="bounty-row ${done ? 'done' : ''}" title="${esc(b.desc)} · Reward: +${reward.points} points, +${reward.scrap} scrap">
+          <span class="bounty-check" aria-hidden="true">${done ? '✓' : ''}</span>
+          <div class="bounty-info">
+            <div class="bounty-top"><span class="bounty-name">${esc(b.name)}</span><span class="bounty-progress">${prog}/${b.target}</span></div>
+            <div class="bounty-desc">${esc(b.desc)}</div>
+          </div>
+        </div>`;
+      })
+      .join('');
   }
 
   updateP2Hud(game) {
@@ -2628,6 +2661,18 @@ export class UI {
           ? '<p class="muted tiny">No medals this run. Turn all survivors, land the infecting blows, or win without losing a body to earn one.</p>'
           : '<p class="muted tiny">No medals this run. Survive longer, build more, or drop a boss to earn one.</p>';
     }
+    const bSummary = result.bounties || { list: [], total: 0, completed: 0 };
+    const bList = bSummary.list || [];
+    const doneBounties = bList.filter((b) => b.done);
+    $id('result-bounties-count').textContent = `${doneBounties.length} / ${bSummary.total || bList.length} completed`;
+    $id('result-bounties-list').innerHTML = doneBounties.length
+      ? doneBounties
+          .map(
+            (b) =>
+              `<div class="medal result-bounty"><div class="medal-icon">✓</div><div><b>${esc(b.name)}</b><small>${esc(b.desc)} · +${b.reward.points} points · +${b.reward.scrap} scrap</small></div></div>`
+          )
+          .join('')
+      : '<p class="muted tiny">No bounty contracts completed this run.</p>';
     const prof = this.profile;
     const need = xpForNextLevel(prof.level);
     $id('result-level').textContent = `Level ${prof.level}${prof.level >= 30 ? ' (MAX)' : ''}`;

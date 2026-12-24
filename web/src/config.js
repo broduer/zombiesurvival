@@ -1160,6 +1160,87 @@ export const MEDALS = {
   night_line: { name: 'Night Line', desc: 'Reached wave 10 of Endless Horde on Subway Station without entering the central service room.' },
 };
 
+// ---------- In-run bounty contracts ----------
+export const BOUNTY_COUNT = 3;
+export const BOUNTY_POOLS = {
+  survivor: [
+    {
+      id: 'b_melee_kills',
+      key: 'meleeKills',
+      name: 'Melee Kills',
+      desc: 'Kill 6 zombies with melee attacks.',
+      target: 6,
+      reward: { points: 90, scrap: 6 },
+    },
+    {
+      id: 'b_boards_built',
+      key: 'boardsBuilt',
+      name: 'Board Up',
+      desc: 'Build 6 barricade boards.',
+      target: 6,
+      reward: { points: 80, scrap: 5 },
+    },
+    {
+      id: 'b_repairs',
+      key: 'repairs',
+      name: 'Field Repairs',
+      desc: 'Repair barricades 3 times.',
+      target: 3,
+      reward: { points: 90, scrap: 6 },
+    },
+    {
+      id: 'b_boss_kills',
+      key: 'bossKills',
+      name: 'Boss Hunt',
+      desc: 'Slay a boss zombie.',
+      target: 1,
+      reward: { points: 130, scrap: 8 },
+    },
+    {
+      id: 'b_clean_wave',
+      key: 'cleanWave',
+      name: 'Clean Wave',
+      desc: 'Clear a wave without taking any damage.',
+      target: 1,
+      reward: { points: 110, scrap: 8 },
+    },
+    {
+      id: 'b_squad_survives',
+      key: 'squadSurvives',
+      name: 'All Present',
+      desc: 'Finish a wave with the whole squad alive.',
+      target: 1,
+      reward: { points: 100, scrap: 7 },
+    },
+  ],
+  zombie: [
+    {
+      id: 'z_infections',
+      key: 'zInfections',
+      name: 'Spread Infection',
+      desc: 'Infect 2 survivors.',
+      target: 2,
+      reward: { points: 110, scrap: 6 },
+    },
+    {
+      id: 'z_damage',
+      key: 'zDamage',
+      name: 'Tear Them Down',
+      desc: 'Deal 300 damage to survivors.',
+      target: 300,
+      reward: { points: 95, scrap: 5 },
+    },
+    {
+      id: 'z_evolutions',
+      key: 'zEvolutions',
+      name: 'Apex Predator',
+      desc: 'Buy 2 evolution upgrades.',
+      target: 2,
+      reward: { points: 120, scrap: 6 },
+    },
+  ],
+};
+
 // ---------- Endless Horde mode ----------
 export const ENDLESS_PERK_INTERVAL = 3;
 export const ENDLESS_PERKS = {

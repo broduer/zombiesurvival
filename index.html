@@ -40,6 +40,14 @@
       <div id="perk-list" class="perk-list hidden"></div>
     </div>
 
+    <div id="bounty-panel" class="hud-card hidden" aria-label="Bounty contracts">
+      <div class="bounty-head">
+        <span class="eyebrow">BOUNTIES</span>
+        <span id="bounty-note" class="bounty-note">Optional</span>
+      </div>
+      <div id="bounty-list" class="bounty-list"></div>
+    </div>
+
     <div id="minimap-wrap" class="hud-card">
       <canvas id="minimap" width="168" height="112"></canvas>
       <div class="minimap-legend"><span class="dot you"></span>You <span class="dot p2 hidden" id="legend-p2"></span><span class="hidden" id="legend-p2-label">P2</span> <span class="dot dead"></span>Dead <span class="dot crate"></span>Crate</div>
@@ -282,6 +290,7 @@
             <li><b>Turning:</b> a downed survivor rises as a zombie. Fallen squadmates rejoin at the next intermission, and so do you if anyone is left.</li>
             <li><b>Bosses:</b> wave 3, 5 and 6 bring The Butcher, Nightmare and Bonemesh.</li>
             <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, and every three waves the squad drafts a new survivor perk from three random choices. Records are tracked separately per map and difficulty.</li>
+            <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
           </ul>
         </article>
@@ -419,6 +428,10 @@
             <h3>Medals</h3>
             <div id="result-medals"></div>
           </div>
+        </div>
+        <div class="hud-card result-bounties">
+          <h3>Bounty Contracts <span id="result-bounties-count" class="result-bounties-count"></span></h3>
+          <div id="result-bounties-list"></div>
         </div>
         <div class="hud-card result-xp">
           <div class="xp-top"><span id="result-level">Level 1</span><span id="result-xp-gain">+0 XP</span></div>

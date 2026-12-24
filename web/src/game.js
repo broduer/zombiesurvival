@@ -32,6 +32,8 @@ import {
   ENDLESS_PERK_INTERVAL,
   ENDLESS_PERKS,
   ENDLESS_PERK_ORDER,
+  BOUNTY_COUNT,
+  BOUNTY_POOLS,
   COMPONENTS,
   COMPONENT_ORDER,
 } from './config.js';
@@ -187,7 +189,12 @@ export class Game {
       damageToSurvivors: 0,
       zombieDeaths: 0,
       evolutionsBought: 0,
+      bountiesCompleted: 0,
+      bountyScrap: 0,
     };
+    this.bounties = [];
+    this.waveDamage = 0;
+    this.initBounties();
 
     // Zombie mode state (unused in survivor mode)
     this.zombiePlayer = null;
@@ -693,6 +700,7 @@ export class Game {
     this.stats.pointsSpent += cost;
     this.zombieUpgrades[id] = lvl + 1;
     this.stats.evolutionsBought++;
+    this.recordBounty('zEvolutions', 1);
     const z = this.zombiePlayer;
     if (z && !z.dead) {
       const stats = this.getZombieStats(this.zombieClassId);
@@ -1368,6 +1376,7 @@ export class Game {
     this.phaseTime = this.waveDuration;
     this.spawnCredit = 4 + waveNum * 1.4;
     this.spawnTimer = 0.4;
+    this.waveDamage = 0;
     this.bossSpawned = false;
     this.flowDirty = true;
     this.audio.setIntensity(0.65 + waveNum * 0.04);
@@ -1447,6 +1456,8 @@ export class Game {
     this.pendingExplosions.length = 0;
     this.projectiles = this.projectiles.filter((p) => p.type === 'grenade');
     this.stats.wavesSurvived = this.wave;
+    if ((this.waveDamage || 0) <= 0) this.recordBounty('cleanWave', 1);
+    if (this.humans.every((h) => h.alive)) this.recordBounty('squadSurvives', 1);
     const bonus = 8 + (this.wave - 1) * 2;
     this.addPoints(bonus, this.player.x, this.player.y - 20, true);
     this.audio.waveCleared();
@@ -1920,6 +1931,7 @@ export class Game {
           targetSlot.boards.push({ hp: BOARD_HP, max: BOARD_HP });
           p.boards--;
           this.stats.boardsBuilt++;
+          this.recordBounty('boardsBuilt', 1);
           this.flowDirty = true;
           this.audio.build();
           this.spawnWood(targetSlot.x, targetSlot.y, 8, Math.atan2(targetSlot.y - p.y, targetSlot.x - p.x));
@@ -1960,6 +1972,7 @@ export class Game {
             if (p.repairTickAccum >= 34) {
               p.repairTickAccum -= 34;
               this.stats.repairs++;
+              this.recordBounty('repairs', 1);
             }
             if (!this._lastRepairSound || this.time - this._lastRepairSound > 0.24) {
               this._lastRepairSound = this.time;
@@ -2146,6 +2159,7 @@ export class Game {
       this.damageZombie(z, dmg, {
         source: 'player',
         owner: p,
+        melee: true,
         knock: (def.knock || 120) * (z.isBoss ? 0.25 : 1),
         angle: ang,
         showNumber: true,
@@ -2312,6 +2326,73 @@ export class Game {
     this.audio.pickup();
     this.addFloating(s.x, s.y - 18, '+Loot', '#f0d27a', false);
     this.hooks.notify?.(msg, 'gold');
+  }
+
+  // ---------- Bounty contracts ----------
+  initBounties() {
+    const source = this.mode === 'zombie' ? BOUNTY_POOLS.zombie : BOUNTY_POOLS.survivor;
+    const pool = source.map((b) => ({ ...b, reward: { ...b.reward } }));
+    let chosen;
+    if (this.mode === 'zombie') {
+      chosen = pool.slice(0, BOUNTY_COUNT);
+    } else {
+      const shuffled = [...pool];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      chosen = shuffled.slice(0, BOUNTY_COUNT);
+    }
+    this.bounties = chosen.map((b) => ({ ...b, progress: 0, done: false }));
+    this.stats.bountiesCompleted = 0;
+    this.stats.bountyScrap = 0;
+  }
+
+  getBountySummary() {
+    const list = this.bounties.map((b) => ({
+      id: b.id,
+      name: b.name,
+      desc: b.desc,
+      target: b.target,
+      progress: b.progress,
+      done: b.done,
+      reward: { ...b.reward },
+    }));
+    return {
+      total: list.length,
+      completed: list.filter((b) => b.done).length,
+      scrap: this.stats.bountyScrap || 0,
+      list,
+    };
+  }
+
+  recordBounty(key, amount = 1) {
+    if (this.roundOver) return;
+    if (this.phase === 'prep') return;
+    if (!(amount > 0)) return;
+    for (const b of this.bounties) {
+      if (b.done || b.key !== key) continue;
+      b.progress = Math.min(b.target, b.progress + amount);
+      if (b.progress >= b.target) this.completeBounty(b);
+    }
+  }
+
+  completeBounty(b) {
+    if (b.done) return;
+    b.done = true;
+    b.progress = b.target;
+    this.stats.bountiesCompleted = (this.stats.bountiesCompleted || 0) + 1;
+    const reward = b.reward || { points: 0, scrap: 0 };
+    if (reward.points) this.addPoints(reward.points, undefined, undefined, true);
+    if (reward.scrap) {
+      if (this.players && this.players.length) {
+        for (const pl of this.players) pl.scrap = (pl.scrap || 0) + reward.scrap;
+      }
+      this.stats.bountyScrap = (this.stats.bountyScrap || 0) + reward.scrap;
+    }
+    this.audio.buy?.();
+    this.hooks.notify?.(`Bounty complete: ${b.name} · +${reward.points} points, +${reward.scrap} scrap`, 'gold');
+    this.hooks.banner?.('BOUNTY COMPLETE', `${b.name} · +${reward.points} points · +${reward.scrap} scrap`, 'clear');
   }
 
   // ---------- Squad orders ----------
@@ -2769,8 +2850,10 @@ export class Game {
       const applied = Math.min(amount, Math.max(0, h.hp));
       this.stats.damageToSurvivors += applied;
       this.awardZombieDamagePoints(applied, h.x, h.y);
+      this.recordBounty('zDamage', applied);
     }
     h.hp -= dmg;
+    if (this.mode === 'survivor' && dmg > 0) this.waveDamage = (this.waveDamage || 0) + dmg;
     h.hurtTimer = 0;
     if (h.isPlayer) {
       this.hurtFlash = 1;
@@ -2816,6 +2899,7 @@ export class Game {
         const byPlayer = source === 'zombiePlayer' || (source && source.isPlayerZombie);
         if (byPlayer) this.stats.playerInfections++;
         this.stats.survivorsInfected = (this.stats.survivorsInfected || 0) + 1;
+        this.recordBounty('zInfections', 1);
         const mult = 1 + (this.zombieUpgrades.virulence || 0) * 0.25;
         const bonus = Math.round(ZOMBIE_INFECT_POINTS * mult);
         this.addPoints(bonus, h.x, h.y - 18, false);
@@ -2927,11 +3011,13 @@ export class Game {
     }
     if (credits) {
       this.stats.kills++;
+      if (opts.source === 'player' && opts.melee) this.recordBounty('meleeKills', 1);
       const pts = Math.max(1, z.killPoints || z.def.killPoints || 1);
       this.addPoints(pts, z.x, z.y - z.radius - 12, false);
     }
     if (z.isBoss) {
       this.stats.bossKills++;
+      this.recordBounty('bossKills', 1);
       if (!credits) {
         const pts = Math.max(1, z.killPoints || 60);
         this.addPoints(pts, z.x, z.y - z.radius - 12, false);
@@ -4554,6 +4640,7 @@ export class Game {
         time: this.time,
         perks: { ...this.endlessPerks },
         medals,
+        bounties: this.getBountySummary(),
         xp,
       };
     }
@@ -4583,6 +4670,7 @@ export class Game {
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
         medals,
+        bounties: this.getBountySummary(),
         xp,
       };
     }
@@ -4629,6 +4717,7 @@ export class Game {
       botsTurned: s.botsTurned,
       time: this.time,
       medals,
+      bounties: this.getBountySummary(),
       xp,
     };
   }
