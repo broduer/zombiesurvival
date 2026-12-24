@@ -21,6 +21,8 @@ import {
   BOSSES,
   WAVE_PRESSURE,
   WAVE_BOSSES,
+  BOSS_RUSH_MODIFIERS,
+  BOSS_RUSH_ROUNDS,
   MEDALS,
   ZOMBIE_PLAYABLES,
   ZOMBIE_CLASS_ORDER,
@@ -116,14 +118,15 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, mutators, role, dailyDate, dailyCondition }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, dailyDate, dailyCondition }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
     this.mapId = mapId;
     this.mode = mode === 'zombie' ? 'zombie' : 'survivor';
-    this.endless = this.mode === 'survivor' && !!endless;
-    this.coop = this.mode === 'survivor' && !!coop;
+    this.bossRush = this.mode === 'survivor' && !!bossRush;
+    this.endless = this.mode === 'survivor' && !!endless && !this.bossRush;
+    this.coop = this.mode === 'survivor' && !!coop && !this.bossRush;
     const cleanMutators = Array.isArray(mutators) ? mutators.filter((id) => MUTATORS[id]) : [];
     this.mutators = this.mode === 'zombie' || this.coop ? [] : MUTATOR_ORDER.filter((id) => cleanMutators.includes(id));
     this.mutatorXpMul = mutatorXpMultiplier(this.mutators);
@@ -194,6 +197,12 @@ export class Game {
     this.bossSpawned = false;
     this.activeBoss = null;
     this.suppliesUsed = false;
+    this.bossRushRoundLog = [];
+    this.bossRushRoundStart = 0;
+    this.bossRushRoundLogged = false;
+    this.bossRushTimeout = false;
+    this.bossRushSupportTimer = 0;
+    this.bossRushTotalRounds = BOSS_RUSH_ROUNDS.length;
 
     this.points = 0;
     this.pointsRemainder = 0;
@@ -1144,6 +1153,71 @@ export class Game {
     return (this.endlessPerks?.fortitude || 0) * 20;
   }
 
+  // ---------- Boss Rush helpers ----------
+  getBossRushRound(roundNum = this.wave) {
+    const idx = clamp((roundNum || 1) - 1, 0, BOSS_RUSH_ROUNDS.length - 1);
+    return BOSS_RUSH_ROUNDS[idx];
+  }
+
+  getBossRushSupportPool() {
+    const pool = ['classic', 'fresh'];
+    if (this.wave >= 3) pool.push('fast');
+    if (this.wave >= 5) pool.push('ghoul');
+    return pool.filter((id) => ZOMBIES[id]);
+  }
+
+  spawnBossRushSupport(count) {
+    const pool = this.getBossRushSupportPool();
+    for (let i = 0; i < count; i++) {
+      const def = ZOMBIES[pick(pool)];
+      if (!def) continue;
+      const sp = this.pickSpawnPoint(false);
+      const z = this.spawnZombieFromDef(def, sp.x + rand(-6, 6), sp.y + rand(-6, 6), {});
+      if (z) this.spawnMist(sp.x, sp.y, def.small ? 8 : 13);
+    }
+  }
+
+  logBossRushRound(cleared) {
+    if (!this.bossRush || this.bossRushRoundLogged) return;
+    this.bossRushRoundLogged = true;
+    const round = this.getBossRushRound(this.wave);
+    const bossDef = BOSSES[round.bossId];
+    const mod = BOSS_RUSH_MODIFIERS[round.modifier];
+    this.bossRushRoundLog.push({
+      round: this.wave,
+      bossId: round.bossId,
+      bossName: bossDef?.name || round.bossId,
+      modifierId: round.modifier,
+      modifierName: mod?.name || round.modifier,
+      cleared: !!cleared,
+      failReason: cleared ? null : this.bossRushTimeout ? 'timeout' : 'wipe',
+      time: Math.max(0, Math.round((this.time - this.bossRushRoundStart) * 10) / 10),
+      duration: this.waveDuration,
+    });
+  }
+
+  updateBossRushRound(dt) {
+    if (this.bossSpawned && !this.activeBoss) {
+      this.waveCleared();
+      return;
+    }
+    const round = this.getBossRushRound(this.wave);
+    const mod = BOSS_RUSH_MODIFIERS[round?.modifier];
+    this.bossRushSupportTimer -= dt;
+    if (this.bossRushSupportTimer <= 0) {
+      const cap = (round?.support || 0) + (mod?.supportBonus || 0) + 1;
+      const supportAlive = this.zombies.filter((z) => !z.dead && !z.isBoss).length;
+      if (supportAlive < cap) {
+        this.spawnBossRushSupport(Math.min(cap - supportAlive, mod?.supportBonus ? 2 : 1));
+      }
+      this.bossRushSupportTimer = mod?.supportInterval ?? 6.5;
+    }
+    if (this.phaseTime <= 0) {
+      this.bossRushTimeout = true;
+      this.endRound(false);
+    }
+  }
+
   // ---------- Challenge mutators ----------
   hasMutator(id) {
     return this.mutators.includes(id);
@@ -1426,6 +1500,10 @@ export class Game {
     }
     if (this.phase !== 'wave') return;
     this.phaseTime -= dt;
+    if (this.bossRush) {
+      this.updateBossRushRound(dt);
+      return;
+    }
 
     // Boss trigger around the halfway point of boss waves
     const bossId = this.getBossForWave(this.wave);
@@ -1470,16 +1548,43 @@ export class Game {
   }
 
   startWave(waveNum) {
-    if (waveNum > NUMBER_OF_WAVES && !this.endless) return;
+    if (waveNum > NUMBER_OF_WAVES && !this.endless && !this.bossRush) return;
+    if (this.bossRush && waveNum > BOSS_RUSH_ROUNDS.length) return;
     this.wave = waveNum;
     this.phase = 'wave';
-    this.waveDuration = this.getWaveLength(waveNum);
+    this.waveDuration = this.bossRush ? this.getBossRushRound(waveNum).time : this.getWaveLength(waveNum);
     this.phaseTime = this.waveDuration;
-    this.spawnCredit = 4 + waveNum * 1.4;
+    this.spawnCredit = this.bossRush ? 0 : 4 + waveNum * 1.4;
     this.spawnTimer = 0.4;
     this.waveDamage = 0;
     this.bossSpawned = false;
     this.flowDirty = true;
+    if (this.bossRush) {
+      const round = this.getBossRushRound(waveNum);
+      const bossDef = BOSSES[round.bossId];
+      const mod = BOSS_RUSH_MODIFIERS[round.modifier];
+      this.bossRushRoundLogged = false;
+      this.bossRushTimeout = false;
+      this.bossRushRoundStart = this.time;
+      this.bossRushSupportTimer = mod?.supportInterval ?? 6.5;
+      this.audio.setIntensity(0.8);
+      this.audio.waveStart();
+      this.spawnBoss(round.bossId, round.modifier, { quiet: true });
+      this.bossSpawned = true;
+      const supportCount = round.support + (mod?.supportBonus || 0);
+      if (supportCount > 0) this.spawnBossRushSupport(supportCount);
+      this.hooks.banner?.(
+        `ROUND ${waveNum} / ${BOSS_RUSH_ROUNDS.length}`,
+        `${bossDef?.name || round.bossId} · ${mod?.name || round.modifier} — ${mod?.desc || ''} · ${this.waveDuration}s`,
+        'boss'
+      );
+      const modNote = mod ? ` — ${mod.name}: ${mod.desc}` : '';
+      this.hooks.notify?.(
+        `Round ${waveNum}: ${bossDef?.name || round.bossId}${modNote}. Kill it within ${this.waveDuration}s!`,
+        'red'
+      );
+      return;
+    }
     this.audio.setIntensity(0.65 + waveNum * 0.04);
     this.audio.waveStart();
     if (this.mode === 'zombie') {
@@ -1553,6 +1658,38 @@ export class Game {
       this.hooks.notify?.(
         `${left} survivor${left === 1 ? '' : 's'} still standing. Wave ${this.wave} is over.`,
         left > 0 ? 'red' : 'gold'
+      );
+      return;
+    }
+    if (this.bossRush) {
+      this.logBossRushRound(true);
+      this.clearZombies(true);
+      this.pendingExplosions.length = 0;
+      this.projectiles = this.projectiles.filter((p) => p.type === 'grenade');
+      this.stats.wavesSurvived = this.wave;
+      const bonus = 30 + this.wave * 10;
+      this.addPoints(bonus, this.player.x, this.player.y - 20, true);
+      this.audio.waveCleared();
+      if (this.wave >= BOSS_RUSH_ROUNDS.length) {
+        this.endRound(true);
+        return;
+      }
+      this.phase = 'intermission';
+      this.phaseTime = INTERMISSION_TIME;
+      this.audio.setIntensity(0.3);
+      this.reviveSquad();
+      this.flowDirty = true;
+      const next = this.getBossRushRound(this.wave + 1);
+      const nextBoss = BOSSES[next.bossId];
+      const nextMod = BOSS_RUSH_MODIFIERS[next.modifier];
+      this.hooks.banner?.(
+        `ROUND ${this.wave} CLEARED`,
+        `+${bonus} bonus points · Next: ${nextBoss?.name || next.bossId} · ${nextMod?.name || next.modifier}`,
+        'clear'
+      );
+      this.hooks.notify?.(
+        `Round ${this.wave} cleared! +${bonus} points. Next round in ${INTERMISSION_TIME}s.`,
+        'gold'
       );
       return;
     }
@@ -3420,25 +3557,33 @@ export class Game {
   }
 
   // ---------- Zombies ----------
-  spawnBoss(bossId) {
+  spawnBoss(bossId, modifierId = null, opts = {}) {
     const def = BOSSES[bossId];
-    if (!def) return;
+    if (!def) return null;
+    const mod = BOSS_RUSH_MODIFIERS[modifierId] || null;
     const spawn = this.pickSpawnPoint(true);
-    const hp = Math.round(def.hp * this.difficulty.hp);
+    const hp = Math.round(def.hp * this.difficulty.hp * (mod?.hpMul || 1));
     const z = this.createZombie(def, spawn.x, spawn.y, hp, {
       isBoss: true,
       name: def.name,
       scaleDiff: this.difficulty.hp,
     });
+    if (mod?.speedMul) z.speed *= mod.speedMul;
+    if (mod?.attackDelayMul) z.attackDelayMul = mod.attackDelayMul;
+    z.bossModifier = mod?.id || null;
+    z.bossModifierName = mod?.name || null;
     z.killPoints = def.killPoints;
     this.activeBoss = z;
     this.zombies.push(z);
     this.audio.bossRoar();
     this.audio.setIntensity(1);
     this.shake = Math.min(18, this.shake + 10);
-    this.hooks.banner?.(`${def.name.toUpperCase()} APPROACHES`, `${def.title} · ${def.desc}`, 'boss');
-    this.hooks.notify?.(`${def.name} has entered the map!`, 'red');
+    if (!opts.quiet) {
+      this.hooks.banner?.(`${def.name.toUpperCase()} APPROACHES`, `${def.title} · ${def.desc}`, 'boss');
+      this.hooks.notify?.(`${def.name} has entered the map!`, 'red');
+    }
     this.spawnMist(spawn.x, spawn.y, 30);
+    return z;
   }
 
   pickSpawnPoint(boss = false) {
@@ -3682,7 +3827,7 @@ export class Game {
       const reach = z.radius + target.radius + 9 + (def.meleeReach || 0);
       if (targetD <= reach && z.attackCd <= 0) {
         z.angle = Math.atan2(target.y - z.y, target.x - z.x);
-        z.attackCd = def.attackDelay * (0.9 + Math.random() * 0.2);
+        z.attackCd = def.attackDelay * (z.attackDelayMul || 1) * (0.9 + Math.random() * 0.2);
         this.damageHuman(target, def.dmg * this.humanDamageMul(), z, {
           slow: def.toxic ? 1.4 : 0,
           angle: z.angle,
@@ -3771,7 +3916,7 @@ export class Game {
           moveX = 0;
           moveY = 0;
           if (z.attackCd <= 0) {
-            z.attackCd = def.attackDelay * 1.05;
+            z.attackCd = def.attackDelay * (z.attackDelayMul || 1) * 1.05;
             this.zombieHitBarricade(z, blockedSlot);
           }
         }
@@ -3780,7 +3925,7 @@ export class Game {
       if (!blockedSlot && z.attackCd <= 0) {
         const nearSlot = this.findBlockingBarricade(z, target);
         if (nearSlot && dist(z.x, z.y, nearSlot.x, nearSlot.y) < z.radius + 34) {
-          z.attackCd = def.attackDelay * 1.05;
+          z.attackCd = def.attackDelay * (z.attackDelayMul || 1) * 1.05;
           this.zombieHitBarricade(z, nearSlot);
         }
       }
@@ -4761,6 +4906,7 @@ export class Game {
   endRound(victory) {
     if (this.roundOver) return;
     this.roundOver = true;
+    if (this.bossRush && this.phase === 'wave') this.logBossRushRound(false);
     this.endVictory = victory;
     this.phase = victory ? 'victory' : 'defeat';
     this.endTimer = 2.4;
@@ -4800,6 +4946,15 @@ export class Game {
         this.audio.defeat();
         this.hooks.banner?.('SURVIVORS HOLD', `The survivors lasted until extraction on wave ${Math.max(1, this.wave)}`, 'defeat');
       }
+    } else if (this.bossRush) {
+      const cleared = this.bossRushRoundLog.filter((r) => r.cleared).length;
+      if (victory) {
+        this.audio.victory();
+        this.hooks.banner?.('BOSS RUSH CLEARED', `All ${BOSS_RUSH_ROUNDS.length} boss rounds cleared in ${Math.round(this.time)}s`, 'victory');
+      } else {
+        this.audio.defeat();
+        this.hooks.banner?.('BOSS RUSH FAILED', `Fell on round ${Math.max(1, this.wave)} with ${cleared}/${BOSS_RUSH_ROUNDS.length} rounds cleared`, 'defeat');
+      }
     } else if (victory) {
       this.audio.victory();
       this.hooks.banner?.('SURVIVORS WIN', `You held out through all ${NUMBER_OF_WAVES} waves`, 'victory');
@@ -4813,6 +4968,56 @@ export class Game {
   buildResult() {
     const victory = this.endVictory;
     const s = this.stats;
+    if (this.bossRush) {
+      const accuracy = s.bulletsFired > 0 ? Math.min(1, s.bulletsHit / s.bulletsFired) : 0;
+      const rounds = this.bossRushRoundLog.map((r) => ({ ...r }));
+      const roundsCleared = rounds.filter((r) => r.cleared).length;
+      const medals = [];
+      if (s.kills >= 25) medals.push({ id: 'butcher', ...MEDALS.butcher });
+      if (s.boardsBuilt + s.repairs >= 10) medals.push({ id: 'architect', ...MEDALS.architect });
+      if (s.bossKills >= 1) medals.push({ id: 'boss_slayer', ...MEDALS.boss_slayer });
+      if (accuracy >= 0.45 && s.bulletsFired >= 30) medals.push({ id: 'sharpshooter', ...MEDALS.sharpshooter });
+      if (victory && s.timesTurned === 0) medals.push({ id: 'untouchable', ...MEDALS.untouchable });
+      if (victory && s.botsTurned === 0) medals.push({ id: 'party_saver', ...MEDALS.party_saver });
+      const baseXP =
+        s.kills * 2 +
+        roundsCleared * 40 +
+        (victory ? 180 : 0) +
+        s.bossKills * 60 +
+        Math.floor(s.pointsEarned * 0.12);
+      const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp * this.mutatorXpMul));
+      return {
+        mode: 'bossrush',
+        victory,
+        mapId: this.map.id,
+        mapName: this.map.name,
+        difficulty: this.difficultyId,
+        difficultyName: this.difficulty.name,
+        roundsCleared,
+        roundsTotal: BOSS_RUSH_ROUNDS.length,
+        rounds,
+        kills: s.kills,
+        bossKills: s.bossKills,
+        damageDealt: Math.round(s.damageDealt),
+        pointsEarned: s.pointsEarned,
+        pointsSpent: s.pointsSpent,
+        boardsBuilt: s.boardsBuilt,
+        repairs: s.repairs,
+        accuracy,
+        bulletsFired: s.bulletsFired,
+        bulletsHit: s.bulletsHit,
+        timesTurned: s.timesTurned,
+        botsTurned: s.botsTurned,
+        time: this.time,
+        role: this.role,
+        dailyDate: this.dailyDate,
+        mutators: [...this.mutators],
+        mutatorXpMul: this.mutatorXpMul,
+        medals,
+        bounties: this.getBountySummary(),
+        xp,
+      };
+    }
     if (this.endless) {
       const accuracy = s.bulletsFired > 0 ? Math.min(1, s.bulletsHit / s.bulletsFired) : 0;
       const medals = [];

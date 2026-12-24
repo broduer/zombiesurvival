@@ -232,10 +232,10 @@
           <div id="difficulty-picker" class="segmented"></div>
           <div class="section-label">GAME MODE <span class="muted">— choose how you play</span></div>
           <div id="mode-picker" class="segmented mode-picker"></div>
-          <div class="section-label">SURVIVOR ROLE <span class="muted">— solo Survivor / Endless class</span></div>
+          <div class="section-label">SURVIVOR ROLE <span class="muted">— solo Survivor / Endless / Boss Rush class</span></div>
           <div id="role-picker" class="role-picker"></div>
           <div id="role-note" class="role-note"></div>
-          <div class="section-label">CHALLENGE MUTATORS <span class="muted">— optional, solo Survivor / Endless</span></div>
+          <div class="section-label">CHALLENGE MUTATORS <span class="muted">— optional, solo Survivor / Endless / Boss Rush</span></div>
           <div id="mutator-picker" class="mutator-picker"></div>
           <div id="mutator-note" class="mutator-note"></div>
           <div id="map-brief" class="map-brief"></div>
@@ -302,6 +302,7 @@
             <li><b>Turning:</b> a downed survivor rises as a zombie. Fallen squadmates rejoin at the next intermission, and so do you if anyone is left.</li>
             <li><b>Bosses:</b> wave 3, 5 and 6 bring The Butcher, Nightmare and Bonemesh.</li>
             <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, and every three waves the squad drafts a new survivor perk from three random choices. Records are tracked separately per map and difficulty.</li>
+            <li><b>Boss Rush:</b> a solo Survivor gauntlet of five short timed rounds against The Butcher, Nightmare and Bonemesh, each with a rotating modifier and support zombies. Kill the boss before the round timer runs out; each clear is followed by a brief intermission. Best clear times and rounds cleared are tracked per map and difficulty, and the wave HUD shows the round counter.</li>
             <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
             <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points) and Scarce Supplies (half the scrap and pickups). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
             <li><b>Survivor roles:</b> pick a solo Survivor or Endless role before deploying — Assault (+25% weapon damage, extra starting ammo), Engineer (stronger boards, faster repairs, cheaper turrets, extra boards and turret kit), Medic (stronger heals, squad regeneration, extra medical charge) or Scout (+15% speed, shorter dash cooldown, extra ration). Your active role shows beside the squad HUD and on the result screen, and never changes Zombie mode or overwrites your unlocks.</li>
@@ -522,7 +523,7 @@
           </div>
         </div>
         <div id="records-view-records" class="records-view hidden">
-          <div class="section-label">PER-MAP RECORDS <span class="muted">— Survivor bests and Endless waves/time by difficulty</span></div>
+          <div class="section-label">PER-MAP RECORDS <span class="muted">— Survivor bests, Endless waves/time and Boss Rush clears by difficulty</span></div>
           <div id="records-map-grid" class="records-map-grid"></div>
           <div class="records-note-card hud-card" id="records-zombie-mini"></div>
         </div>
@@ -561,6 +562,10 @@
         <div class="hud-card result-bounties">
           <h3>Bounty Contracts <span id="result-bounties-count" class="result-bounties-count"></span></h3>
           <div id="result-bounties-list"></div>
+        </div>
+        <div class="hud-card result-bossrush hidden" id="result-bossrush">
+          <h3>Boss Rush Breakdown <span id="result-bossrush-record" class="result-bounties-count"></span></h3>
+          <div id="result-bossrush-list"></div>
         </div>
         <div class="hud-card result-daily hidden" id="result-daily">
           <h3>Daily Challenge</h3>

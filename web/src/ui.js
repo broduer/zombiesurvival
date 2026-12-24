@@ -37,6 +37,8 @@ import {
   ROLES,
   ROLE_ORDER,
   DEFAULT_ROLE,
+  BOSS_RUSH_ROUNDS,
+  BOSS_RUSH_MODIFIERS,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -184,9 +186,16 @@ export class UI {
     this.deploy = {
       mapId: app.loadout.map || 'oldhouse',
       difficultyId: app.loadout.difficulty || app.profile.settings.difficulty || 'standard',
-      mode: app.loadout.mode === 'zombie' ? 'zombie' : app.loadout.mode === 'endless' ? 'endless' : 'survivor',
+      mode:
+        app.loadout.mode === 'zombie'
+          ? 'zombie'
+          : app.loadout.mode === 'endless'
+            ? 'endless'
+            : app.loadout.mode === 'bossrush'
+              ? 'bossrush'
+              : 'survivor',
       items: Array.isArray(app.loadout.items) ? [...app.loadout.items] : ['crowbar', 'battleaxe_pistol', 'tool_barricade'],
-      coop: !!app.loadout.coop,
+      coop: app.loadout.mode !== 'zombie' && app.loadout.mode !== 'bossrush' && !!app.loadout.coop,
       mutators: Array.isArray(app.loadout.mutators) ? app.loadout.mutators.filter((id) => MUTATORS[id]) : [],
       role: ROLES[app.loadout.role] ? app.loadout.role : DEFAULT_ROLE,
     };
@@ -448,7 +457,7 @@ export class UI {
       difficulty: this.deploy.difficultyId,
       items,
       mode: this.deploy.mode,
-      coop: this.deploy.mode !== 'zombie' && !!this.deploy.coop,
+      coop: this.deploy.mode !== 'zombie' && this.deploy.mode !== 'bossrush' && !!this.deploy.coop,
       mutators: MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id)),
       role: ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE,
     });
@@ -467,6 +476,13 @@ export class UI {
       if (this.deploy.mode === 'endless') {
         const er = this.profile.endlessBest?.[m.id]?.[this.deploy.difficultyId];
         bestTxt = er ? `W${er.waves} · ${formatTime(er.time)}` : 'NO RECORD';
+      } else if (this.deploy.mode === 'bossrush') {
+        const br = this.profile.bossRushBest?.[m.id]?.[this.deploy.difficultyId];
+        bestTxt = br
+          ? br.bestTime != null
+            ? `CLEAR ${formatTime(br.bestTime)}`
+            : `${br.roundsCleared || 0}/${BOSS_RUSH_ROUNDS.length} ROUNDS`
+          : 'NO RECORD';
       } else {
         const rec = this.profile.bestWave?.[m.id];
         bestTxt = rec ? (rec.victory ? 'SURVIVED' : `WAVE ${rec.wave}`) : 'NO RECORD';
@@ -503,6 +519,7 @@ export class UI {
     const modes = [
       { id: 'survivor', name: 'Survivor', blurb: 'Survive six waves with your squad.' },
       { id: 'endless', name: 'Endless', blurb: 'No wave cap. Bosses rotate, perks every 3 waves.' },
+      { id: 'bossrush', name: 'Boss Rush', blurb: 'Five timed boss rounds with brief intermissions. Solo only.' },
       { id: 'zombie', name: 'Zombie', blurb: 'Lead the horde and turn all three survivors.' },
     ];
     modePicker.innerHTML = modes
@@ -511,20 +528,24 @@ export class UI {
     modePicker.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.deploy.mode = btn.dataset.mode;
+        if (this.deploy.mode === 'zombie' || this.deploy.mode === 'bossrush') this.deploy.coop = false;
         this.app.audio.uiClick();
+        this.persistDeploy();
         this.renderDeploy();
       });
     });
     // co-op toggle
     const isZombieMode = this.deploy.mode === 'zombie';
+    const isBossRush = this.deploy.mode === 'bossrush';
+    const isSoloOnly = isZombieMode || isBossRush;
     const coopToggle = $id('coop-toggle');
     const coopEl = $id('deploy-coop');
     if (coopEl) {
-      coopEl.disabled = isZombieMode;
-      coopEl.checked = !isZombieMode && !!this.deploy.coop;
+      coopEl.disabled = isSoloOnly;
+      coopEl.checked = !isSoloOnly && !!this.deploy.coop;
     }
     if (coopToggle) {
-      coopToggle.classList.toggle('disabled', isZombieMode);
+      coopToggle.classList.toggle('disabled', isSoloOnly);
       coopToggle.classList.toggle('checked', coopEl && coopEl.checked);
     }
     // survivor role
@@ -536,13 +557,16 @@ export class UI {
     const diff = DIFFICULTIES[this.deploy.difficultyId];
     const slotCount = mapDef.slots.length;
     const spawnCount = mapDef.spawns.length;
-    const coopLine = !isZombieMode && this.deploy.coop ? ' <b>Local co-op on:</b> Player 2 joins with arrows / Right Shift / / / . / , / Right Ctrl, or a controller.' : '';
+    const coopLine = !isSoloOnly && this.deploy.coop ? ' <b>Local co-op on:</b> Player 2 joins with arrows / Right Shift / / / . / , / Right Ctrl, or a controller.' : '';
     const subwayLine = mapDef.id === 'subway' ? ' <b>Hazard:</b> an express train periodically tears along the tracks between the platforms; warning strobes and a horn telegraph it, and anyone caught on the tracks is hurt. The Arsenal Crate is inside the central service room — win without entering it for map medals.' : '';
     const harborLine = mapDef.id === 'harbor' ? ' <b>Hazard:</b> a dockside gantry crane periodically swings a hanging container across the marked central lane; flashing warning strobes and a horn telegraph it, and anyone caught underneath is crushed. The Arsenal Crate is inside the dock warehouse.' : '';
     if (this.deploy.mode === 'zombie') {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.${subwayLine}${harborLine}`;
     } else if (this.deploy.mode === 'endless') {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${harborLine}${coopLine}`;
+    } else if (this.deploy.mode === 'bossrush') {
+      const lineup = BOSS_RUSH_ROUNDS.map((r) => `${BOSSES[r.bossId]?.name || r.bossId} · ${BOSS_RUSH_MODIFIERS[r.modifier]?.name || r.modifier}`).join(' → ');
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Boss Rush</b>: ${BOSS_RUSH_ROUNDS.length} short timed rounds against The Butcher, Nightmare and Bonemesh, each twisted by a rotating modifier and backed by support zombies. Kill the boss before its timer runs out to clear the round — each kill is followed by a brief ${INTERMISSION_TIME}s intermission. Lose the boss timer or the whole squad and the gauntlet ends. Solo only; best clear times and rounds cleared are tracked per map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, XP ×${diff.xp}. Lineup: ${esc(lineup)}.${subwayLine}${harborLine}`;
     } else {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${harborLine}${coopLine}`;
     }
@@ -671,7 +695,12 @@ export class UI {
       return;
     }
     const isEndless = this.deploy.mode === 'endless';
-    btn.innerHTML = isEndless ? 'DEPLOY ENDLESS <span class="arrow">→</span>' : 'DEPLOY <span class="arrow">→</span>';
+    const isBossRush = this.deploy.mode === 'bossrush';
+    btn.innerHTML = isBossRush
+      ? 'DEPLOY BOSS RUSH <span class="arrow">→</span>'
+      : isEndless
+        ? 'DEPLOY ENDLESS <span class="arrow">→</span>'
+        : 'DEPLOY <span class="arrow">→</span>';
     const items = this.deploy.items;
     const budget = startingWorth(this.profile.level);
     const used = items.reduce((sum, id) => sum + itemWorth(id), 0);
@@ -739,8 +768,10 @@ export class UI {
     const diff = DIFFICULTIES[this.deploy.difficultyId];
     const modeLine = isEndless
       ? `Endless Horde · no wave cap · perk draft every ${ENDLESS_PERK_INTERVAL} waves`
-      : `${NUMBER_OF_WAVES} waves`;
-    const coopTag = this.deploy.coop ? ' · <b style="color:var(--teal)">2-player co-op</b>' : '';
+      : isBossRush
+        ? `Boss Rush · ${BOSS_RUSH_ROUNDS.length} boss rounds · brief intermissions`
+        : `${NUMBER_OF_WAVES} waves`;
+    const coopTag = !isBossRush && this.deploy.coop ? ' · <b style="color:var(--teal)">2-player co-op</b>' : '';
     const activeRoleId = this.activeRole();
     const roleTag = activeRoleId ? ` · <b style="color:var(--gold-soft)">Role: ${esc(ROLES[activeRoleId].name)}</b>` : '';
     const activeMuts = this.activeMutators();
@@ -848,8 +879,8 @@ export class UI {
       this.toast('Loadout is over budget', 'bad');
       return;
     }
-    const mode = this.deploy.mode === 'zombie' ? 'zombie' : this.deploy.mode === 'endless' ? 'endless' : 'survivor';
-    const coop = mode !== 'zombie' && !!this.deploy.coop;
+    const mode = this.deploy.mode === 'zombie' ? 'zombie' : this.deploy.mode === 'endless' ? 'endless' : this.deploy.mode === 'bossrush' ? 'bossrush' : 'survivor';
+    const coop = mode !== 'zombie' && mode !== 'bossrush' && !!this.deploy.coop;
     const mutators = mode === 'zombie' || coop ? [] : this.activeMutators();
     const role = ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE;
     saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop, mutators, role });
@@ -1326,23 +1357,43 @@ export class UI {
     const isPrep = game.phase === 'prep';
     const isInter = game.phase === 'intermission';
     const isEndless = !!game.endless;
-    let stateTxt = isEndless ? 'ENDLESS HORDE' : 'PREPARATION';
+    const isBossRush = !!game.bossRush;
+    const bossRushTotal = game.bossRushTotalRounds || BOSS_RUSH_ROUNDS.length;
+    let stateTxt = isEndless ? 'ENDLESS HORDE' : isBossRush ? 'BOSS RUSH' : 'PREPARATION';
     let titleTxt = 'Get ready';
     let totalT = PREP_TIME;
     let fillCls = 'prep';
     if (isWave) {
-      stateTxt = isEndless ? 'ENDLESS · WAVE ACTIVE' : 'WAVE ACTIVE';
-      titleTxt = isEndless ? `Wave ${game.wave}` : `Wave ${game.wave} / ${NUMBER_OF_WAVES}`;
+      stateTxt = isEndless ? 'ENDLESS · WAVE ACTIVE' : isBossRush ? 'BOSS RUSH · ROUND ACTIVE' : 'WAVE ACTIVE';
+      titleTxt = isEndless
+        ? `Wave ${game.wave}`
+        : isBossRush
+          ? `Round ${game.wave} / ${bossRushTotal}`
+          : `Wave ${game.wave} / ${NUMBER_OF_WAVES}`;
       totalT = game.waveDuration || WAVE_LENGTHS[game.wave - 1] || 60;
       fillCls = '';
     } else if (isInter) {
-      stateTxt = 'INTERMISSION';
-      titleTxt = `Wave ${game.wave} cleared`;
+      stateTxt = isBossRush ? 'BOSS RUSH · INTERMISSION' : 'INTERMISSION';
+      titleTxt = isBossRush ? `Round ${game.wave} cleared` : `Wave ${game.wave} cleared`;
       totalT = INTERMISSION_TIME;
       fillCls = 'inter';
     } else if (game.phase === 'victory' || game.phase === 'defeat') {
-      stateTxt = isEndless ? 'ENDLESS RUN ENDED' : game.phase === 'victory' ? 'VICTORY' : 'OVERRUN';
-      titleTxt = isEndless ? 'Horde overrun' : game.phase === 'victory' ? 'Survivors win' : 'The horde prevails';
+      stateTxt = isEndless
+        ? 'ENDLESS RUN ENDED'
+        : isBossRush
+          ? 'BOSS RUSH ENDED'
+          : game.phase === 'victory'
+            ? 'VICTORY'
+            : 'OVERRUN';
+      titleTxt = isEndless
+        ? 'Horde overrun'
+        : isBossRush
+          ? game.phase === 'victory'
+            ? 'Gauntlet cleared'
+            : 'Gauntlet failed'
+          : game.phase === 'victory'
+            ? 'Survivors win'
+            : 'The horde prevails';
       totalT = 1;
       fillCls = 'inter';
     }
@@ -1357,17 +1408,24 @@ export class UI {
     if (isWave) {
       const n = game.zombies.length;
       threatTxt = `Undead: ${n}`;
-      if (game.activeBoss) threatTxt += ' · BOSS';
+      if (isBossRush) {
+        const boss = game.activeBoss;
+        threatTxt = boss && !boss.dead
+          ? `Boss: ${boss.name}${boss.bossModifierName ? ` · ${boss.bossModifierName}` : ''}`
+          : 'Boss down';
+      } else if (game.activeBoss) threatTxt += ' · BOSS';
       else if (n > 28) threatTxt = `Undead: ${n} · OVERRUN`;
       else if (n > 14) threatTxt = `Undead: ${n} · HEAVY`;
       else if (n > 6) threatTxt = `Undead: ${n} · RISING`;
-    } else if (isPrep) threatTxt = 'Board up & buy';
+    } else if (isPrep) threatTxt = isBossRush ? 'Prepare for round 1' : 'Board up & buy';
     else if (isInter) threatTxt = 'Re-arm & repair';
     $id('wave-enemies').textContent = threatTxt;
     const skipBtn = $id('skip-phase-btn');
     if ((isPrep || isInter) && game.phaseTime > 0.6 && !game.roundOver) {
       skipBtn.classList.remove('hidden');
-      skipBtn.innerHTML = `${isPrep ? 'START WAVE' : 'NEXT WAVE'} ${touch ? '' : '<kbd>Enter</kbd>'}`;
+      skipBtn.innerHTML = isBossRush
+        ? `${isPrep ? 'START ROUND' : 'NEXT ROUND'} ${touch ? '' : '<kbd>Enter</kbd>'}`
+        : `${isPrep ? 'START WAVE' : 'NEXT WAVE'} ${touch ? '' : '<kbd>Enter</kbd>'}`;
     } else {
       skipBtn.classList.add('hidden');
     }
@@ -1376,7 +1434,7 @@ export class UI {
     const boss = game.activeBoss;
     if (boss && !boss.dead) {
       $id('boss-hud').classList.remove('hidden');
-      $id('boss-name').textContent = boss.name;
+      $id('boss-name').textContent = `${boss.name}${boss.bossModifierName ? ` · ${boss.bossModifierName}` : ''}`;
       $id('boss-hp-text').textContent = `${Math.ceil(boss.hp)} / ${boss.hpMax}`;
       $id('boss-hp-fill').style.width = `${clamp(boss.hp / boss.hpMax, 0, 100) * 100}%`;
     } else {
@@ -3055,6 +3113,51 @@ export class UI {
         ? `<div class="record-line"><span>Endless ${this.diffBadge(bestD.id)}</span><span>${bestEr.waves} waves · ${formatTime(bestEr.time)}</span></div>`
         : `<div class="record-line"><span>Endless</span><span class="muted">No record yet</span></div>`;
     }
+    let bossRushHtml = '';
+    if (detailed) {
+      const rows = Object.values(DIFFICULTIES)
+        .map((d) => {
+          const br = p.bossRushBest?.[m.id]?.[d.id];
+          const txt = br
+            ? br.bestTime != null
+              ? `Cleared · ${formatTime(br.bestTime)}`
+              : `${br.roundsCleared || 0}/${BOSS_RUSH_ROUNDS.length} rounds`
+            : '<span class="muted">—</span>';
+          return `<div class="record-line"><span>${this.diffBadge(d.id)}</span><span>${txt}</span></div>`;
+        })
+        .join('');
+      bossRushHtml = `<div class="record-subhead">Boss Rush</div>${rows}`;
+    } else {
+      let bestBr = null;
+      let bestBrD = null;
+      for (const d of Object.values(DIFFICULTIES)) {
+        const br = p.bossRushBest?.[m.id]?.[d.id];
+        if (!br) continue;
+        if (!bestBr) {
+          bestBr = br;
+          bestBrD = d;
+          continue;
+        }
+        const cleared = br.bestTime != null;
+        const bestCleared = bestBr.bestTime != null;
+        if (cleared && !bestCleared) {
+          bestBr = br;
+          bestBrD = d;
+        } else if (cleared && bestCleared && br.bestTime < bestBr.bestTime) {
+          bestBr = br;
+          bestBrD = d;
+        } else if (!cleared && !bestCleared && (br.roundsCleared || 0) > (bestBr.roundsCleared || 0)) {
+          bestBr = br;
+          bestBrD = d;
+        }
+      }
+      bossRushHtml =
+        bestBr && bestBr.bestTime != null
+          ? `<div class="record-line"><span>Boss Rush ${this.diffBadge(bestBrD.id)}</span><span>Cleared · ${formatTime(bestBr.bestTime)}</span></div>`
+          : bestBr
+            ? `<div class="record-line"><span>Boss Rush ${this.diffBadge(bestBrD.id)}</span><span>${bestBr.roundsCleared || 0}/${BOSS_RUSH_ROUNDS.length} rounds</span></div>`
+            : `<div class="record-line"><span>Boss Rush</span><span class="muted">No record yet</span></div>`;
+    }
     const mut = this.profile.mutatorBest?.[m.id];
     let mutHtml = '';
     if (mut) {
@@ -3091,6 +3194,7 @@ export class UI {
       </div>
       ${survHtml}
       ${endlessHtml}
+      ${bossRushHtml}
       ${mutHtml}
     </div>`;
   }
@@ -3314,6 +3418,27 @@ export class UI {
         ['Boards built', result.boardsBuilt],
         ['Perks earned', perkSummary],
       ];
+    } else if (result.mode === 'bossrush') {
+      recordEl.classList.add('hidden');
+      recordEl.innerHTML = '';
+      title.textContent = result.victory ? 'BOSS RUSH CLEARED' : 'BOSS RUSH FAILED';
+      title.classList.toggle('defeat', !result.victory);
+      $id('result-kicker').textContent = 'AFTER ACTION REPORT · BOSS RUSH';
+      $id('result-sub').textContent = result.victory
+        ? `All ${result.roundsTotal} boss rounds were cleared on ${result.mapName} (${result.difficultyName}) in ${formatTime(result.time)}.`
+        : `${result.roundsCleared} / ${result.roundsTotal} boss rounds cleared on ${result.mapName} (${result.difficultyName}) before the gauntlet ended.`;
+      stats = [
+        ['Rounds cleared', `${result.roundsCleared} / ${result.roundsTotal}`],
+        ['Run time', formatTime(result.time)],
+        ['Bosses slain', result.bossKills],
+        ['Kills', result.kills],
+        ['Points earned', result.pointsEarned],
+        ['Damage dealt', Math.round(result.damageDealt).toLocaleString('en-US')],
+        ['Accuracy', `${Math.round(result.accuracy * 100)}%`],
+        ['Boards built', result.boardsBuilt],
+        ['Repairs', result.repairs],
+        ['Times turned', result.timesTurned],
+      ];
     } else if (result.mode === 'zombie') {
       recordEl.classList.add('hidden');
       title.textContent = result.victory ? 'OUTBREAK COMPLETE' : 'SURVIVORS HOLD';
@@ -3356,6 +3481,51 @@ export class UI {
       ];
     }
     $id('result-stats').innerHTML = stats.map(([label, val]) => `<div class="stat-row"><span>${esc(String(val))}</span><small>${esc(label)}</small></div>`).join('');
+    const brEl = $id('result-bossrush');
+    if (brEl) {
+      if (result.mode === 'bossrush') {
+        brEl.classList.remove('hidden');
+        const rec = result.bossRushRecord || null;
+        const best = rec?.best || null;
+        $id('result-bossrush-record').textContent = best
+          ? best.bestTime != null
+            ? `Best cleared: ${formatTime(best.bestTime)}${rec.newRecord ? ' · NEW RECORD' : ''}`
+            : `Best: ${best.roundsCleared}/${result.roundsTotal} rounds${rec.newRecord ? ' · NEW RECORD' : ''}`
+          : '';
+        const logByRound = new Map((result.rounds || []).map((r) => [r.round, r]));
+        $id('result-bossrush-list').innerHTML = BOSS_RUSH_ROUNDS.map((round, idx) => {
+          const n = idx + 1;
+          const entry = logByRound.get(n);
+          const bossDef = BOSSES[round.bossId];
+          const mod = BOSS_RUSH_MODIFIERS[round.modifier];
+          let cls = 'skipped';
+          let status = 'NOT REACHED';
+          let detail = `${round.time}s limit`;
+          if (entry) {
+            if (entry.cleared) {
+              cls = 'cleared';
+              status = 'CLEARED';
+              detail = `Cleared in ${formatTime(entry.time)} / ${entry.duration}s`;
+            } else {
+              cls = 'failed';
+              status = 'FAILED';
+              const timedOut = entry.failReason === 'timeout' || (!entry.failReason && entry.time >= (entry.duration || 0) - 0.5);
+              detail = timedOut ? `Time expired (${entry.duration}s)` : `Squad wiped at ${formatTime(entry.time)}`;
+            }
+          }
+          return `<div class="bossrush-round ${cls}">
+            <span class="br-round">${n}</span>
+            <span class="br-boss"><b>${esc(bossDef?.name || round.bossId)}</b><small>${esc(mod?.name || round.modifier)} · ${esc(mod?.desc || '')}</small></span>
+            <span class="br-status">${status}</span>
+            <span class="br-detail">${esc(detail)}</span>
+          </div>`;
+        }).join('');
+      } else {
+        brEl.classList.add('hidden');
+        $id('result-bossrush-list').innerHTML = '';
+        $id('result-bossrush-record').textContent = '';
+      }
+    }
     const medalsEl = $id('result-medals');
     if (result.medals.length) {
       medalsEl.innerHTML = result.medals

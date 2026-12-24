@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
 import { MAP_LIST } from './maps.js';
-import { DIFFICULTIES, MUTATOR_ORDER, ROLES } from './config.js';
+import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
 
 class App {
@@ -85,9 +85,9 @@ class App {
     }
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
-    const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : 'survivor';
+    const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : mode === 'bossrush' ? 'bossrush' : 'survivor';
     const cleanItems = Array.isArray(items) ? [...items] : [];
-    const cleanCoop = cleanMode !== 'zombie' && !!coop;
+    const cleanCoop = cleanMode !== 'zombie' && cleanMode !== 'bossrush' && !!coop;
     const cleanMutators = cleanMode !== 'zombie' && !cleanCoop && Array.isArray(mutators) ? MUTATOR_ORDER.filter((id) => mutators.includes(id)) : [];
     const selectedRole = ROLES[role] ? role : null;
     const cleanRole = cleanMode !== 'zombie' && !cleanCoop ? selectedRole : null;
@@ -110,6 +110,7 @@ class App {
       difficultyId,
       mode: cleanMode === 'zombie' ? 'zombie' : 'survivor',
       endless: cleanMode === 'endless',
+      bossRush: cleanMode === 'bossrush',
       coop: cleanCoop,
       mutators: cleanMutators,
       role: cleanRole,
@@ -150,12 +151,14 @@ class App {
 
   openDeployWith(run) {
     if (run) {
+      const mode =
+        run.mode === 'zombie' ? 'zombie' : run.mode === 'endless' ? 'endless' : run.mode === 'bossrush' ? 'bossrush' : 'survivor';
       this.ui.deploy = {
         mapId: run.mapId || 'oldhouse',
         difficultyId: run.difficultyId || 'standard',
-        mode: run.mode === 'zombie' ? 'zombie' : run.mode === 'endless' ? 'endless' : 'survivor',
+        mode,
         items: Array.isArray(run.items) ? [...run.items] : [],
-        coop: run.mode !== 'zombie' && !!run.coop,
+        coop: mode !== 'zombie' && mode !== 'bossrush' && !!run.coop,
         mutators: Array.isArray(run.mutators) ? [...run.mutators] : [],
         role: ROLES[run.role] ? run.role : null,
       };
@@ -226,7 +229,33 @@ class App {
       if (m && m.id) profile.medals[m.id] = (profile.medals[m.id] || 0) + 1;
     }
     profile.bestWave = profile.bestWave || {};
-    if (result.mode === 'endless') {
+    if (result.mode === 'bossrush') {
+      profile.bossRushBest = profile.bossRushBest || {};
+      const mapRec = profile.bossRushBest[result.mapId] || (profile.bossRushBest[result.mapId] = {});
+      const prev = mapRec[result.difficulty] || null;
+      const prevRounds = prev?.roundsCleared || 0;
+      const prevTime = prev?.bestTime ?? null;
+      const rounds = result.roundsCleared || 0;
+      const t = Math.round((result.time || 0) * 10) / 10;
+      const newRoundsRecord = rounds > prevRounds;
+      const newTimeRecord = !!result.victory && (prevTime == null || t < prevTime);
+      const improved = newRoundsRecord || newTimeRecord;
+      let best = null;
+      if (improved || prev) {
+        best = {
+          roundsCleared: Math.min(Math.max(prevRounds, rounds), BOSS_RUSH_ROUNDS.length),
+          bestTime: newTimeRecord ? t : prevTime,
+        };
+        if (improved) mapRec[result.difficulty] = { ...best };
+      }
+      result.bossRushRecord = {
+        newRecord: improved,
+        newTimeRecord,
+        newRoundsRecord,
+        best: best ? { ...best } : null,
+        previous: prev ? { ...prev } : null,
+      };
+    } else if (result.mode === 'endless') {
       profile.endlessBest = profile.endlessBest || {};
       profile.endlessBest[result.mapId] = profile.endlessBest[result.mapId] || {};
       const prev = profile.endlessBest[result.mapId][result.difficulty] || null;
@@ -268,7 +297,7 @@ class App {
       zMap[result.difficulty] = next;
     }
     const activeMutators = Array.isArray(result.mutators) ? MUTATOR_ORDER.filter((id) => result.mutators.includes(id)) : [];
-    if (activeMutators.length && result.mode !== 'zombie') {
+    if (activeMutators.length && result.mode !== 'zombie' && result.mode !== 'bossrush') {
       profile.mutatorBest = profile.mutatorBest || {};
       const entry = profile.mutatorBest[result.mapId] || (profile.mutatorBest[result.mapId] = { wins: 0 });
       if (result.victory) entry.wins = (entry.wins || 0) + 1;

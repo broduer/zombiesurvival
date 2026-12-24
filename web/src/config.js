@@ -1143,6 +1143,39 @@ export const WAVE_PRESSURE = [
 
 export const WAVE_BOSSES = { 3: 'butcher', 5: 'nightmare', 6: 'bonemesh' };
 
+// ---------- Boss Rush (solo Survivor gauntlet) ----------
+export const BOSS_RUSH_MODIFIERS = {
+  frenzied: {
+    id: 'frenzied',
+    name: 'Frenzied',
+    desc: 'Boss moves and strikes 25% faster.',
+    speedMul: 1.25,
+    attackDelayMul: 0.8,
+  },
+  armored: {
+    id: 'armored',
+    name: 'Armored',
+    desc: 'Boss has 30% more health.',
+    hpMul: 1.3,
+  },
+  relentless: {
+    id: 'relentless',
+    name: 'Relentless',
+    desc: 'More support zombies join the fight and arrive faster.',
+    supportBonus: 2,
+    supportInterval: 4.2,
+  },
+};
+
+// Five short timed boss encounters; each round ends when its boss dies or the timer expires.
+export const BOSS_RUSH_ROUNDS = [
+  { bossId: 'butcher', modifier: 'frenzied', support: 1, time: 32 },
+  { bossId: 'nightmare', modifier: 'armored', support: 2, time: 34 },
+  { bossId: 'butcher', modifier: 'relentless', support: 2, time: 36 },
+  { bossId: 'nightmare', modifier: 'frenzied', support: 2, time: 38 },
+  { bossId: 'bonemesh', modifier: 'armored', support: 3, time: 45 },
+];
+
 export const MEDALS = {
   survivor: { name: 'Survivor', desc: 'Held the line until the sixth wave ended.' },
   last_human: { name: 'Last Human', desc: 'Won even after the rest of the squad had fallen.' },
