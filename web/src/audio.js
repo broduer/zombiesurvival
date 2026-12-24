@@ -278,6 +278,27 @@ export class AudioEngine {
     this.tone('triangle', 620, 540, 0.05, 0.12);
   }
 
+  trainHorn() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 233, 220, 0.9, 0.22, 0, null, 0.08);
+    this.tone('sawtooth', 293, 278, 0.9, 0.18, 0, null, 0.08);
+    this.tone('triangle', 466, 446, 0.75, 0.11, 0.02, null, 0.1);
+    this.noise(0.9, 0.12, 'bandpass', 480, 320, 1.2);
+    this.tone('sawtooth', 233, 220, 0.62, 0.14, 1.15, null, 0.1);
+    this.tone('sawtooth', 293, 278, 0.62, 0.11, 1.15, null, 0.1);
+  }
+
+  trainPass() {
+    if (!this.ctx) return;
+    this.noise(2.2, 0.5, 'lowpass', 420, 140, 0.9);
+    this.noise(1.8, 0.22, 'bandpass', 1100, 400, 1.0);
+    this.tone('sawtooth', 62, 46, 1.8, 0.26, 0, null, 0.2);
+    for (let i = 0; i < 6; i++) {
+      this.noise(0.09, 0.2, 'bandpass', 1800, 900, 1.4, 0.25 + i * 0.28);
+      this.noise(0.07, 0.14, 'bandpass', 1400, 800, 1.4, 0.38 + i * 0.28);
+    }
+  }
+
   waveStart() {
     if (!this.ctx) return;
     this.tone('sawtooth', 98, 98, 0.9, 0.24);

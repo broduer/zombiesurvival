@@ -129,6 +129,26 @@ const townTheme = {
   ambient: 'rgba(12, 7, 10, 0.78)',
 };
 
+const subwayTheme = {
+  style: 'subway',
+  darkness: 0.8,
+  darkColor: [4, 7, 12],
+  weather: 'dust',
+  floorIndoor: '#2b3036',
+  floorIndoorAlt: '#252a2f',
+  floorOutdoor: '#1c2025',
+  floorOutdoorAlt: '#181c20',
+  wall: '#3d4852',
+  wallTop: '#5d6d79',
+  wallSide: '#1d242b',
+  accent: '#f0b541',
+  accent2: '#e2533c',
+  minimapWall: '#5b6c79',
+  minimapFloor: '#20262c',
+  ambient: 'rgba(4, 8, 13, 0.88)',
+  flicker: true,
+};
+
 function buildOldHouse() {
   const b = makeGrid();
   // Yard
@@ -451,11 +471,130 @@ function buildRavenholm() {
   };
 }
 
+function buildSubway() {
+  const b = makeGrid();
+  // Maintenance tunnel ring around the station shell
+  b.fill(1, 1, 40, 2, '.');
+  b.fill(1, 25, 40, 2, '.');
+  b.fill(1, 3, 2, 22, '.');
+  b.fill(39, 3, 2, 22, '.');
+  // Station interior: concourse, platforms, tracks and south concourse
+  b.fill(4, 4, 34, 4, '.');
+  b.fill(4, 9, 34, 3, '.');
+  b.fill(1, 12, 40, 4, '.');
+  b.fill(4, 16, 34, 3, '.');
+  b.fill(4, 20, 34, 4, '.');
+  // Central service room walls (interior x18..23, y20..22)
+  b.fill(17, 20, 1, 4, '#');
+  b.fill(24, 20, 1, 4, '#');
+  b.fill(17, 23, 8, 1, '#');
+  // Ticket gates: north concourse -> north platform
+  [
+    [9, 8],
+    [15, 8],
+    [26, 8],
+    [32, 8],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Ticket gates: south platform -> south concourse + service room door
+  [
+    [8, 19],
+    [15, 19],
+    [20, 19],
+    [26, 19],
+    [33, 19],
+    [17, 21],
+    [24, 21],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Maintenance tunnel doors
+  [
+    [10, 3],
+    [31, 3],
+    [10, 24],
+    [31, 24],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Player spawn on the north platform, Arsenal Crate inside the service room
+  b.marker(20, 10, 'B');
+  b.marker(20, 21, 'C');
+  // Spawns in the maintenance tunnels and at both track ends
+  [
+    [2, 2],
+    [39, 2],
+    [2, 25],
+    [39, 25],
+    [20, 1],
+    [20, 26],
+    [1, 13],
+    [40, 13],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  return {
+    id: 'subway',
+    name: 'Subway Station',
+    subtitle: 'zs_subway_v1',
+    blurb: 'A derelict underground station: platform halls either side of the tracks, maintenance tunnels, ticket-gate chokepoints and a central service room holding the Arsenal Crate. Mind the express.',
+    threat: 3,
+    theme: subwayTheme,
+    grid: b,
+    train: { x: 0, y: 12, w: 42, h: 4, len: 10, interval: 24, warn: 3.2, pass: 2.6, damage: 55 },
+    serviceRoom: { x: 18, y: 20, w: 6, h: 3 },
+    props: [
+      { x: 7, y: 10, w: 1, h: 1, type: 'pillar' },
+      { x: 13, y: 10, w: 1, h: 1, type: 'pillar' },
+      { x: 27, y: 10, w: 1, h: 1, type: 'pillar' },
+      { x: 33, y: 10, w: 1, h: 1, type: 'pillar' },
+      { x: 12, y: 17, w: 1, h: 1, type: 'pillar' },
+      { x: 18, y: 17, w: 1, h: 1, type: 'pillar' },
+      { x: 25, y: 17, w: 1, h: 1, type: 'pillar' },
+      { x: 31, y: 17, w: 1, h: 1, type: 'pillar' },
+      { x: 11, y: 9, w: 2, h: 1, type: 'bench' },
+      { x: 22, y: 9, w: 2, h: 1, type: 'bench' },
+      { x: 12, y: 18, w: 2, h: 1, type: 'bench' },
+      { x: 22, y: 18, w: 2, h: 1, type: 'bench' },
+      { x: 6, y: 5, w: 1, h: 1, type: 'vending', color: '#5ad2d8' },
+      { x: 35, y: 5, w: 1, h: 1, type: 'vending', color: '#e85a8a' },
+      { x: 6, y: 7, w: 1, h: 1, type: 'trash' },
+      { x: 35, y: 7, w: 1, h: 1, type: 'trash' },
+      { x: 7, y: 22, w: 1, h: 1, type: 'trash' },
+      { x: 34, y: 22, w: 1, h: 1, type: 'trash' },
+      { x: 4, y: 11, w: 1, h: 1, type: 'signal' },
+      { x: 37, y: 16, w: 1, h: 1, type: 'signal' },
+    ],
+    supplies: [
+      { x: 5, y: 4, type: 'boards' },
+      { x: 36, y: 4, type: 'food' },
+      { x: 5, y: 17, type: 'med' },
+      { x: 36, y: 17, type: 'ammo' },
+      { x: 20, y: 25, type: 'food' },
+    ],
+    lamps: [
+      { x: 7, y: 10.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 13, y: 10.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 20, y: 10.2, r: 175, color: '#8fe3ef', flicker: true },
+      { x: 27, y: 10.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 33, y: 10.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 8, y: 17.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 15, y: 17.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 22, y: 17.2, r: 175, color: '#8fe3ef', flicker: true },
+      { x: 29, y: 17.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 36, y: 17.2, r: 165, color: '#8fe3ef', flicker: true },
+      { x: 9.5, y: 5.5, r: 185, color: '#ffd08a' },
+      { x: 20.5, y: 5.5, r: 190, color: '#ffd08a' },
+      { x: 31.5, y: 5.5, r: 185, color: '#ffd08a' },
+      { x: 20.5, y: 21.4, r: 195, color: '#ffc26e' },
+      { x: 2, y: 2, r: 105, color: '#ff9d5a', flicker: true },
+      { x: 39, y: 2, r: 105, color: '#ff9d5a', flicker: true },
+      { x: 2, y: 25, r: 105, color: '#ff9d5a', flicker: true },
+      { x: 39, y: 25, r: 105, color: '#ff9d5a', flicker: true },
+      { x: 20, y: 25.5, r: 110, color: '#ff9d5a', flicker: true },
+    ],
+  };
+}
+
 const BUILDERS = {
   oldhouse: buildOldHouse,
   deadmall: buildMall,
   asylum: buildAsylum,
   ravenholm: buildRavenholm,
+  subway: buildSubway,
 };
 
 export const MAP_LIST = [
@@ -463,6 +602,7 @@ export const MAP_LIST = [
   { id: 'deadmall', name: 'Dead Mall', subtitle: 'zs_mall_v2', threat: 2, blurb: 'A dead shopping centre with four entrances, six storefronts and too many ways to be surrounded.' },
   { id: 'asylum', name: 'Asylum', subtitle: 'zs_asylum_v6', threat: 3, blurb: 'A maze of wards around a barricaded nurse station. The dead start inside with you. Board the hub doors.' },
   { id: 'ravenholm', name: 'Ravenholm', subtitle: 'zs_ravenholm_v3', threat: 3, blurb: 'Rain-slick streets and three houses around a fortified warehouse. The horde has eight spawns and nowhere to be.' },
+  { id: 'subway', name: 'Subway Station', subtitle: 'zs_subway_v1', threat: 3, blurb: 'A derelict underground station: platform halls either side of the tracks, maintenance tunnels, ticket-gate chokepoints and a central service room holding the Arsenal Crate. Mind the express.' },
 ];
 
 const cache = new Map();
@@ -553,10 +693,22 @@ export function parseMap(def) {
     y: l.y * TILE,
     r: l.r,
     color: l.color,
+    flicker: !!l.flicker,
   }));
+
+  const serviceRoom = def.serviceRoom
+    ? {
+        x: def.serviceRoom.x * TILE,
+        y: def.serviceRoom.y * TILE,
+        w: def.serviceRoom.w * TILE,
+        h: def.serviceRoom.h * TILE,
+        tiles: { ...def.serviceRoom },
+      }
+    : null;
 
   return {
     ...def,
+    serviceRoom,
     cols,
     rows,
     tiles,
@@ -673,6 +825,17 @@ export function validateMap(def) {
     }
   });
   checkReach(crate, 'crate');
+  if (def.serviceRoom) {
+    const sr = def.serviceRoom.tiles || def.serviceRoom;
+    if (sr.x < 0 || sr.y < 0 || sr.x + sr.w > cols || sr.y + sr.h > rows) errors.push('service room out of bounds');
+    if (crate && (crate[0] < sr.x || crate[0] >= sr.x + sr.w || crate[1] < sr.y || crate[1] >= sr.y + sr.h)) {
+      errors.push('crate is outside the service room');
+    }
+  }
+  if (def.train) {
+    const tr = def.train;
+    if (tr.x < 0 || tr.y < 0 || tr.x + tr.w > cols || tr.y + tr.h > rows) errors.push('train track band out of bounds');
+  }
   return errors;
 }
 

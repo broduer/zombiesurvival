@@ -56,6 +56,9 @@ const DASH_SPEED = 590;
 const SHOP_RADIUS = 108;
 const SLOT_USE_RADIUS = 68;
 const SUPPLY_RADIUS = 52;
+const TRAIN_WARN_FALLBACK = 3.2;
+const TRAIN_PASS_FALLBACK = 2.6;
+const TRAIN_INTERVAL_FALLBACK = 24;
 const MAX_PARTICLES = 520;
 const MAX_FLOATING = 48;
 
@@ -121,6 +124,17 @@ export class Game {
     this.settings = { ...profile.settings };
     this.hooks = hooks || {};
     this.map = getMap(mapId);
+    this.usedServiceRoom = false;
+    const trainDef = this.map.train;
+    this.train = trainDef
+      ? {
+          state: 'idle',
+          timer: Math.max(7, (trainDef.interval || TRAIN_INTERVAL_FALLBACK) * 0.55),
+          x: -9999,
+          hitHumans: new Set(),
+          hitZombies: new Set(),
+        }
+      : null;
     this.renderer.setMap(this.map);
     this.renderer.clearDecals();
     this.renderer.brightness = this.settings.brightness;
@@ -1196,6 +1210,9 @@ export class Game {
     // Zombies
     this.updateZombies(dt);
 
+    // Map hazard: passing express train
+    this.updateTrain(dt);
+
     // Turrets
     this.updateTurrets(dt);
 
@@ -1800,6 +1817,11 @@ export class Game {
       this.moveCircle(p, dx, dy, p.radius);
       p.moveAngle = Math.atan2(mvy, mvx);
       p.walkPhase += dt * 13;
+    }
+
+    const room = this.map.serviceRoom;
+    if (room && !this.usedServiceRoom && p.x >= room.x && p.x <= room.x + room.w && p.y >= room.y && p.y <= room.y + room.h) {
+      this.markServiceRoomUsed();
     }
 
     this.scanInteractions(i);
@@ -3820,6 +3842,90 @@ export class Game {
     }
   }
 
+  markServiceRoomUsed() {
+    if (!this.map?.serviceRoom || this.usedServiceRoom) return;
+    this.usedServiceRoom = true;
+    this.hooks.notify?.('Service room entered — no-service-room medals are locked for this run.', 'teal');
+  }
+
+  updateTrain(dt) {
+    const cfg = this.map.train;
+    const tr = this.train;
+    if (!cfg || !tr) return;
+    const warnTime = cfg.warn || TRAIN_WARN_FALLBACK;
+    const passTime = cfg.pass || TRAIN_PASS_FALLBACK;
+    const interval = cfg.interval || TRAIN_INTERVAL_FALLBACK;
+    tr.timer -= dt;
+    if (tr.state === 'idle') {
+      if (tr.timer <= 0) {
+        tr.state = 'warn';
+        tr.timer = warnTime;
+        this.hooks.banner?.('TRAIN INCOMING', 'Clear the tracks — the express is passing through', 'boss');
+        this.hooks.notify?.('Train approaching — stay off the tracks!', 'red');
+        this.audio.trainHorn?.();
+      }
+      return;
+    }
+    if (tr.state === 'warn') {
+      if (tr.timer <= 0) {
+        tr.state = 'pass';
+        tr.timer = passTime;
+        tr.hitHumans.clear();
+        tr.hitZombies.clear();
+        tr.len = (cfg.len || 10) * TILE;
+        tr.y0 = cfg.y * TILE;
+        tr.y1 = (cfg.y + cfg.h) * TILE;
+        tr.x = -tr.len - 20;
+        this.audio.trainPass?.();
+        this.shake = Math.min(18, this.shake + 4);
+        this.hooks.notify?.('The express is passing — get off the tracks!', 'red');
+      }
+      return;
+    }
+    if (tr.state === 'pass') {
+      const len = tr.len || (cfg.len || 10) * TILE;
+      const startX = -len - 20;
+      const endX = this.map.pxW + 20;
+      const k = clamp(1 - tr.timer / passTime, 0, 1);
+      tr.x = startX + (endX - startX) * k;
+      const x0 = tr.x;
+      const x1 = tr.x + len;
+      const y0 = tr.y0;
+      const y1 = tr.y1;
+      const midY = (y0 + y1) / 2;
+      this.lights.push({ x: x1 - 10, y: midY, r: 270, color: '#ffe2a8', life: 0.07, maxLife: 0.07 });
+      this.lights.push({ x: x0 + len * 0.5, y: midY, r: 230, color: '#cfe8fa', life: 0.07, maxLife: 0.07 });
+      for (const h of this.humans) {
+        if (!h.alive || tr.hitHumans.has(h)) continue;
+        if (h.x < x0 - h.radius || h.x > x1 + h.radius) continue;
+        if (h.y < y0 || h.y > y1) continue;
+        tr.hitHumans.add(h);
+        const dmg = (cfg.damage || 55) * this.humanDamageMul();
+        this.damageHuman(h, dmg, 'train', { angle: 0 });
+        if (h.isPlayer) {
+          this.hurtFlash = Math.max(this.hurtFlash, 0.9);
+          this.shake = Math.min(22, this.shake + 9);
+          this.addFloating(h.x, h.y - 26, 'TRAIN!', '#ff6a55', true);
+        }
+      }
+      for (const z of this.zombies) {
+        if (z.dead || tr.hitZombies.has(z)) continue;
+        if (z.x < x0 - z.radius || z.x > x1 + z.radius) continue;
+        if (z.y < y0 || z.y > y1) continue;
+        tr.hitZombies.add(z);
+        const dmg = (cfg.damage || 55) * 1.15;
+        this.damageZombie(z, dmg, { source: 'train', knock: 300, angle: 0, showNumber: false, owner: null });
+        this.spawnBlood(z.x, z.y, 5, 0);
+      }
+      if (tr.timer <= 0) {
+        tr.state = 'idle';
+        tr.timer = Math.max(5, interval - warnTime - passTime);
+        tr.x = -9999;
+      }
+      return;
+    }
+  }
+
   updatePickups(dt) {
     if (!this.players.length) return;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
@@ -4120,6 +4226,11 @@ export class Game {
     this.healChannel = null;
     this.prompt = null;
     this.highlightSlot = null;
+    if (this.train) {
+      this.train.state = 'idle';
+      this.train.timer = this.map.train?.interval || TRAIN_INTERVAL_FALLBACK;
+      this.train.x = -9999;
+    }
     if (this.mode === 'zombie') {
       if (victory) {
         this.audio.victory();
@@ -4149,6 +4260,9 @@ export class Game {
       if (s.bossKills >= 1) medals.push({ id: 'boss_slayer', ...MEDALS.boss_slayer });
       if (accuracy >= 0.45 && s.bulletsFired >= 30) medals.push({ id: 'sharpshooter', ...MEDALS.sharpshooter });
       if (s.wavesSurvived >= 10) medals.push({ id: 'outlast', ...MEDALS.outlast });
+      if (this.map.id === 'subway' && s.wavesSurvived >= 10 && !this.usedServiceRoom) {
+        medals.push({ id: 'night_line', ...MEDALS.night_line });
+      }
       const baseXP =
         s.kills * 2 +
         s.wavesSurvived * 26 +
@@ -4222,6 +4336,9 @@ export class Game {
     if (accuracy >= 0.45 && s.bulletsFired >= 30) medals.push({ id: 'sharpshooter', ...MEDALS.sharpshooter });
     if (victory && s.timesTurned === 0) medals.push({ id: 'untouchable', ...MEDALS.untouchable });
     if (victory && s.botsTurned === 0) medals.push({ id: 'party_saver', ...MEDALS.party_saver });
+    if (victory && this.map.id === 'subway' && !this.usedServiceRoom) {
+      medals.push({ id: 'service_denied', ...MEDALS.service_denied });
+    }
     const baseXP =
       s.kills * 2 +
       s.wavesSurvived * 26 +

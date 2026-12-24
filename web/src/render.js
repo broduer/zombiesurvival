@@ -134,6 +134,19 @@ export class Renderer {
         }
       }
     }
+    if (map.train) {
+      const tr = map.train;
+      ctx.fillStyle = 'rgba(8, 11, 14, 0.62)';
+      ctx.fillRect(tr.x * scale, tr.y * scale, tr.w * scale, tr.h * scale);
+      ctx.fillStyle = 'rgba(160, 180, 190, 0.5)';
+      ctx.fillRect(tr.x * scale, (tr.y + tr.h * 0.3) * scale, tr.w * scale, 1);
+      ctx.fillRect(tr.x * scale, (tr.y + tr.h * 0.7) * scale, tr.w * scale, 1);
+    }
+    if (map.serviceRoom) {
+      const sr = map.serviceRoom.tiles;
+      ctx.fillStyle = 'rgba(90, 210, 216, 0.18)';
+      ctx.fillRect(sr.x * scale, sr.y * scale, sr.w * scale, sr.h * scale);
+    }
     this.miniBase = c;
   }
 
@@ -270,8 +283,90 @@ export class Renderer {
             ctx.lineTo(cx + rng() * 22 - 11, cy + rng() * 22 - 11);
             ctx.stroke();
           }
+        } else if (theme.style === 'subway') {
+          // worn concrete slabs
+          ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+          ctx.beginPath();
+          ctx.moveTo(px, py + T / 2);
+          ctx.lineTo(px + T, py + T / 2);
+          ctx.stroke();
+          if (rng() < 0.14) {
+            ctx.fillStyle = 'rgba(0,0,0,0.16)';
+            ctx.beginPath();
+            ctx.ellipse(px + rng() * T, py + rng() * T, 4 + rng() * 10, 2 + rng() * 5, rng() * 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (rng() < 0.05) {
+            ctx.fillStyle = 'rgba(200,190,150,0.1)';
+            ctx.fillRect(px + rng() * T, py + rng() * T, 5 + rng() * 8, 3 + rng() * 4);
+          }
         }
       }
+    }
+
+    // 1b. Subway tracks and central service room markings
+    if (theme.style === 'subway' && map.train) {
+      const tr = map.train;
+      const tx0 = tr.x * T;
+      const tw = tr.w * T;
+      const ty0 = tr.y * T;
+      const th = tr.h * T;
+      ctx.save();
+      ctx.fillStyle = '#15191d';
+      ctx.fillRect(tx0, ty0, tw, th);
+      for (let i = 0; i < 460; i++) {
+        const bx = tx0 + rng() * tw;
+        const by = ty0 + 4 + rng() * (th - 8);
+        ctx.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.28)';
+        ctx.fillRect(bx, by, 1 + rng() * 2.5, 1 + rng() * 2);
+      }
+      // sleepers
+      for (let x = tx0; x < tx0 + tw; x += 20) {
+        ctx.fillStyle = '#29231d';
+        ctx.fillRect(x, ty0 + 8, 9, th - 16);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(x + 7, ty0 + 8, 2, th - 16);
+      }
+      // running rails
+      const railY1 = ty0 + th * 0.3;
+      const railY2 = ty0 + th * 0.7;
+      for (const ry of [railY1, railY2]) {
+        ctx.fillStyle = '#333d43';
+        ctx.fillRect(tx0, ry - 2, tw, 7);
+        ctx.fillStyle = '#8b979d';
+        ctx.fillRect(tx0, ry, tw, 2);
+      }
+      // platform tactile edge strips
+      for (const ey of [ty0 - 10, ty0 + th + 6]) {
+        ctx.fillStyle = 'rgba(240,181,65,0.55)';
+        ctx.fillRect(tx0, ey, tw, 4);
+        ctx.fillStyle = 'rgba(255,215,120,0.85)';
+        for (let x = tx0 + 8; x < tx0 + tw; x += 28) ctx.fillRect(x, ey, 13, 4);
+      }
+      ctx.restore();
+    }
+    if (theme.style === 'subway' && map.serviceRoom) {
+      const sr = map.serviceRoom.tiles;
+      const sx = sr.x * T;
+      const sy = sr.y * T;
+      const sw = sr.w * T;
+      const sh = sr.h * T;
+      ctx.save();
+      ctx.fillStyle = 'rgba(90,210,216,0.08)';
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.strokeStyle = 'rgba(90,210,216,0.42)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(sx + 4, sy + 4, sw - 8, sh - 8);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#9fe8ef';
+      ctx.font = 'bold 19px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SERVICE', sx + sw / 2, sy + sh / 2 + 7);
+      ctx.restore();
     }
 
     // 2. Door thresholds
@@ -287,6 +382,27 @@ export class Renderer {
         ctx.fillRect(px - 5, py - T / 2, 10, T);
         ctx.fillStyle = 'rgba(255,255,255,0.08)';
         ctx.fillRect(px - 5, py - T / 2, 2, T);
+      }
+      if (theme.style === 'subway') {
+        // ticket-gate posts and warning threshold
+        ctx.save();
+        ctx.fillStyle = '#5b6770';
+        if (slot.orient === 'h') {
+          ctx.fillRect(px - T / 2 - 2, py - 10, 6, 20);
+          ctx.fillRect(px + T / 2 - 4, py - 10, 6, 20);
+        } else {
+          ctx.fillRect(px - 10, py - T / 2 - 2, 20, 6);
+          ctx.fillRect(px - 10, py + T / 2 - 4, 20, 6);
+        }
+        ctx.fillStyle = 'rgba(240,181,65,0.5)';
+        if (slot.orient === 'h') {
+          ctx.fillRect(px - T / 2 + 4, py - 7, T - 8, 2);
+          ctx.fillRect(px - T / 2 + 4, py + 5, T - 8, 2);
+        } else {
+          ctx.fillRect(px - 7, py - T / 2 + 4, 2, T - 8);
+          ctx.fillRect(px + 5, py - T / 2 + 4, 2, T - 8);
+        }
+        ctx.restore();
       }
     }
 
@@ -549,6 +665,91 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(cx + rng() * 8 - 4, cy + 6, 9, 6, 0, 0, Math.PI * 2);
       ctx.fill();
+    } else if (type === 'pillar') {
+      ctx.fillStyle = '#3b4751';
+      this.roundRect(ctx, px + 6, py + 6, pw - 12, ph - 12, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#66747f';
+      this.roundRect(ctx, px + 9, py + 9, pw - 18, ph - 18, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(px + 10, py + 10, 4, ph - 22);
+      ctx.fillStyle = '#f0b541';
+      ctx.fillRect(px + 8, py + ph - 16, pw - 16, 4);
+      ctx.fillStyle = '#1a1f23';
+      for (let i = 0; i < 3; i++) ctx.fillRect(px + 11 + i * 7, py + ph - 16, 3, 4);
+    } else if (type === 'bench') {
+      ctx.fillStyle = '#434e57';
+      this.roundRect(ctx, px + 4, py + 7, pw - 8, ph - 14, 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = '#7a8791';
+      const slats = 3;
+      for (let i = 0; i < slats; i++) {
+        ctx.fillRect(px + 7, py + 10 + i * ((ph - 22) / slats), pw - 14, 3);
+      }
+      ctx.fillStyle = '#5d6b75';
+      ctx.fillRect(px + 5, py + 4, pw - 10, 3);
+      ctx.fillStyle = '#2b343a';
+      ctx.fillRect(px + 8, py + ph - 12, 4, 8);
+      ctx.fillRect(px + pw - 12, py + ph - 12, 4, 8);
+    } else if (type === 'vending') {
+      ctx.fillStyle = '#1e252b';
+      this.roundRect(ctx, px + 6, py + 4, pw - 12, ph - 8, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      const col = p.color || '#5ad2d8';
+      ctx.fillStyle = col;
+      this.roundRect(ctx, px + 9, py + 7, pw - 18, ph * 0.4, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillRect(px + 11, py + 9, pw - 22, 3);
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = ['#e2533c', '#f0b541', '#62d68f'][i];
+        ctx.fillRect(px + 10 + i * 6, py + ph - 14, 4, 4);
+      }
+      ctx.fillStyle = '#0f1418';
+      ctx.fillRect(px + 29, py + ph - 16, 4, 9);
+    } else if (type === 'trash') {
+      ctx.fillStyle = '#323d45';
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(pw, ph) * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1c2328';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#151b1f';
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(pw, ph) * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(cx - 5, cy - 7, 2, 7);
+    } else if (type === 'signal') {
+      ctx.fillStyle = '#252d33';
+      this.roundRect(ctx, px + 10, py + 8, pw - 20, ph - 16, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#10161a';
+      ctx.fillRect(px + 12, py + 10, pw - 24, 5);
+      ctx.fillStyle = '#ff5a40';
+      ctx.beginPath();
+      ctx.arc(cx, py + 14, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,90,64,0.22)';
+      ctx.beginPath();
+      ctx.arc(cx, py + 14, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#89949b';
+      ctx.fillRect(cx - 2, py + 19, 4, ph - 28);
     } else {
       ctx.fillStyle = '#4b4438';
       this.roundRect(ctx, px + 6, py + 6, pw - 12, ph - 12, 4);
@@ -735,6 +936,9 @@ export class Renderer {
     this.drawProjectiles(ctx, game);
     this.drawParticles(ctx, game);
 
+    // Subway express train and track warnings
+    this.drawTrain(ctx, game);
+
     // Interaction prompt halo on the floor? floor ring done below
     this.drawFloatingTexts(ctx, game);
 
@@ -763,7 +967,10 @@ export class Renderer {
     lc.setTransform(LS, 0, 0, LS, 0, 0);
     const theme = this.map.theme;
     const b = this.brightness || 1;
-    const alpha = clamp(theme.darkness / b, 0.12, 0.92);
+    let alpha = clamp(theme.darkness / b, 0.12, 0.92);
+    if (theme.flicker) {
+      alpha *= 0.94 + 0.06 * (0.5 + 0.5 * Math.sin(game.time * 6.3 + Math.sin(game.time * 1.7) * 2));
+    }
     lc.fillStyle = `rgba(${theme.darkColor[0]},${theme.darkColor[1]},${theme.darkColor[2]},${alpha})`;
     lc.fillRect(0, 0, w, h);
     lc.globalCompositeOperation = 'destination-out';
@@ -785,11 +992,15 @@ export class Renderer {
       lc.fill();
     };
 
-    // Lamps (static lights)
+    // Lamps (static lights, with platform/emergency tube flicker)
     for (const lamp of this.map.lamps) {
       if (Math.abs(lamp.x - camX) > w / z + lamp.r || Math.abs(lamp.y - camY) > h / z + lamp.r) continue;
-      const flicker = 0.94 + Math.sin(game.time * 9 + lamp.x * 0.13) * 0.04 + Math.sin(game.time * 23 + lamp.y) * 0.02;
-      cutLight(lamp.x, lamp.y, lamp.r * flicker, 0.9);
+      const pulse = this.lampPulse(lamp, game.time);
+      if (lamp.flicker) {
+        cutLight(lamp.x, lamp.y, lamp.r * (0.78 + pulse * 0.28), 0.32 + pulse * 0.68);
+      } else {
+        cutLight(lamp.x, lamp.y, lamp.r * pulse, 0.9);
+      }
     }
 
     // Players & survivors
@@ -865,11 +1076,13 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     for (const lamp of this.map.lamps) {
       if (Math.abs(lamp.x - camX) > w / z + lamp.r || Math.abs(lamp.y - camY) > h / z + lamp.r) continue;
+      const pulse = this.lampPulse(lamp, game.time);
+      const strength = lamp.flicker ? 0.2 + pulse * 0.95 : 0.9;
       const p = toScreen(lamp.x, lamp.y);
-      const r = lamp.r * z * 0.82;
+      const r = lamp.r * z * 0.82 * (lamp.flicker ? 0.84 + pulse * 0.2 : 1);
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-      g.addColorStop(0, this.rgba(lamp.color, 0.16));
-      g.addColorStop(0.5, this.rgba(lamp.color, 0.05));
+      g.addColorStop(0, this.rgba(lamp.color, 0.16 * strength));
+      g.addColorStop(0.5, this.rgba(lamp.color, 0.05 * strength));
       g.addColorStop(1, this.rgba(lamp.color, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -890,6 +1103,45 @@ export class Renderer {
       ctx.fill();
     }
     ctx.restore();
+
+    // Subway train warning strobes
+    const tcfg = game.map.train;
+    const tstate = game.train;
+    if (tcfg && tstate && (tstate.state === 'warn' || tstate.state === 'pass')) {
+      const ty0 = tcfg.y * TILE;
+      const ty1 = (tcfg.y + tcfg.h) * TILE;
+      const midY = (ty0 + ty1) / 2;
+      const pulse = 0.35 + 0.65 * Math.abs(Math.sin(game.time * (tstate.state === 'warn' ? 12 : 17)));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let wx = 40; wx < game.map.pxW; wx += 120) {
+        for (const wy of [ty0 - 10, ty1 + 10]) {
+          const p = toScreen(wx, wy);
+          if (p.x < -50 || p.x > w + 50 || p.y < -50 || p.y > h + 50) continue;
+          const rr = 24 + pulse * 20;
+          const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+          g2.addColorStop(0, `rgba(255,110,70,${0.5 * pulse})`);
+          g2.addColorStop(0.5, `rgba(255,160,60,${0.2 * pulse})`);
+          g2.addColorStop(1, 'rgba(255,120,50,0)');
+          ctx.fillStyle = g2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      for (const bx of [44, game.map.pxW - 44]) {
+        const p = toScreen(bx, midY);
+        const rr = 34 + pulse * 28;
+        const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+        g2.addColorStop(0, `rgba(255,70,50,${0.78 * pulse})`);
+        g2.addColorStop(1, 'rgba(255,70,50,0)');
+        ctx.fillStyle = g2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Player flashlight subtle additive cones
     const isZombieMode = game.mode === 'zombie';
@@ -1187,6 +1439,157 @@ export class Renderer {
     ctx.restore();
   }
 
+  lampPulse(lamp, t) {
+    const phase = (lamp.x * 0.011 + lamp.y * 0.017) % 6.283;
+    if (!lamp.flicker) {
+      return 0.94 + Math.sin(t * 9 + lamp.x * 0.13) * 0.04 + Math.sin(t * 23 + lamp.y) * 0.02;
+    }
+    const slow = Math.sin(t * 1.9 + phase);
+    const fast = Math.sin(t * 27 + phase * 3.1) * 0.5 + Math.sin(t * 43 + phase * 7.7) * 0.5;
+    const drop = slow > 0.55 || Math.sin(t * 7.1 + phase) > 0.84;
+    if (drop && fast > -0.25) return 0.05 + Math.max(0, fast) * 0.16;
+    return 0.78 + fast * 0.18;
+  }
+
+  drawTrain(ctx, game) {
+    const cfg = game.map.train;
+    const tr = game.train;
+    if (!cfg || !tr) return;
+    const T = TILE;
+    const y0 = cfg.y * T;
+    const y1 = (cfg.y + cfg.h) * T;
+    const midY = (y0 + y1) / 2;
+    if (tr.state === 'warn' || tr.state === 'pass') {
+      const pulse = 0.5 + 0.5 * Math.sin(game.time * (tr.state === 'warn' ? 12 : 17));
+      const view = this.view;
+      const xMin = view ? view.x0 : 0;
+      const xMax = view ? view.x1 : game.map.pxW;
+      ctx.save();
+      // pulsing hazard strips on both platform edges
+      ctx.globalAlpha = 0.3 + pulse * 0.5;
+      ctx.fillStyle = '#ff5a3c';
+      for (let x = 0; x < game.map.pxW; x += 52) {
+        if (x < xMin - 60 || x > xMax + 60) continue;
+        ctx.fillRect(x + 12, y0 - 10, 22, 4);
+        ctx.fillRect(x + 12, y1 + 6, 22, 4);
+      }
+      // tunnel mouth strobe bars
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = `rgba(255,95,65,${0.3 + pulse * 0.65})`;
+      if (xMin < 90) ctx.fillRect(38, y0 + 6, 6, y1 - y0 - 12);
+      if (xMax > game.map.pxW - 90) ctx.fillRect(game.map.pxW - 44, y0 + 6, 6, y1 - y0 - 12);
+      ctx.restore();
+    }
+    if (tr.state !== 'pass') return;
+    const len = tr.len || (cfg.len || 10) * T;
+    const x0 = tr.x;
+    const x1 = x0 + len;
+    const view = this.view;
+    if (!view || x1 < view.x0 - 100 || x0 > view.x1 + 100) return;
+    const top = y0 + 10;
+    const h = y1 - y0 - 20;
+    ctx.save();
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    this.roundRect(ctx, x0 + 8, top + 10, len, h, 14);
+    ctx.fill();
+    // headlight beam
+    const hx = x1 - 4;
+    const beam = ctx.createLinearGradient(hx, 0, hx + 200, 0);
+    beam.addColorStop(0, 'rgba(255,240,190,0.34)');
+    beam.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(hx, midY - 18);
+    ctx.lineTo(hx + 200, midY - 68);
+    ctx.lineTo(hx + 200, midY + 68);
+    ctx.lineTo(hx, midY + 18);
+    ctx.closePath();
+    ctx.fill();
+    const carCount = 2;
+    const gap = 8;
+    const carLen = (len - gap * (carCount - 1)) / carCount;
+    for (let c = 0; c < carCount; c++) {
+      const cx0 = x0 + c * (carLen + gap);
+      const front = c === carCount - 1;
+      const g = ctx.createLinearGradient(0, top, 0, top + h);
+      g.addColorStop(0, '#8a99a2');
+      g.addColorStop(0.35, '#6a7a84');
+      g.addColorStop(0.72, '#4d5a63');
+      g.addColorStop(1, '#2e383f');
+      ctx.fillStyle = g;
+      this.roundRect(ctx, cx0, top, carLen, h, 11);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(cx0 + 10, top + 5, carLen - 20, 3);
+      ctx.fillStyle = '#d99a2b';
+      ctx.fillRect(cx0 + 4, top + h * 0.5 - 4, carLen - 8, 4);
+      ctx.fillStyle = 'rgba(240,181,65,0.25)';
+      ctx.fillRect(cx0 + 4, top + h * 0.5 + 1, carLen - 8, 2);
+      const winY = top + 16;
+      const winH = h * 0.26;
+      const slots = 4;
+      for (let sl = 0; sl < slots; sl++) {
+        const sx = cx0 + 12 + sl * ((carLen - 24) / slots);
+        const sw = (carLen - 24) / slots - 7;
+        if (sl === 1 || sl === 3) {
+          ctx.fillStyle = '#2b353c';
+          this.roundRect(ctx, sx, top + 8, sw, h - 16, 3);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#9fb4c1';
+          ctx.fillRect(sx + sw / 2 - 1, top + 12, 2, h - 24);
+        } else {
+          ctx.fillStyle = '#16242e';
+          this.roundRect(ctx, sx, winY, sw, winH, 3);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(150,220,240,0.18)';
+          ctx.fillRect(sx + 2, winY + 2, sw - 4, 3);
+          ctx.fillStyle = 'rgba(255,220,160,0.2)';
+          ctx.fillRect(sx + 3, winY + winH - 4, sw - 6, 2);
+        }
+      }
+      ctx.fillStyle = '#13171a';
+      ctx.fillRect(cx0 + carLen * 0.18, top + h - 5, carLen * 0.16, 8);
+      ctx.fillRect(cx0 + carLen * 0.66, top + h - 5, carLen * 0.16, 8);
+      ctx.fillRect(cx0 + carLen * 0.18, top - 3, carLen * 0.16, 8);
+      ctx.fillRect(cx0 + carLen * 0.66, top - 3, carLen * 0.16, 8);
+      ctx.fillStyle = 'rgba(20,26,30,0.55)';
+      for (let v = 0; v < 3; v++) ctx.fillRect(cx0 + carLen * 0.28 + v * carLen * 0.18, top + 10, carLen * 0.1, 4);
+      if (front) {
+        ctx.fillStyle = '#101a20';
+        this.roundRect(ctx, cx0 + carLen - 14, top + 22, 9, h - 44, 3);
+        ctx.fill();
+        ctx.fillStyle = '#ffe8a6';
+        ctx.beginPath();
+        ctx.arc(cx0 + carLen - 8, top + 28, 4, 0, Math.PI * 2);
+        ctx.arc(cx0 + carLen - 8, top + h - 28, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#ff4030';
+        ctx.beginPath();
+        ctx.arc(cx0 + 5, top + 24, 3, 0, Math.PI * 2);
+        ctx.arc(cx0 + 5, top + h - 24, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.strokeStyle = 'rgba(200,225,240,0.13)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 5; i++) {
+      const yy = top + 12 + i * ((h - 24) / 4);
+      ctx.beginPath();
+      ctx.moveTo(x0 - 40 - i * 14, yy);
+      ctx.lineTo(x0 - 4, yy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawCrate(ctx, game) {
     const c = game.map.crate;
     const t = game.time;
@@ -1257,23 +1660,50 @@ export class Renderer {
       };
       const [base, accent, glyph] = colors[s.type] || colors.boards;
       ctx.globalAlpha = used ? 0.42 : 1;
-      ctx.fillStyle = base;
-      this.roundRect(ctx, -14, -12, 28, 24, 4);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = accent;
-      ctx.fillRect(-14, -3, 28, 6);
-      ctx.fillStyle = '#fff7e0';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(glyph, 0, 0);
-      if (!used) {
-        ctx.strokeStyle = `rgba(255,220,140,${0.35 + Math.sin(t * 4 + s.x) * 0.2})`;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(-18, -16, 36, 32);
+      if (game.map.theme?.style === 'subway') {
+        // emergency station locker case with hazard trim
+        ctx.fillStyle = '#333e45';
+        this.roundRect(ctx, -15, -13, 30, 26, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#11171b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.fillRect(-13, -4, 26, 8);
+        ctx.fillStyle = '#f0b541';
+        ctx.fillRect(-15, -13, 5, 4);
+        ctx.fillRect(10, -13, 5, 4);
+        ctx.fillRect(-15, 9, 5, 4);
+        ctx.fillRect(10, 9, 5, 4);
+        ctx.fillStyle = '#fff7e0';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 0, 0);
+        if (!used) {
+          ctx.strokeStyle = `rgba(127,227,245,${0.35 + Math.sin(t * 4 + s.x) * 0.2})`;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-18, -17, 36, 34);
+        }
+      } else {
+        ctx.fillStyle = base;
+        this.roundRect(ctx, -14, -12, 28, 24, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.fillRect(-14, -3, 28, 6);
+        ctx.fillStyle = '#fff7e0';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 0, 0);
+        if (!used) {
+          ctx.strokeStyle = `rgba(255,220,140,${0.35 + Math.sin(t * 4 + s.x) * 0.2})`;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-18, -16, 36, 32);
+        }
       }
       ctx.restore();
     }
@@ -2079,6 +2509,22 @@ export class Renderer {
       ctx.arc((pz.x / TILE) * sx, (pz.y / TILE) * sy, 2.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+    // subway train hazard indicator
+    if (game.map.train && game.train && game.train.state !== 'idle') {
+      const cfg = game.map.train;
+      const tr = game.train;
+      if (tr.state === 'warn') {
+        const flash = 0.28 + 0.3 * Math.abs(Math.sin(game.time * 12));
+        ctx.fillStyle = `rgba(255,95,65,${flash})`;
+        ctx.fillRect(cfg.x * sx, cfg.y * sy, cfg.w * sx, cfg.h * sy);
+      } else if (tr.state === 'pass') {
+        ctx.fillStyle = 'rgba(255,170,80,0.55)';
+        ctx.fillRect(cfg.x * sx, cfg.y * sy, cfg.w * sx, cfg.h * sy);
+        const len = cfg.len || 10;
+        ctx.fillStyle = '#ffe1a6';
+        ctx.fillRect((tr.x / TILE) * sx, (cfg.y + 0.4) * sy, len * sx, (cfg.h - 0.8) * sy);
+      }
     }
     // viewport box
     const viewW = (this.cssW / this.zoom / TILE) * sx;

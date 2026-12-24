@@ -1156,6 +1156,8 @@ export const MEDALS = {
   predator: { name: 'Predator', desc: 'Personally infected all three survivors in a single run.' },
   relentless: { name: 'Relentless', desc: 'Won as the horde without your zombie being destroyed.' },
   outlast: { name: 'Outlast', desc: 'Survived ten or more waves in Endless Horde.' },
+  service_denied: { name: 'Service Denied', desc: 'Won on Subway Station without entering the central service room.' },
+  night_line: { name: 'Night Line', desc: 'Reached wave 10 of Endless Horde on Subway Station without entering the central service room.' },
 };
 
 // ---------- Endless Horde mode ----------
@@ -1357,6 +1359,8 @@ export const TIPS = [
   'Popping a Bloated Zombie next to its friends hurts them too. Mind the bile.',
   'A well-placed Frag Grenade can erase a doorway full of zombies.',
   'Sprinting out of a doorway? Dash with Space to slip past grasping hands.',
+  'On Subway Station the express does not stop: when the horn sounds and the rails strobe, get off the tracks.',
+  'Subway Station rewards nerve: staying out of the central service room earns its own medals.',
 ];
 
 export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator'];
