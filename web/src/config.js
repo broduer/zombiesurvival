@@ -1440,6 +1440,37 @@ export const EVOLUTIONS = {
 
 export const EVOLUTION_ORDER = ['toughness', 'ferocity', 'swiftness', 'focus', 'virulence'];
 
+// ---------- Challenge mutators (optional solo Survivor / Endless modifiers) ----------
+export const MUTATOR_XP_BONUS = 0.25;
+export const MUTATORS = {
+  blackout: {
+    id: 'blackout',
+    name: 'Blackout',
+    desc: 'Lights fail on waves 2, 4 and 6.',
+  },
+  glass_cannon: {
+    id: 'glass_cannon',
+    name: 'Glass Cannon',
+    desc: 'Survivors deal and take double damage.',
+  },
+  berserk_horde: {
+    id: 'berserk_horde',
+    name: 'Berserk Horde',
+    desc: 'Zombies move 30% faster and points earned are increased by 50%.',
+  },
+  scarce_supplies: {
+    id: 'scarce_supplies',
+    name: 'Scarce Supplies',
+    desc: 'Scrap rewards and pickups are halved.',
+  },
+};
+export const MUTATOR_ORDER = ['blackout', 'glass_cannon', 'berserk_horde', 'scarce_supplies'];
+
+export function mutatorXpMultiplier(ids = []) {
+  const active = Array.isArray(ids) ? MUTATOR_ORDER.filter((id) => ids.includes(id)) : [];
+  return 1 + active.length * MUTATOR_XP_BONUS;
+}
+
 export const TIPS = [
   'Wooden boards buy time, not immortality. Layer a doorway before a wave starts.',
   'Zombies that cannot path around a barricade will tear it down. Watch for splinters.',

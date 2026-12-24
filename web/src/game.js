@@ -36,6 +36,9 @@ import {
   BOUNTY_POOLS,
   COMPONENTS,
   COMPONENT_ORDER,
+  MUTATORS,
+  MUTATOR_ORDER,
+  mutatorXpMultiplier,
 } from './config.js';
 import {
   clamp,
@@ -112,7 +115,7 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, mutators }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
@@ -120,6 +123,9 @@ export class Game {
     this.mode = mode === 'zombie' ? 'zombie' : 'survivor';
     this.endless = this.mode === 'survivor' && !!endless;
     this.coop = this.mode === 'survivor' && !!coop;
+    const cleanMutators = Array.isArray(mutators) ? mutators.filter((id) => MUTATORS[id]) : [];
+    this.mutators = this.mode === 'zombie' || this.coop ? [] : MUTATOR_ORDER.filter((id) => cleanMutators.includes(id));
+    this.mutatorXpMul = mutatorXpMultiplier(this.mutators);
     this.squadOrder = 'follow';
     this.squadOrderNoDoorway = false;
     this._guardSlotSig = null;
@@ -1109,6 +1115,33 @@ export class Game {
     return (this.endlessPerks?.fortitude || 0) * 20;
   }
 
+  // ---------- Challenge mutators ----------
+  hasMutator(id) {
+    return this.mutators.includes(id);
+  }
+
+  getMutatorZombieSpeedMul() {
+    return this.hasMutator('berserk_horde') ? 1.3 : 1;
+  }
+
+  getMutatorPointsMul() {
+    return this.hasMutator('berserk_horde') ? 1.5 : 1;
+  }
+
+  getMutatorDamageMul() {
+    return this.hasMutator('glass_cannon') ? 2 : 1;
+  }
+
+  getMutatorScarcityMul() {
+    return this.hasMutator('scarce_supplies') ? 0.5 : 1;
+  }
+
+  isBlackoutActive() {
+    if (!this.hasMutator('blackout')) return false;
+    if (this.phase !== 'wave') return false;
+    return this.wave > 0 && this.wave % 2 === 0;
+  }
+
   grantEndlessPerk(key = null) {
     if (!this.endless) return null;
     const chosen = key && ENDLESS_PERKS[key] ? key : ENDLESS_PERK_ORDER[this.endlessPerkCycleIndex % ENDLESS_PERK_ORDER.length];
@@ -1432,8 +1465,11 @@ export class Game {
       sub = `Hold out for ${this.waveDuration}s`;
     }
     if (!this.endless && WAVE_BOSSES[waveNum]) sub += ' · Boss detected';
+    const blackout = this.isBlackoutActive();
+    if (blackout) sub += ' · BLACKOUT';
     this.hooks.banner?.(title, sub, 'wave');
-    this.hooks.notify?.(`Wave ${waveNum} has begun!`, 'red');
+    if (blackout) this.hooks.notify?.(`Blackout! Wave ${waveNum} — the lights are dead.`, 'red');
+    else this.hooks.notify?.(`Wave ${waveNum} has begun!`, 'red');
   }
 
   waveCleared() {
@@ -1789,6 +1825,10 @@ export class Game {
       if (s.usedWave === this.wave) continue;
       if (dist2(p.x, p.y, s.x, s.y) < SUPPLY_RADIUS * SUPPLY_RADIUS) {
         const labels = { boards: '3 wooden boards', med: '1 medical charge', ammo: 'ammunition', food: '1 food ration' };
+        if (this.getMutatorScarcityMul() !== 1) {
+          const scarceBoards = Math.max(1, Math.round(3 * this.getMutatorScarcityMul()));
+          labels.boards = `${scarceBoards} wooden board${scarceBoards === 1 ? '' : 's'}`;
+        }
         p.prompt = {
           key: this.promptKey(i, 'E'),
           text: 'Search supply cache',
@@ -2321,21 +2361,24 @@ export class Game {
     const s = p.nearSupply || this.map.supplies.find((x) => x.usedWave !== this.wave && dist2(p.x, p.y, x.x, x.y) < SUPPLY_RADIUS * SUPPLY_RADIUS);
     if (!s || s.usedWave === this.wave) return;
     s.usedWave = this.wave;
+    const scarceMul = this.getMutatorScarcityMul();
+    const half = (n) => (scarceMul === 1 ? n : Math.max(1, Math.round(n * scarceMul)));
     let msg = 'Found supplies';
     if (s.type === 'boards') {
-      p.boards += 3;
-      msg = 'Found 3 wooden boards';
+      const amount = half(3);
+      p.boards += amount;
+      msg = `Found ${amount} wooden board${amount === 1 ? '' : 's'}`;
     } else if (s.type === 'med') {
-      p.medCharges += 1;
+      p.medCharges += half(1);
       msg = 'Found a medical charge';
     } else if (s.type === 'food') {
-      p.rations += 1;
+      p.rations += half(1);
       msg = 'Found food rations';
     } else if (s.type === 'ammo') {
       let added = 0;
       for (const type of Object.keys(p.ammoReserves)) {
         const cap = this.maxReserve(type, p);
-        const add = Math.round(cap * 0.24);
+        const add = Math.max(1, Math.round(cap * 0.24 * scarceMul));
         const before = p.ammoReserves[type];
         p.ammoReserves[type] = Math.min(cap, before + add);
         added += p.ammoReserves[type] - before;
@@ -2402,6 +2445,8 @@ export class Game {
     b.progress = b.target;
     this.stats.bountiesCompleted = (this.stats.bountiesCompleted || 0) + 1;
     const reward = b.reward || { points: 0, scrap: 0 };
+    const scrapMul = this.getMutatorScarcityMul();
+    if (reward.scrap) reward.scrap = Math.max(1, Math.round(reward.scrap * scrapMul));
     if (reward.points) this.addPoints(reward.points, undefined, undefined, true);
     if (reward.scrap) {
       if (this.players && this.players.length) {
@@ -2863,6 +2908,7 @@ export class Game {
     if (this.mode === 'zombie' && this.phase !== 'wave') return;
     if (h.isPlayer && h.invuln > 0) return;
     let dmg = amount;
+    if (this.hasMutator('glass_cannon')) dmg *= this.getMutatorDamageMul();
     if (h.isPlayer) dmg *= h.mult.dmgTakenMul;
     const byPlayerZombie = source === 'zombiePlayer' || (source && source.isPlayerZombie);
     if (this.mode === 'zombie' && byPlayerZombie && !h.isPlayer) {
@@ -2936,6 +2982,8 @@ export class Game {
   damageZombie(z, dmg, opts = {}) {
     if (!z || z.dead) return;
     if (this.roundOver) return;
+    const survivorHit = opts.source === 'player' || opts.source === 'bot' || opts.source === 'turret';
+    if (survivorHit && this.hasMutator('glass_cannon')) dmg *= this.getMutatorDamageMul();
     if (this.endless && (opts.source === 'player' || opts.source === 'bot' || opts.source === 'turret')) {
       dmg *= this.getEndlessDamageMul();
     }
@@ -3086,10 +3134,11 @@ export class Game {
       return;
     }
     const roll = Math.random();
-    if (roll < 0.1) this.spawnPickup(z.x, z.y, 'ammo');
-    else if (roll < 0.16) this.spawnPickup(z.x, z.y, 'health');
-    else if (roll < 0.19) this.spawnPickup(z.x, z.y, 'points');
-    else if (roll < 0.27) this.spawnComponentPickup(z.x, z.y);
+    const lootMul = this.getMutatorScarcityMul();
+    if (roll < 0.1 * lootMul) this.spawnPickup(z.x, z.y, 'ammo');
+    else if (roll < 0.16 * lootMul) this.spawnPickup(z.x, z.y, 'health');
+    else if (roll < 0.19 * lootMul) this.spawnPickup(z.x, z.y, 'points');
+    else if (roll < 0.27 * lootMul) this.spawnComponentPickup(z.x, z.y);
   }
 
   spawnComponentPickup(x, y, componentId) {
@@ -3106,8 +3155,9 @@ export class Game {
 
   getScrapValue(def) {
     if (!def) return 0;
-    if (def.isVariant) return Math.max(6, Math.round((def.price || 40) / 4));
-    return Math.max(3, Math.round((def.price || def.worth || 15) / 5));
+    const base = def.isVariant ? Math.max(6, Math.round((def.price || 40) / 4)) : Math.max(3, Math.round((def.price || def.worth || 15) / 5));
+    const mul = this.getMutatorScarcityMul();
+    return mul === 1 ? base : Math.max(1, Math.round(base * mul));
   }
 
   craftVariant(variantId, playerIndex = 0) {
@@ -3186,7 +3236,8 @@ export class Game {
 
   // ---------- Points / shop ----------
   addPoints(amount, x, y, silent = false) {
-    const scaled = this.endless ? amount * this.getEndlessPointsMul() : amount;
+    let scaled = this.endless ? amount * this.getEndlessPointsMul() : amount;
+    scaled *= this.getMutatorPointsMul();
     const whole = Math.max(0, Math.round(scaled));
     if (whole <= 0) return;
     this.points += whole;
@@ -3386,7 +3437,7 @@ export class Game {
       radius: def.radius,
       hp,
       hpMax: hp,
-      speed: def.speed * (0.94 + Math.random() * 0.12),
+      speed: def.speed * (0.94 + Math.random() * 0.12) * this.getMutatorZombieSpeedMul(),
       angle: Math.random() * Math.PI * 2,
       attackCd: 0.2 + Math.random() * 0.5,
       hitFlash: 0,
@@ -4390,11 +4441,12 @@ export class Game {
       }
       if (!taker) continue;
       const p = taker;
+      const scarceMul = this.getMutatorScarcityMul();
       if (pk.type === 'ammo') {
         let added = 0;
         for (const type of Object.keys(p.ammoReserves)) {
           const cap = this.maxReserve(type, p);
-          const add = Math.round(cap * 0.16);
+          const add = Math.max(1, Math.round(cap * 0.16 * scarceMul));
           const before = p.ammoReserves[type];
           p.ammoReserves[type] = Math.min(cap, before + add);
           added += p.ammoReserves[type] - before;
@@ -4404,12 +4456,13 @@ export class Game {
         this.hooks.notify?.(`Picked up ammunition (+${added})`, 'gold');
       } else if (pk.type === 'health') {
         const before = p.hp;
-        p.hp = Math.min(p.hpMax, p.hp + 20 * p.mult.healMul);
+        p.hp = Math.min(p.hpMax, p.hp + 20 * p.mult.healMul * scarceMul);
         const gained = Math.round(p.hp - before);
         this.addFloating(p.x, p.y - 24, `+${gained}`, '#6de39c', true);
       } else if (pk.type === 'points') {
-        this.addPoints(12, p.x, p.y - 24, false);
-        this.hooks.notify?.('Found a cache of points! +12', 'gold');
+        const pts = Math.max(1, Math.round(12 * scarceMul));
+        this.addPoints(pts, p.x, p.y - 24, false);
+        this.hooks.notify?.(`Found a cache of points! +${pts}`, 'gold');
       } else if (pk.type.startsWith('comp_')) {
         const cid = pk.type.slice(5);
         const comp = COMPONENTS[cid];
@@ -4721,7 +4774,7 @@ export class Game {
         s.wavesSurvived * 26 +
         s.bossKills * 45 +
         Math.floor(s.pointsEarned * 0.12);
-      const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp));
+      const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp * this.mutatorXpMul));
       return {
         mode: 'endless',
         victory: false,
@@ -4745,6 +4798,8 @@ export class Game {
         botsTurned: s.botsTurned,
         time: this.time,
         perks: { ...this.endlessPerks },
+        mutators: [...this.mutators],
+        mutatorXpMul: this.mutatorXpMul,
         medals,
         bounties: this.getBountySummary(),
         xp,
@@ -4775,6 +4830,8 @@ export class Game {
         evolutionsBought: s.evolutionsBought || 0,
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
+        mutators: [],
+        mutatorXpMul: 1,
         medals,
         bounties: this.getBountySummary(),
         xp,
@@ -4800,7 +4857,7 @@ export class Game {
       (victory ? 160 : 0) +
       s.bossKills * 45 +
       Math.floor(s.pointsEarned * 0.12);
-    const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp));
+    const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp * this.mutatorXpMul));
     return {
       victory,
       mapId: this.map.id,
@@ -4822,6 +4879,8 @@ export class Game {
       timesTurned: s.timesTurned,
       botsTurned: s.botsTurned,
       time: this.time,
+      mutators: [...this.mutators],
+      mutatorXpMul: this.mutatorXpMul,
       medals,
       bounties: this.getBountySummary(),
       xp,

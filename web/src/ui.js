@@ -30,6 +30,10 @@ import {
   WEAPON_VARIANTS,
   WEAPON_VARIANT_ORDER,
   MEDALS,
+  MUTATORS,
+  MUTATOR_ORDER,
+  MUTATOR_XP_BONUS,
+  mutatorXpMultiplier,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -169,9 +173,11 @@ export class UI {
       mode: app.loadout.mode === 'zombie' ? 'zombie' : app.loadout.mode === 'endless' ? 'endless' : 'survivor',
       items: Array.isArray(app.loadout.items) ? [...app.loadout.items] : ['crowbar', 'battleaxe_pistol', 'tool_barricade'],
       coop: !!app.loadout.coop,
+      mutators: Array.isArray(app.loadout.mutators) ? app.loadout.mutators.filter((id) => MUTATORS[id]) : [],
     };
     if (!DIFFICULTIES[this.deploy.difficultyId]) this.deploy.difficultyId = 'standard';
     if (!MAP_LIST.some((m) => m.id === this.deploy.mapId)) this.deploy.mapId = 'oldhouse';
+    this.deploy.mutators = MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id));
     this.currentTab = 'guns';
     this.shopOpen = false;
     this.pauseOpen = false;
@@ -427,6 +433,7 @@ export class UI {
       items,
       mode: this.deploy.mode,
       coop: this.deploy.mode !== 'zombie' && !!this.deploy.coop,
+      mutators: MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id)),
     });
   }
 
@@ -503,6 +510,8 @@ export class UI {
       coopToggle.classList.toggle('disabled', isZombieMode);
       coopToggle.classList.toggle('checked', coopEl && coopEl.checked);
     }
+    // challenge mutators
+    this.renderMutators();
     // brief
     const mapDef = getMap(this.deploy.mapId);
     const diff = DIFFICULTIES[this.deploy.difficultyId];
@@ -519,6 +528,56 @@ export class UI {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${harborLine}${coopLine}`;
     }
     this.renderLoadout();
+  }
+
+  mutatorsAllowed() {
+    return this.deploy.mode !== 'zombie' && !this.deploy.coop;
+  }
+
+  activeMutators() {
+    if (!this.mutatorsAllowed()) return [];
+    return MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id));
+  }
+
+  toggleMutator(id) {
+    if (!MUTATORS[id] || !this.mutatorsAllowed()) {
+      this.app.audio.deny?.();
+      return;
+    }
+    const next = this.deploy.mutators.includes(id) ? this.deploy.mutators.filter((x) => x !== id) : [...this.deploy.mutators, id];
+    this.deploy.mutators = MUTATOR_ORDER.filter((x) => next.includes(x));
+    this.app.audio.uiClick();
+    this.persistDeploy();
+    this.renderDeploy();
+  }
+
+  renderMutators() {
+    const picker = $id('mutator-picker');
+    const note = $id('mutator-note');
+    if (!picker || !note) return;
+    const allowed = this.mutatorsAllowed();
+    const active = allowed ? this.activeMutators() : [];
+    picker.innerHTML = MUTATOR_ORDER.map((id) => {
+      const def = MUTATORS[id];
+      const on = active.includes(id);
+      return `<button class="mutator-chip ${on ? 'selected' : ''}" data-mutator="${esc(id)}" type="button" aria-pressed="${on ? 'true' : 'false'}" ${allowed ? '' : 'disabled'} title="${esc(def.desc)}">
+        <span class="mutator-chip-top"><b>${esc(def.name)}</b><em>+${Math.round(MUTATOR_XP_BONUS * 100)}% XP</em></span>
+        <small>${esc(def.desc)}</small>
+      </button>`;
+    }).join('');
+    picker.querySelectorAll('.mutator-chip').forEach((btn) => {
+      btn.addEventListener('click', () => this.toggleMutator(btn.dataset.mutator));
+    });
+    if (!allowed) {
+      note.textContent =
+        this.deploy.mode === 'zombie'
+          ? 'Challenge mutators are unavailable in Zombie mode — pick solo Survivor or Endless.'
+          : 'Challenge mutators are solo only — turn off local co-op to enable them.';
+    } else if (!active.length) {
+      note.textContent = 'No mutators active · XP ×1.00';
+    } else {
+      note.innerHTML = `<b>${active.length} active</b> · XP multiplier <b>×${mutatorXpMultiplier(active).toFixed(2)}</b> · ${esc(active.map((id) => MUTATORS[id].name).join(', '))}`;
+    }
   }
 
   renderLoadout() {
@@ -612,7 +671,9 @@ export class UI {
       ? `Endless Horde · no wave cap · perk draft every ${ENDLESS_PERK_INTERVAL} waves`
       : `${NUMBER_OF_WAVES} waves`;
     const coopTag = this.deploy.coop ? ' · <b style="color:var(--teal)">2-player co-op</b>' : '';
-    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
+    const activeMuts = this.activeMutators();
+    const mutTag = activeMuts.length ? ` · <b style="color:var(--gold-soft)">Mutators: ${esc(activeMuts.map((id) => MUTATORS[id].name).join(', '))}</b> · XP ×${mutatorXpMultiplier(activeMuts).toFixed(2)}` : '';
+    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${mutTag}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
     $id('btn-deploy').disabled = false;
   }
 
@@ -717,10 +778,11 @@ export class UI {
     }
     const mode = this.deploy.mode === 'zombie' ? 'zombie' : this.deploy.mode === 'endless' ? 'endless' : 'survivor';
     const coop = mode !== 'zombie' && !!this.deploy.coop;
-    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop });
+    const mutators = mode === 'zombie' || coop ? [] : this.activeMutators();
+    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop, mutators });
     this.app.audio.ensure();
     this.app.audio.uiClick();
-    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode, coop });
+    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode, coop, mutators });
   }
 
   // ================= Touch controls =================
@@ -1170,6 +1232,7 @@ export class UI {
   updateHud(game) {
     if (!this.activeGame || this.activeGame !== game) return;
     this.updateBountyHud(game);
+    this.updateMutatorHud(game);
     if (game.mode === 'zombie') {
       this.updateHudZombie(game);
       return;
@@ -1525,6 +1588,31 @@ export class UI {
     } else {
       pc.classList.add('hidden');
     }
+  }
+
+  updateMutatorHud(game) {
+    const el = $id('hud-mutators');
+    if (!el) return;
+    const list = (game.mutators || []).filter((id) => MUTATORS[id]);
+    if (!list.length) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      document.body.classList.remove('has-mutators');
+      this._mutatorSig = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    document.body.classList.add('has-mutators');
+    const blackout = game.isBlackoutActive ? game.isBlackoutActive() : false;
+    const sig = `${list.join('|')}|${blackout ? 1 : 0}`;
+    if (sig === this._mutatorSig) return;
+    this._mutatorSig = sig;
+    el.innerHTML = list
+      .map((id) => {
+        const def = MUTATORS[id];
+        const firing = id === 'blackout' && blackout;
+        return `<span class="hud-mutator-chip ${firing ? 'firing' : ''}" title="${esc(def.desc)}">${esc(def.name)}${firing ? ' · ACTIVE' : ''}</span>`;
+      })
+      .join('');
   }
 
   updateBountyHud(game) {
@@ -2676,6 +2764,35 @@ export class UI {
         ? `<div class="record-line"><span>Endless ${this.diffBadge(bestD.id)}</span><span>${bestEr.waves} waves · ${formatTime(bestEr.time)}</span></div>`
         : `<div class="record-line"><span>Endless</span><span class="muted">No record yet</span></div>`;
     }
+    const mut = this.profile.mutatorBest?.[m.id];
+    let mutHtml = '';
+    if (mut) {
+      const wins = mut.wins || 0;
+      const bestMutators = mut.survivor?.mutators || mut.endless?.mutators || [];
+      const names = MUTATOR_ORDER.filter((id) => bestMutators.includes(id)).map((id) => MUTATORS[id].name);
+      const titleAttr = names.length ? ` title="${esc(`Mutators: ${names.join(', ')}`)}"` : '';
+      if (detailed) {
+        const rows = [];
+        if (mut.survivor) {
+          rows.push(
+            `<div class="record-line"><span>Survivor ${this.diffBadge(mut.survivor.difficulty)}</span><span>${mut.survivor.victory ? 'Victory' : `Wave ${mut.survivor.wave}`}</span></div>`
+          );
+        }
+        if (mut.endless) {
+          rows.push(
+            `<div class="record-line"><span>Endless ${this.diffBadge(mut.endless.difficulty)}</span><span>${mut.endless.waves} waves · ${formatTime(mut.endless.time)}</span></div>`
+          );
+        }
+        mutHtml = `<div class="record-subhead"${titleAttr}>Challenge Mutators · ${wins} win${wins === 1 ? '' : 's'}</div>${rows.join('')}`;
+      } else {
+        const bits = [];
+        if (wins > 0) bits.push(`${wins} win${wins === 1 ? '' : 's'}`);
+        if (mut.survivor?.victory) bits.push('Survivor win');
+        else if (mut.survivor) bits.push(`Wave ${mut.survivor.wave}`);
+        else if (mut.endless) bits.push(`${mut.endless.waves} waves`);
+        mutHtml = `<div class="record-line mutator-line"${titleAttr}><span>Mutators</span><span>${esc(bits.join(' · ') || 'Recorded')}</span></div>`;
+      }
+    }
     return `<div class="records-map-card ${detailed ? 'detailed' : ''}">
       <div class="records-map-head">
         <div><div class="records-map-name">${esc(m.name)}</div><div class="records-map-sub">${esc(m.subtitle)}</div></div>
@@ -2683,6 +2800,7 @@ export class UI {
       </div>
       ${survHtml}
       ${endlessHtml}
+      ${mutHtml}
     </div>`;
   }
 
@@ -2731,6 +2849,31 @@ export class UI {
       }
     }
 
+    let mutatorWins = 0;
+    let mutatorBest = null;
+    let mutatorBestScore = -1;
+    for (const m of MAP_LIST) {
+      const entry = p.mutatorBest?.[m.id];
+      if (!entry) continue;
+      mutatorWins += entry.wins || 0;
+      if (entry.survivor) {
+        const s = entry.survivor;
+        const score = (s.victory ? 100000 : 0) + (s.wave || 0) * 100;
+        if (score > mutatorBestScore) {
+          mutatorBestScore = score;
+          mutatorBest = `${m.name} · ${s.victory ? 'Survivor win' : `Wave ${s.wave}`}`;
+        }
+      }
+      if (entry.endless) {
+        const e = entry.endless;
+        const score = 50000 + (e.waves || 0) * 100;
+        if (score > mutatorBestScore) {
+          mutatorBestScore = score;
+          mutatorBest = `${m.name} · ${e.waves} waves`;
+        }
+      }
+    }
+
     $id('records-level').textContent = p.level;
     $id('records-level-title').textContent = levelTitle(p.level);
     const need = xpForNextLevel(p.level);
@@ -2744,6 +2887,8 @@ export class UI {
     $id('records-crafted-total').textContent = `/ ${WEAPON_VARIANT_ORDER.length}`;
     $id('records-zombie-wins').textContent = zombieWins;
     $id('records-zombie-best').textContent = zombieBestInf || zombieBestWave ? `Best: ${zombieBestInf}/3 infected · wave ${zombieBestWave}` : 'Best: —';
+    $id('records-mutator-wins').textContent = mutatorWins;
+    $id('records-mutator-best').textContent = mutatorBest ? `Best: ${mutatorBest}` : 'Best: —';
 
     $id('records-medal-grid').innerHTML = medalIds
       .map((id) => {
@@ -2773,7 +2918,7 @@ export class UI {
       </div>
       <p class="muted tiny">Open the Zombie tab for per-map record cards and the full crafted variant list.</p>`;
     $id('records-zombie-mini').innerHTML = zombieMini;
-    $id('records-side-extra').innerHTML = `<div class="records-side-note"><b>Zombie:</b> ${zombieWins} win${zombieWins === 1 ? '' : 's'}${zombieBestInf ? ` · best ${zombieBestInf}/3 infected` : ''} · <b>Crafted:</b> ${craftedIds.length}/${WEAPON_VARIANT_ORDER.length}</div>`;
+    $id('records-side-extra').innerHTML = `<div class="records-side-note"><b>Zombie:</b> ${zombieWins} win${zombieWins === 1 ? '' : 's'}${zombieBestInf ? ` · best ${zombieBestInf}/3 infected` : ''} · <b>Crafted:</b> ${craftedIds.length}/${WEAPON_VARIANT_ORDER.length} · <b>Mutators:</b> ${mutatorWins} win${mutatorWins === 1 ? '' : 's'}</div>`;
 
     $id('records-zombie-summary').innerHTML = [
       ['Outbreaks won', zombieWins],
@@ -2898,6 +3043,24 @@ export class UI {
           )
           .join('')
       : '<p class="muted tiny">No bounty contracts completed this run.</p>';
+    const muts = Array.isArray(result.mutators) ? MUTATOR_ORDER.filter((id) => result.mutators.includes(id)) : [];
+    const mutEl = $id('result-mutators');
+    if (mutEl) {
+      if (muts.length) {
+        mutEl.classList.remove('hidden');
+        const xpMul = Number(result.mutatorXpMul || mutatorXpMultiplier(muts));
+        $id('result-mutators-mul').textContent = `${muts.length} active · XP ×${xpMul.toFixed(2)}`;
+        $id('result-mutators-list').innerHTML = muts
+          .map((id) => {
+            const def = MUTATORS[id];
+            return `<div class="result-mutator-row"><b>${esc(def.name)}</b><small>${esc(def.desc)}</small></div>`;
+          })
+          .join('');
+      } else {
+        mutEl.classList.add('hidden');
+        $id('result-mutators-list').innerHTML = '';
+      }
+    }
     const prof = this.profile;
     const need = xpForNextLevel(prof.level);
     $id('result-level').textContent = `Level ${prof.level}${prof.level >= 30 ? ' (MAX)' : ''}`;

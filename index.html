@@ -23,6 +23,7 @@
           <span id="wave-time">0:00</span>
           <span id="wave-enemies">Threat: calm</span>
         </div>
+        <div id="hud-mutators" class="mutator-chips hidden" aria-label="Active challenge mutators"></div>
         <button id="skip-phase-btn" class="btn tiny ui-interactive hidden" type="button">START WAVE <kbd>Enter</kbd></button>
       </div>
       <div id="boss-hud" class="hidden">
@@ -227,6 +228,9 @@
           <div id="difficulty-picker" class="segmented"></div>
           <div class="section-label">GAME MODE <span class="muted">— choose how you play</span></div>
           <div id="mode-picker" class="segmented mode-picker"></div>
+          <div class="section-label">CHALLENGE MUTATORS <span class="muted">— optional, solo Survivor / Endless</span></div>
+          <div id="mutator-picker" class="mutator-picker"></div>
+          <div id="mutator-note" class="mutator-note"></div>
           <div id="map-brief" class="map-brief"></div>
         </div>
         <div class="deploy-col loadout-col">
@@ -292,6 +296,7 @@
             <li><b>Bosses:</b> wave 3, 5 and 6 bring The Butcher, Nightmare and Bonemesh.</li>
             <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, and every three waves the squad drafts a new survivor perk from three random choices. Records are tracked separately per map and difficulty.</li>
             <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
+            <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points) and Scarce Supplies (half the scrap and pickups). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -455,6 +460,11 @@
               <div class="records-metric-label">Zombie outbreaks won</div>
               <div class="records-metric-sub" id="records-zombie-best">Best: —</div>
             </div>
+            <div class="records-metric">
+              <div class="records-metric-val"><span id="records-mutator-wins">0</span></div>
+              <div class="records-metric-label">Mutator wins</div>
+              <div class="records-metric-sub" id="records-mutator-best">Best: —</div>
+            </div>
           </div>
         </div>
         <div id="records-view-medals" class="records-view">
@@ -509,6 +519,10 @@
         <div class="hud-card result-bounties">
           <h3>Bounty Contracts <span id="result-bounties-count" class="result-bounties-count"></span></h3>
           <div id="result-bounties-list"></div>
+        </div>
+        <div class="hud-card result-mutators hidden" id="result-mutators">
+          <h3>Challenge Mutators <span id="result-mutators-mul" class="result-bounties-count"></span></h3>
+          <div id="result-mutators-list"></div>
         </div>
         <div class="hud-card result-xp">
           <div class="xp-top"><span id="result-level">Level 1</span><span id="result-xp-gain">+0 XP</span></div>

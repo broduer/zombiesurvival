@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
 import { MAP_LIST } from './maps.js';
-import { DIFFICULTIES } from './config.js';
+import { DIFFICULTIES, MUTATOR_ORDER } from './config.js';
 
 class App {
   constructor() {
@@ -70,15 +70,16 @@ class App {
     requestAnimationFrame(loop);
   }
 
-  startRun({ mapId, difficultyId, items, mode, coop }) {
+  startRun({ mapId, difficultyId, items, mode, coop, mutators }) {
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
     const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : 'survivor';
     const cleanItems = Array.isArray(items) ? [...items] : [];
     const cleanCoop = cleanMode !== 'zombie' && !!coop;
-    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop };
+    const cleanMutators = cleanMode !== 'zombie' && !cleanCoop && Array.isArray(mutators) ? MUTATOR_ORDER.filter((id) => mutators.includes(id)) : [];
+    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators };
     saveLoadout(this.loadout);
-    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop };
+    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators };
     if (this.game) {
       this.game.destroy();
       this.game = null;
@@ -94,6 +95,7 @@ class App {
       mode: cleanMode === 'zombie' ? 'zombie' : 'survivor',
       endless: cleanMode === 'endless',
       coop: cleanCoop,
+      mutators: cleanMutators,
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {
@@ -135,6 +137,7 @@ class App {
         mode: run.mode === 'zombie' ? 'zombie' : run.mode === 'endless' ? 'endless' : 'survivor',
         items: Array.isArray(run.items) ? [...run.items] : [],
         coop: run.mode !== 'zombie' && !!run.coop,
+        mutators: Array.isArray(run.mutators) ? [...run.mutators] : [],
       };
     }
     this.ui.openDeploy();
@@ -209,6 +212,35 @@ class App {
       next.bestWave = Math.max(next.bestWave || 0, result.waveReached || 0);
       next.bestInfections = Math.max(next.bestInfections || 0, result.survivorsInfected || 0);
       zMap[result.difficulty] = next;
+    }
+    const activeMutators = Array.isArray(result.mutators) ? MUTATOR_ORDER.filter((id) => result.mutators.includes(id)) : [];
+    if (activeMutators.length && result.mode !== 'zombie') {
+      profile.mutatorBest = profile.mutatorBest || {};
+      const entry = profile.mutatorBest[result.mapId] || (profile.mutatorBest[result.mapId] = { wins: 0 });
+      if (result.victory) entry.wins = (entry.wins || 0) + 1;
+      if (result.mode === 'endless') {
+        const waves = result.wavesSurvived || 0;
+        const time = Math.round((result.time || 0) * 10) / 10;
+        const prev = entry.endless;
+        const better = !prev || waves > (prev.waves || 0) || (waves === (prev.waves || 0) && time > (prev.time || 0));
+        if (better) entry.endless = { waves, time, difficulty: result.difficulty, mutators: activeMutators };
+      } else {
+        const prev = entry.survivor;
+        const diffOrder = { standard: 1, hard: 2, nightmare: 3 };
+        const better =
+          !prev ||
+          (result.victory && !prev.victory) ||
+          (result.victory === !!prev.victory && (result.waveReached || 0) > (prev.wave || 0)) ||
+          (result.victory && prev.victory && (diffOrder[result.difficulty] || 0) > (diffOrder[prev.difficulty] || 0));
+        if (better) {
+          entry.survivor = {
+            wave: result.waveReached || 0,
+            victory: !!result.victory,
+            difficulty: result.difficulty,
+            mutators: activeMutators,
+          };
+        }
+      }
     }
     saveProfile(profile);
     this.audio.setIntensity(0.1);
