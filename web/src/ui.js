@@ -159,6 +159,7 @@ export class UI {
       difficultyId: app.loadout.difficulty || app.profile.settings.difficulty || 'standard',
       mode: app.loadout.mode === 'zombie' ? 'zombie' : app.loadout.mode === 'endless' ? 'endless' : 'survivor',
       items: Array.isArray(app.loadout.items) ? [...app.loadout.items] : ['crowbar', 'battleaxe_pistol', 'tool_barricade'],
+      coop: !!app.loadout.coop,
     };
     if (!DIFFICULTIES[this.deploy.difficultyId]) this.deploy.difficultyId = 'standard';
     if (!MAP_LIST.some((m) => m.id === this.deploy.mapId)) this.deploy.mapId = 'oldhouse';
@@ -175,6 +176,14 @@ export class UI {
     this.slotChips = {};
     this.lastPromptKey = '';
     this.touchModeEnabled = false;
+    this.shopPlayerIndex = 0;
+    this._promptCache = [null, null];
+    this._progCache = [null, null];
+    this._p2ChipSig = null;
+    this._p2HpPct = null;
+    this._p2HpText = null;
+    this._p2Weapon = null;
+    this._p2Ammo = null;
     this.init();
   }
 
@@ -335,7 +344,7 @@ export class UI {
     Object.assign(this.profile, fresh);
     saveProfile(this.profile);
     this.app.loadout = loadLoadout();
-    this.deploy = { mapId: 'oldhouse', difficultyId: 'standard', mode: 'survivor', items: ['crowbar', 'battleaxe_pistol', 'tool_barricade'] };
+    this.deploy = { mapId: 'oldhouse', difficultyId: 'standard', mode: 'survivor', items: ['crowbar', 'battleaxe_pistol', 'tool_barricade'], coop: false };
     this.syncSettingsUI();
     this.applyTouchMode();
     this.app.audio.setVolumes(this.profile.settings.sfx, this.profile.settings.music);
@@ -381,6 +390,25 @@ export class UI {
         this.applyPreset(btn.dataset.preset);
         this.app.audio.uiClick();
       });
+    });
+    const coopEl = $id('deploy-coop');
+    if (coopEl) {
+      coopEl.addEventListener('change', () => {
+        this.deploy.coop = !!coopEl.checked;
+        this.app.audio.uiClick();
+        this.persistDeploy();
+        this.renderDeploy();
+      });
+    }
+  }
+
+  persistDeploy(items = this.deploy.items) {
+    saveLoadout({
+      map: this.deploy.mapId,
+      difficulty: this.deploy.difficultyId,
+      items,
+      mode: this.deploy.mode,
+      coop: this.deploy.mode !== 'zombie' && !!this.deploy.coop,
     });
   }
 
@@ -445,17 +473,30 @@ export class UI {
         this.renderDeploy();
       });
     });
+    // co-op toggle
+    const isZombieMode = this.deploy.mode === 'zombie';
+    const coopToggle = $id('coop-toggle');
+    const coopEl = $id('deploy-coop');
+    if (coopEl) {
+      coopEl.disabled = isZombieMode;
+      coopEl.checked = !isZombieMode && !!this.deploy.coop;
+    }
+    if (coopToggle) {
+      coopToggle.classList.toggle('disabled', isZombieMode);
+      coopToggle.classList.toggle('checked', coopEl && coopEl.checked);
+    }
     // brief
     const mapDef = getMap(this.deploy.mapId);
     const diff = DIFFICULTIES[this.deploy.difficultyId];
     const slotCount = mapDef.slots.length;
     const spawnCount = mapDef.spawns.length;
+    const coopLine = !isZombieMode && this.deploy.coop ? ' <b>Local co-op on:</b> Player 2 joins with arrows / Right Shift / / / . / , / Right Ctrl, or a controller.' : '';
     if (this.deploy.mode === 'zombie') {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.`;
     } else if (this.deploy.mode === 'endless') {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and the whole squad earns a stacking survivor perk every ${ENDLESS_PERK_INTERVAL} waves. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and the whole squad earns a stacking survivor perk every ${ENDLESS_PERK_INTERVAL} waves. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${coopLine}`;
     } else {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${coopLine}`;
     }
     this.renderLoadout();
   }
@@ -550,7 +591,8 @@ export class UI {
     const modeLine = isEndless
       ? `Endless Horde · no wave cap · perks every ${ENDLESS_PERK_INTERVAL} waves`
       : `${NUMBER_OF_WAVES} waves`;
-    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
+    const coopTag = this.deploy.coop ? ' · <b style="color:var(--teal)">2-player co-op</b>' : '';
+    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
     $id('btn-deploy').disabled = false;
   }
 
@@ -585,7 +627,7 @@ export class UI {
     if (kind === 'tool' && id !== 'tool_none') items = items.filter((x) => x !== 'tool_none');
     this.deploy.items = items;
     this.app.audio.uiClick();
-    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode: this.deploy.mode });
+    this.persistDeploy(items);
     this.renderLoadout();
   }
 
@@ -630,7 +672,7 @@ export class UI {
       if (valid) {
         this.deploy.items = valid;
         this.renderLoadout();
-        saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items: valid, mode: this.deploy.mode });
+        this.persistDeploy(valid);
         return;
       }
     }
@@ -654,10 +696,11 @@ export class UI {
       return;
     }
     const mode = this.deploy.mode === 'zombie' ? 'zombie' : this.deploy.mode === 'endless' ? 'endless' : 'survivor';
-    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode });
+    const coop = mode !== 'zombie' && !!this.deploy.coop;
+    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop });
     this.app.audio.ensure();
     this.app.audio.uiClick();
-    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode });
+    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode, coop });
   }
 
   // ================= Touch controls =================
@@ -676,9 +719,10 @@ export class UI {
 
   initTouch() {
     const input = this.app.input;
-    const setupJoystick = (zoneId, knobId, onChange, onStart, onEnd) => {
+    const setupJoystick = (zoneId, knobId, state, onChange, onStart, onEnd) => {
       const zone = $id(zoneId);
       const knob = $id(knobId);
+      if (!zone || !knob) return;
       let pid = null;
       let rect = null;
       const maxR = () => Math.min(rect.width, rect.height) * 0.3;
@@ -728,48 +772,62 @@ export class UI {
       zone.addEventListener('lostpointercapture', end);
     };
 
-    setupJoystick(
-      'joy-move',
-      'joy-move-knob',
-      (nx, ny) => {
-        input.touch.moveX = nx;
-        input.touch.moveY = ny;
-      },
-      () => {},
-      () => {
-        input.touch.moveX = 0;
-        input.touch.moveY = 0;
-      }
-    );
-    setupJoystick(
-      'joy-aim',
-      'joy-aim-knob',
-      (nx, ny) => {
-        input.touch.aimX = nx;
-        input.touch.aimY = ny;
-        input.touch.firing = true;
-      },
-      () => {
-        input.touch.aimActive = true;
-        input.touch.firing = true;
-      },
-      () => {
-        input.touch.aimActive = false;
-        input.touch.firing = false;
-        input.touch.aimX = 0;
-        input.touch.aimY = 0;
-      }
-    );
+    const bindMoveStick = (zoneId, knobId, playerIndex) => {
+      const state = input.touchStates[playerIndex] || input.getTouchState(playerIndex);
+      setupJoystick(
+        zoneId,
+        knobId,
+        state,
+        (nx, ny) => {
+          state.moveX = nx;
+          state.moveY = ny;
+        },
+        () => {},
+        () => {
+          state.moveX = 0;
+          state.moveY = 0;
+        }
+      );
+    };
+    const bindAimStick = (zoneId, knobId, playerIndex) => {
+      const state = input.touchStates[playerIndex] || input.getTouchState(playerIndex);
+      setupJoystick(
+        zoneId,
+        knobId,
+        state,
+        (nx, ny) => {
+          state.aimX = nx;
+          state.aimY = ny;
+          state.firing = true;
+        },
+        () => {
+          state.aimActive = true;
+          state.firing = true;
+        },
+        () => {
+          state.aimActive = false;
+          state.firing = false;
+          state.aimX = 0;
+          state.aimY = 0;
+        }
+      );
+    };
+
+    bindMoveStick('joy-move', 'joy-move-knob', 0);
+    bindAimStick('joy-aim', 'joy-aim-knob', 0);
+    bindMoveStick('joy-move2', 'joy-move2-knob', 1);
+    bindAimStick('joy-aim2', 'joy-aim2-knob', 1);
 
     const bindButton = (id, opts) => {
       const el = $id(id);
       if (!el) return;
+      const playerIndex = opts.playerIndex || 0;
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         el.classList.add('down');
         if (opts.onDown) opts.onDown();
-        else if (opts.action) input.press(opts.action);
+        else if (opts.action) input.press(opts.action, playerIndex);
         if (opts.onUp) el.dataset.held = '1';
       });
       const up = (e) => {
@@ -790,43 +848,64 @@ export class UI {
         e.stopPropagation();
       });
     };
+
+    // Player 1 touch controls
     bindButton('tbtn-use', {
       onDown: () => {
         const g = this.activeGame;
-        if (g && g.canOpenShop()) {
-          input.press('shop');
+        if (g && (g.coop ? g.canOpenShopFor(0) : g.canOpenShop())) {
+          input.press('shop', 0);
           return;
         }
-        input.touch.useHeld = true;
-        input.press('interact');
+        input.touchStates[0].useHeld = true;
+        input.press('interact', 0);
       },
       onUp: () => {
-        input.touch.useHeld = false;
+        input.touchStates[0].useHeld = false;
       },
     });
-    bindButton('tbtn-swap', { action: 'swap' });
-    bindButton('tbtn-reload', { action: 'reload' });
-    bindButton('tbtn-dash', { action: 'dash' });
+    bindButton('tbtn-swap', { action: 'swap', playerIndex: 0 });
+    bindButton('tbtn-reload', { action: 'reload', playerIndex: 0 });
+    bindButton('tbtn-dash', { action: 'dash', playerIndex: 0 });
     bindButton('tbtn-shove', {
       onDown: () => {
-        input.touch.shoveHeld = true;
-        input.press('shove');
+        input.touchStates[0].shoveHeld = true;
+        input.press('shove', 0);
       },
       onUp: () => {
-        input.touch.shoveHeld = false;
+        input.touchStates[0].shoveHeld = false;
       },
     });
-    bindButton('tbtn-heal', { action: 'heal' });
-    bindButton('tbtn-grenade', { action: 'throw' });
-    bindButton('tbtn-turret', { action: 'turret' });
+    bindButton('tbtn-heal', { action: 'heal', playerIndex: 0 });
+    bindButton('tbtn-grenade', { action: 'throw', playerIndex: 0 });
+    bindButton('tbtn-turret', { action: 'turret', playerIndex: 0 });
     bindButton('tbtn-shop', {
       onDown: () => {
-        if (this.activeGame && this.activeGame.canOpenShop()) this.openShop(this.activeGame);
+        if (this.activeGame && this.activeGame.canOpenShop()) this.openShop(this.activeGame, 0);
       },
     });
-    bindButton('tbtn-ability', { action: 'interact' });
-    bindButton('tbtn-class', { action: 'classPicker' });
-    bindButton('tbtn-evolve', { action: 'shop' });
+    bindButton('tbtn-ability', { action: 'interact', playerIndex: 0 });
+    bindButton('tbtn-class', { action: 'classPicker', playerIndex: 0 });
+    bindButton('tbtn-evolve', { action: 'shop', playerIndex: 0 });
+
+    // Player 2 touch controls (co-op)
+    bindButton('tbtn2-use', {
+      onDown: () => {
+        const g = this.activeGame;
+        if (g && g.canOpenShopFor(1)) {
+          input.press('shop', 1);
+          return;
+        }
+        input.touchStates[1].useHeld = true;
+        input.press('interact', 1);
+      },
+      onUp: () => {
+        input.touchStates[1].useHeld = false;
+      },
+    });
+    bindButton('tbtn2-swap', { action: 'swap', playerIndex: 1 });
+    bindButton('tbtn2-reload', { action: 'reload', playerIndex: 1 });
+    bindButton('tbtn2-dash', { action: 'dash', playerIndex: 1 });
   }
 
   initKeyboard() {
@@ -895,9 +974,15 @@ export class UI {
     const isZombie = game.mode === 'zombie';
     document.body.classList.toggle('mode-zombie', isZombie);
     document.body.classList.toggle('endless-mode', !!game.endless);
+    document.body.classList.toggle('coop-mode', !!game.coop);
+    this.app.input.setCoop(!!game.coop);
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
     if (squadEyebrow) squadEyebrow.textContent = isZombie ? 'SURVIVORS' : 'SQUAD';
-    $id('shop-hint').innerHTML = isZombie ? 'B · Evolution upgrades' : 'Arsenal Crate nearby — press <kbd>B</kbd>';
+    $id('shop-hint').innerHTML = isZombie
+      ? 'B · Evolution upgrades'
+      : game.coop
+        ? 'Arsenal Crate nearby — P1 <kbd>B</kbd> · P2 <kbd>/</kbd>'
+        : 'Arsenal Crate nearby — press <kbd>B</kbd>';
     $id('game-layer').classList.remove('hidden');
     $id('game-layer').setAttribute('aria-hidden', 'false');
     $id('toasts').innerHTML = '';
@@ -915,6 +1000,16 @@ export class UI {
     this._lastPromptKey = '';
     this._progLabel = null;
     this._useLabel = null;
+    this._useLabel2 = null;
+    this._promptCache = [null, null];
+    this._progCache = [null, null];
+    this._p2ChipSig = null;
+    this._p2HpPct = null;
+    this._p2HpText = null;
+    this._p2Alive = null;
+    this._p2Weapon = null;
+    this.shopPlayerIndex = 0;
+    this._pts = null;
     this._chipSig = null;
     this._zChipSig = null;
     this._perkSig = null;
@@ -923,6 +1018,12 @@ export class UI {
     this.lastHpText = null;
     $id('prompt').classList.add('hidden');
     $id('progress-channel').classList.add('hidden');
+    $id('prompt2').classList.add('hidden');
+    $id('progress-channel2').classList.add('hidden');
+    $id('p2-panel').classList.add('hidden');
+    $id('shop-player-switch').classList.add('hidden');
+    $id('legend-p2').classList.toggle('hidden', !game.coop);
+    $id('legend-p2-label').classList.toggle('hidden', !game.coop);
     $id('spectate-note').classList.add('hidden');
     $id('perk-list').classList.add('hidden');
     this.buildSquad(game);
@@ -940,8 +1041,19 @@ export class UI {
     for (const h of game.humans) {
       const row = document.createElement('div');
       row.className = 'squad-row';
-      const roleTxt = h.isPlayer ? 'YOU' : h.role === 'pistol' ? 'GUNNER' : h.role === 'shotgun' ? 'BREACHER' : 'BRUISER';
-      row.innerHTML = `<span class="sq-name ${h.isPlayer ? 'you' : ''}">${esc(h.name)}</span><span class="sq-status">${esc(roleTxt)}</span><div class="squad-track"><div class="squad-fill"></div></div>`;
+      const isP2 = h.isPlayer && h.playerIndex === 1;
+      const roleTxt = h.isPlayer
+        ? game.coop
+          ? isP2
+            ? 'P2'
+            : 'P1'
+          : 'YOU'
+        : h.role === 'pistol'
+          ? 'GUNNER'
+          : h.role === 'shotgun'
+            ? 'BREACHER'
+            : 'BRUISER';
+      row.innerHTML = `<span class="sq-name ${isP2 ? 'p2' : h.isPlayer ? 'you' : ''}">${esc(h.name)}</span><span class="sq-status">${esc(roleTxt)}</span><div class="squad-track"><div class="squad-fill"></div></div>`;
       list.appendChild(row);
       this.squadRows.push({
         row,
@@ -985,7 +1097,15 @@ export class UI {
     document.body.classList.remove('playing');
     document.body.classList.remove('mode-zombie');
     document.body.classList.remove('endless-mode');
+    document.body.classList.remove('coop-mode');
     document.body.classList.add('menu-open');
+    this.app.input.setCoop(false);
+    $id('prompt2').classList.add('hidden');
+    $id('progress-channel2').classList.add('hidden');
+    $id('p2-panel').classList.add('hidden');
+    $id('legend-p2').classList.add('hidden');
+    $id('legend-p2-label').classList.add('hidden');
+    $id('shop-player-switch').classList.add('hidden');
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
     if (squadEyebrow) squadEyebrow.textContent = 'SQUAD';
   }
@@ -1191,6 +1311,7 @@ export class UI {
       this._pts = pts;
       $id('points-value').textContent = pts;
     }
+    this.updateP2Hud(game);
     // slot chips labels
     const meleeLabel = `1 · ${p.melee?.name || 'Fists'}`;
     if (this.slotChips.melee && this._meleeChip !== meleeLabel + (p.activeSlot === 'melee' ? '*' : '')) {
@@ -1206,53 +1327,13 @@ export class UI {
       this.slotChips.gun.style.opacity = p.gun ? '1' : '0.55';
     }
     const shopHint = $id('shop-hint');
-    shopHint.classList.toggle('hidden', !(game.canOpenShop() && !game.roundOver));
+    const nearCrate = game.coop ? game.canOpenShopFor(0) || game.canOpenShopFor(1) : game.canOpenShop();
+    shopHint.classList.toggle('hidden', !(nearCrate && !game.roundOver));
 
-    // Prompt
-    const promptEl = $id('prompt');
-    if (game.prompt && p.alive && !game.roundOver) {
-      promptEl.classList.remove('hidden');
-      promptEl.className = `tone-${game.prompt.tone || 'gold'}`;
-      let key = game.prompt.key;
-      if (touch) key = key.replace('E', 'USE').replace('B', 'SHOP');
-      if (key !== this.lastPromptKey) {
-        this.lastPromptKey = key;
-        $id('prompt-key').textContent = key;
-      }
-      if (this._promptText !== game.prompt.text) {
-        this._promptText = game.prompt.text;
-        $id('prompt-text').textContent = game.prompt.text;
-      }
-      if (this._promptSub !== game.prompt.sub) {
-        this._promptSub = game.prompt.sub;
-        $id('prompt-sub').textContent = game.prompt.sub;
-      }
-      const pt = $id('prompt-track');
-      if (game.prompt.progress !== undefined && game.prompt.progress !== null) {
-        pt.classList.remove('hidden');
-        $id('prompt-fill').style.width = `${clamp(game.prompt.progress, 0, 1) * 100}%`;
-      } else {
-        pt.classList.add('hidden');
-      }
-    } else {
-      promptEl.classList.add('hidden');
-      this._promptText = null;
-      this._promptSub = null;
-    }
-
-    // progress channel
-    const pc = $id('progress-channel');
-    if (game.progressUI) {
-      pc.classList.remove('hidden');
-      const label = game.progressUI.label;
-      if (this._progLabel !== label) {
-        this._progLabel = label;
-        $id('progress-label').textContent = label;
-      }
-      $id('progress-fill').style.width = `${clamp(game.progressUI.progress, 0, 1) * 100}%`;
-    } else {
-      pc.classList.add('hidden');
-    }
+    // Prompts & progress channels (P1 and P2)
+    this.updatePromptFor(game, p, 0, touch);
+    if (game.coop && game.player2) this.updatePromptFor(game, game.player2, 1, touch);
+    else this.updatePromptFor(game, null, 1, touch);
 
     // Spectate note
     const spec = $id('spectate-note');
@@ -1260,9 +1341,9 @@ export class UI {
       spec.classList.remove('hidden');
       const tag = spec.querySelector('.tag');
       if (tag) tag.textContent = 'TURNED';
-      const aliveBots = game.humans.filter((h) => !h.isPlayer && h.alive).length;
-      $id('spectate-text').textContent = aliveBots
-        ? `Spectating your squad (${aliveBots} still standing) — you'll be patched up next wave.`
+      const others = game.humans.filter((h) => h !== p && h.alive).length;
+      $id('spectate-text').textContent = others
+        ? `Spectating your squad (${others} still standing) — you'll be patched up next wave.`
         : 'You were the last one standing...';
     } else {
       spec.classList.add('hidden');
@@ -1272,15 +1353,156 @@ export class UI {
     if (touch) {
       $id('tbtn-turret').classList.toggle('hidden', p.turretKits <= 0);
       const useBtn = $id('tbtn-use');
-      const useLabel = game.prompt && game.prompt.key !== 'OK' && game.prompt.key !== '!' ? (game.prompt.text === 'Search supply cache' ? 'SEARCH' : game.prompt.text.startsWith('Board') ? 'BOARD' : game.prompt.text.startsWith('Repair') ? 'REPAIR' : game.prompt.text === 'Arsenal Crate' ? 'SHOP' : 'USE') : 'USE';
+      const useLabel = this.touchUseLabel(game.prompt);
       if (this._useLabel !== useLabel) {
         this._useLabel = useLabel;
         useBtn.querySelector('span').textContent = useLabel;
+      }
+      if (game.coop && game.player2) {
+        const useBtn2 = $id('tbtn2-use');
+        const useLabel2 = this.touchUseLabel(game.player2.prompt);
+        if (this._useLabel2 !== useLabel2) {
+          this._useLabel2 = useLabel2;
+          useBtn2.querySelector('span').textContent = useLabel2;
+        }
       }
     }
 
     // Minimap
     this.app.renderer.drawMinimap($id('minimap'), game);
+  }
+
+  touchUseLabel(prompt) {
+    if (!prompt || prompt.key === 'OK' || prompt.key === '!') return 'USE';
+    if (prompt.text === 'Search supply cache') return 'SEARCH';
+    if (prompt.text.startsWith('Board')) return 'BOARD';
+    if (prompt.text.startsWith('Repair')) return 'REPAIR';
+    if (prompt.text === 'Arsenal Crate') return 'SHOP';
+    return 'USE';
+  }
+
+  promptEls(idx) {
+    if (idx === 1) {
+      return {
+        prompt: 'prompt2',
+        key: 'prompt2-key',
+        text: 'prompt2-text',
+        sub: 'prompt2-sub',
+        track: 'prompt2-track',
+        fill: 'prompt2-fill',
+        prog: 'progress-channel2',
+        progLabel: 'progress2-label',
+        progFill: 'progress2-fill',
+      };
+    }
+    return {
+      prompt: 'prompt',
+      key: 'prompt-key',
+      text: 'prompt-text',
+      sub: 'prompt-sub',
+      track: 'prompt-track',
+      fill: 'prompt-fill',
+      prog: 'progress-channel',
+      progLabel: 'progress-label',
+      progFill: 'progress-fill',
+    };
+  }
+
+  updatePromptFor(game, p, idx, touch) {
+    const el = this.promptEls(idx);
+    const promptEl = $id(el.prompt);
+    const cache = this._promptCache[idx] || (this._promptCache[idx] = { key: null, text: null, sub: null });
+    if (p && p.prompt && p.alive && !game.roundOver) {
+      promptEl.classList.remove('hidden');
+      promptEl.className = `tone-${p.prompt.tone || 'gold'}`;
+      if (idx === 1) promptEl.classList.add('p2-prompt');
+      let key = p.prompt.key;
+      if (touch) key = key.replace('E', 'USE').replace('B', 'SHOP').replace('/', 'USE');
+      if (key !== cache.key) {
+        cache.key = key;
+        $id(el.key).textContent = key;
+      }
+      if (cache.text !== p.prompt.text) {
+        cache.text = p.prompt.text;
+        $id(el.text).textContent = p.prompt.text;
+      }
+      if (cache.sub !== p.prompt.sub) {
+        cache.sub = p.prompt.sub;
+        $id(el.sub).textContent = p.prompt.sub;
+      }
+      const pt = $id(el.track);
+      if (p.prompt.progress !== undefined && p.prompt.progress !== null) {
+        pt.classList.remove('hidden');
+        $id(el.fill).style.width = `${clamp(p.prompt.progress, 0, 1) * 100}%`;
+      } else {
+        pt.classList.add('hidden');
+      }
+    } else {
+      promptEl.classList.add('hidden');
+      cache.key = null;
+      cache.text = null;
+      cache.sub = null;
+    }
+    const pc = $id(el.prog);
+    if (p && p.progressUI) {
+      pc.classList.remove('hidden');
+      if (this._progCache[idx] !== p.progressUI.label) {
+        this._progCache[idx] = p.progressUI.label;
+        $id(el.progLabel).textContent = p.progressUI.label;
+      }
+      $id(el.progFill).style.width = `${clamp(p.progressUI.progress, 0, 1) * 100}%`;
+    } else {
+      pc.classList.add('hidden');
+    }
+  }
+
+  updateP2Hud(game) {
+    const panel = $id('p2-panel');
+    if (!game.coop || !game.player2) {
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+    const p = game.player2;
+    const pct = Math.round((p.hp / p.hpMax) * 100);
+    const txt = `${Math.ceil(p.hp)} / ${p.hpMax}`;
+    if (this._p2HpPct !== pct || this._p2HpText !== txt || this._p2Alive !== p.alive) {
+      this._p2HpPct = pct;
+      this._p2HpText = txt;
+      this._p2Alive = p.alive;
+      $id('p2-hp-numbers').textContent = p.alive ? txt : 'TURNED';
+      const fill = $id('p2-hp-fill');
+      fill.style.width = `${clamp(p.hp / p.hpMax, 0, 1) * 100}%`;
+      fill.classList.toggle('low', pct <= 30);
+      fill.classList.toggle('mid', pct > 30 && pct <= 60);
+    }
+    let wName = p.melee?.name || 'Bare Fists';
+    let ammo = '—';
+    if (!p.alive) {
+      wName = 'Down';
+    } else if (p.activeSlot === 'gun' && p.gun) {
+      wName = p.gun.def.name;
+      ammo = `${p.gun.clip} / ${p.ammoReserves[p.gun.def.ammo] || 0}`;
+    } else if (p.gun) {
+      ammo = `gun: ${p.gun.clip}`;
+    }
+    const wSig = `${wName}|${ammo}`;
+    if (this._p2Weapon !== wSig) {
+      this._p2Weapon = wSig;
+      $id('p2-weapon-name').textContent = wName;
+      $id('p2-ammo').textContent = ammo;
+    }
+    const chips = [];
+    if (!p.alive) chips.push(['TURNED', 'bad']);
+    if (p.slowTimer > 0) chips.push(['SLOWED', 'bad']);
+    if (p.healChannel) chips.push(['HEALING', 'warn']);
+    if (p.invuln > 0) chips.push(['GHOSTED', '']);
+    if (p.mult.regen > 0 && p.hurtTimer > 4 && p.hp < p.hpMax) chips.push(['REGEN', '']);
+    const sig = chips.map((c) => c[0] + c[1]).join('|');
+    if (sig !== this._p2ChipSig) {
+      this._p2ChipSig = sig;
+      $id('p2-status-chips').innerHTML = chips.map(([label, cls]) => `<span class="status-chip ${cls}">${label}</span>`).join('');
+    }
   }
 
   // ================= Zombie HUD =================
@@ -1729,10 +1951,31 @@ export class UI {
     $id('shop-overlay').addEventListener('pointerdown', (e) => {
       if (e.target === $id('shop-overlay')) this.closeShop();
     });
+    $id('shop-player-switch').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-shop-player]');
+      if (!btn || btn.disabled || !this.activeGame) return;
+      this.shopPlayerIndex = btn.dataset.shopPlayer === '1' ? 1 : 0;
+      this.app.audio.uiClick();
+      this.renderShop();
+    });
   }
 
-  openShop(game) {
-    if (!game || !game.canOpenShop() || game.roundOver) return;
+  shopActivePlayer() {
+    const game = this.activeGame;
+    if (!game) return null;
+    if (this.shopPlayerIndex === 1 && game.players && game.players[1]) return game.players[1];
+    return game.player || (game.players && game.players[0]) || null;
+  }
+
+  openShop(game, playerIndex = 0) {
+    if (!game || game.roundOver) return;
+    let idx = playerIndex === 1 ? 1 : 0;
+    if (!game.canOpenShopFor(idx)) {
+      const other = idx === 0 ? 1 : 0;
+      if (game.canOpenShopFor(other)) idx = other;
+      else return;
+    }
+    this.shopPlayerIndex = idx;
     this.shopOpen = true;
     game.setPaused(true);
     $id('shop-overlay').classList.remove('hidden');
@@ -1752,13 +1995,14 @@ export class UI {
   }
 
   shopTabDefs() {
+    const p = this.shopActivePlayer();
     return [
       ['guns', 'Firearms'],
       ['melee', 'Melee'],
       ['ammo', 'Ammo'],
       ['supplies', 'Supplies'],
       ['workbench', 'Workbench'],
-      ['trinkets', `Trinkets ${this.activeGame ? this.activeGame.player.trinkets.length : 0}/${MAX_TRINKETS_IN_RUN}`],
+      ['trinkets', `Trinkets ${p ? p.trinkets.length : 0}/${MAX_TRINKETS_IN_RUN}`],
     ];
   }
 
@@ -1787,7 +2031,8 @@ export class UI {
   }
 
   renderWorkbench(game) {
-    const p = game.player;
+    const p = this.shopActivePlayer() || game.player;
+    const playerIndex = this.shopPlayerIndex === 1 ? 1 : 0;
     const grid = $id('shop-grid');
     const compHtml = COMPONENT_ORDER.map((id) => {
       const c = COMPONENTS[id];
@@ -1853,7 +2098,7 @@ export class UI {
     </div>`;
     grid.querySelectorAll('[data-craft]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const res = game.craftVariant(btn.dataset.craft);
+        const res = game.craftVariant(btn.dataset.craft, playerIndex);
         this.toast(res.msg, res.ok ? '' : 'bad');
         this.renderShop();
         this.updateHud(game);
@@ -1861,7 +2106,7 @@ export class UI {
     });
     grid.querySelectorAll('[data-scrap]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const res = game.scrapWeapon(btn.dataset.scrap);
+        const res = game.scrapWeapon(btn.dataset.scrap, playerIndex);
         this.toast(res.msg, res.ok ? '' : 'bad');
         this.renderShop();
         this.updateHud(game);
@@ -1872,9 +2117,26 @@ export class UI {
   renderShop() {
     const game = this.activeGame;
     if (!game) return;
-    const p = game.player;
+    if (this.shopPlayerIndex === 1 && !(game.players && game.players[1])) this.shopPlayerIndex = 0;
+    const p = this.shopActivePlayer() || game.player;
+    const playerIndex = this.shopPlayerIndex === 1 ? 1 : 0;
     $id('shop-points-value').textContent = game.points;
     $id('shop-scrap-value').textContent = p.scrap || 0;
+    // co-op player switcher
+    const switcher = $id('shop-player-switch');
+    if (game.coop && game.players && game.players.length > 1) {
+      switcher.classList.remove('hidden');
+      switcher.querySelectorAll('[data-shop-player]').forEach((btn) => {
+        const idx = btn.dataset.shopPlayer === '1' ? 1 : 0;
+        const pl = game.players[idx];
+        btn.classList.toggle('active', idx === playerIndex);
+        btn.disabled = !pl || !pl.alive;
+        btn.textContent = idx === 0 ? 'P1' : 'P2';
+        btn.title = pl ? (pl.alive ? pl.name : 'Turned') : '';
+      });
+    } else {
+      switcher.classList.add('hidden');
+    }
     // tabs
     $id('shop-tabs').innerHTML = this.shopTabDefs()
       .map(([id, label]) => `<button class="shop-tab ${this.currentTab === id ? 'active' : ''}" data-tab="${id}" type="button">${esc(label)}</button>`)
@@ -1903,7 +2165,7 @@ export class UI {
           btnLabel = opts.ownedLabel || 'EQUIPPED';
         } else {
           const baseCost = opts.refill ? opts.refill : opts.cost || 0;
-          const disc = game.getScrapDiscount(baseCost);
+          const disc = game.getScrapDiscount(baseCost, p);
           canBuy = opts.canBuy !== false && game.points >= disc.finalCost;
           if (opts.canBuy === false && opts.disabledLabel) {
             canBuy = false;
@@ -1969,7 +2231,7 @@ export class UI {
       } else if (this.currentTab === 'ammo') {
         for (const a of SHOP_AMMO) {
           const cur = p.ammoReserves[a.ammo] || 0;
-          const max = game.maxReserve(a.ammo);
+          const max = game.maxReserve(a.ammo, p);
           const full = cur >= max;
           const owned = p.gun && p.gun.def.ammo === a.ammo;
           items.push(
@@ -2031,7 +2293,7 @@ export class UI {
       grid.querySelectorAll('[data-buy]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.buy;
-          const res = game.buyItem(id);
+          const res = game.buyItem(id, playerIndex);
           this.toast(res.msg, res.ok ? '' : 'bad');
           this.renderShop();
           this.updateHud(game);

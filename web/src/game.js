@@ -103,13 +103,15 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
     this.mapId = mapId;
     this.mode = mode === 'zombie' ? 'zombie' : 'survivor';
     this.endless = this.mode === 'survivor' && !!endless;
+    this.coop = this.mode === 'survivor' && !!coop;
+    this.renderer.setCoopMode(this.coop);
     this.endlessPerks = { fury: 0, fortitude: 0, swift: 0, scavenger: 0 };
     this.endlessPerkCycleIndex = 0;
     this.difficultyId = difficultyId in DIFFICULTIES ? difficultyId : 'standard';
@@ -204,18 +206,34 @@ export class Game {
     this.shake = 0;
     this.hurtFlash = 0;
     this.whiteFlash = 0;
-    this.prompt = null;
-    this.highlightSlot = null;
-    this.progressUI = null;
-    this.mouseWorld = { x: 0, y: 0 };
-    this.reticleHot = false;
-    this.aimTarget = null;
-    this.repairTickAccum = 0;
-
-    this.healChannel = null;
-    this.boardChannel = null;
-    this.grenadeCd = 0;
     this.turretSoundCd = 0;
+    this.players = [];
+    this.player = null;
+    this.player2 = null;
+    // Legacy single-player properties forward to Player 1 (or a fallback in zombie mode).
+    this._legacy = {
+      prompt: null,
+      highlightSlot: null,
+      nearSupply: null,
+      progressUI: null,
+      mouseWorld: { x: 0, y: 0 },
+      reticleHot: false,
+      aimTarget: null,
+      repairTickAccum: 0,
+      healChannel: null,
+      boardChannel: null,
+      grenadeCd: 0,
+    };
+    for (const key of Object.keys(this._legacy)) {
+      Object.defineProperty(this, key, {
+        configurable: true,
+        get: () => (this.player ? this.player[key] : this._legacy[key]),
+        set: (v) => {
+          if (this.player) this.player[key] = v;
+          else this._legacy[key] = v;
+        },
+      });
+    }
 
     this.initHumans();
     this.computeFlowField();
@@ -224,23 +242,17 @@ export class Game {
   }
 
   // ---------- Setup ----------
-  initHumans() {
-    const spawn = this.map.playerSpawn;
-    const botDefs = [
-      { id: 'mara', name: 'Mara', jacketColor: '#b94d45', hairColor: '#2a1d18', role: 'pistol', hp: 145 },
-      { id: 'rook', name: 'Rook', jacketColor: '#5a7d58', hairColor: '#1f1f1f', role: 'shotgun', hp: 150 },
-      { id: 'sledge', name: 'Sledge', jacketColor: '#4a6a91', hairColor: '#3c2b1e', role: 'melee', hp: 185 },
-    ];
-    let player = null;
-    if (this.mode === 'survivor') {
-      player = {
-      id: 'player',
+  createSurvivorPlayer(playerIndex, x, y, name) {
+    const isP1 = playerIndex === 0;
+    return {
+      id: isP1 ? 'player' : 'player2',
       isPlayer: true,
-      name: 'You',
+      playerIndex,
+      name: name || (isP1 ? 'You' : 'Player 2'),
       alive: true,
       status: 'alive',
-      x: spawn.x,
-      y: spawn.y,
+      x,
+      y,
       radius: 12,
       hpMax: 100,
       hp: 100,
@@ -248,8 +260,9 @@ export class Game {
       moveAngle: 0,
       walkPhase: 0,
       moving: false,
-      seed: 0.7,
-      jacketColor: '#d9a441',
+      seed: isP1 ? 0.7 : 4.2,
+      jacketColor: isP1 ? '#d9a441' : '#4aa8cf',
+      hairColor: '#3b2c20',
       weapons: { melee: 'crowbar', gun: null },
       activeSlot: 'melee',
       gun: null,
@@ -293,18 +306,59 @@ export class Game {
       hurtTimer: 99,
       regenAccum: 0,
       lastSlot: null,
-      isPlayer: true,
-      };
+      prompt: null,
+      highlightSlot: null,
+      nearSupply: null,
+      healChannel: null,
+      boardChannel: null,
+      progressUI: null,
+      aimTarget: null,
+      reticleHot: false,
+      mouseWorld: { x: 0, y: 0 },
+      grenadeCd: 0,
+      repairTickAccum: 0,
+    };
+  }
+
+  getPlayerByIndex(idx) {
+    return this.players[idx] || this.player;
+  }
+
+  initHumans() {
+    const spawn = this.map.playerSpawn;
+    const botDefs = [
+      { id: 'mara', name: 'Mara', jacketColor: '#b94d45', hairColor: '#2a1d18', role: 'pistol', hp: 145 },
+      { id: 'rook', name: 'Rook', jacketColor: '#5a7d58', hairColor: '#1f1f1f', role: 'shotgun', hp: 150 },
+      { id: 'sledge', name: 'Sledge', jacketColor: '#4a6a91', hairColor: '#3c2b1e', role: 'melee', hp: 185 },
+    ];
+    this.players = [];
+    let player = null;
+    if (this.mode === 'survivor') {
+      player = this.createSurvivorPlayer(0, spawn.x, spawn.y, 'You');
       this.player = player;
-      this.applyLoadoutToPlayer();
+      this.applyLoadoutToPlayer(player);
       this.humans.push(player);
+      this.players.push(player);
+      if (this.coop) {
+        const spot =
+          this.findSquadSpot(spawn.x, spawn.y, 12, [
+            { x: spawn.x, y: spawn.y },
+            { x: this.map.crate.x, y: this.map.crate.y },
+          ]) || { x: spawn.x, y: spawn.y };
+        const p2 = this.createSurvivorPlayer(1, spot.x, spot.y, 'Player 2');
+        this.applyLoadoutToPlayer(p2);
+        this.humans.push(p2);
+        this.players.push(p2);
+        this.player2 = p2;
+      }
     } else {
       this.player = null;
+      this.player2 = null;
       this.zombieClassId = ZOMBIE_DEFAULT_CLASS;
     }
 
     const taken = [];
-    if (player) taken.push({ x: player.x, y: player.y });
+    for (const pl of this.players) taken.push({ x: pl.x, y: pl.y });
     taken.push({ x: this.map.crate.x, y: this.map.crate.y });
     for (let i = 0; i < 3; i++) {
       const bd = botDefs[i];
@@ -359,8 +413,8 @@ export class Game {
     }
   }
 
-  applyLoadoutToPlayer() {
-    const p = this.player;
+  applyLoadoutToPlayer(p = this.player) {
+    if (!p) return;
     const items = Array.isArray(this.loadout?.items) ? this.loadout.items : [];
     let meleeId = 'crowbar';
     let gunId = null;
@@ -385,13 +439,13 @@ export class Game {
     if (gunId && WEAPONS[gunId]) {
       const def = WEAPONS[gunId];
       p.gun = { def, clip: def.clip };
-      p.ammoReserves[def.ammo] = Math.floor(this.maxReserve(def.ammo) * 0.55);
+      p.ammoReserves[def.ammo] = Math.floor(this.maxReserve(def.ammo, p) * 0.55);
       p.activeSlot = 'gun';
     } else {
       p.gun = null;
       p.activeSlot = 'melee';
     }
-    this.recomputeMultipliers(true);
+    this.recomputeMultipliers(true, p);
     const tool = TOOLS[toolId] || TOOLS.tool_none;
     const fx = tool.effects || {};
     p.boards = 3 + (fx.startBoards || 0);
@@ -401,8 +455,8 @@ export class Game {
     p.turretKits = fx.startTurrets || 0;
   }
 
-  recomputeMultipliers(initial = false) {
-    const p = this.player;
+  recomputeMultipliers(initial = false, p = this.player) {
+    if (!p) return;
     const tool = TOOLS[p.toolId] || TOOLS.tool_none;
     const mult = {
       maxHp: 0,
@@ -445,12 +499,12 @@ export class Game {
     }
     // trim reserves if needed
     for (const type of Object.keys(p.ammoReserves)) {
-      p.ammoReserves[type] = Math.min(p.ammoReserves[type], this.maxReserve(type));
+      p.ammoReserves[type] = Math.min(p.ammoReserves[type], this.maxReserve(type, p));
     }
   }
 
-  maxReserve(ammoType) {
-    return Math.round((AMMO[ammoType]?.reserve || 0) * (this.player?.mult?.reserveMul || 1));
+  maxReserve(ammoType, p = this.player) {
+    return Math.round((AMMO[ammoType]?.reserve || 0) * (p?.mult?.reserveMul || 1));
   }
 
   findSquadSpot(originX, originY, radius, taken) {
@@ -1018,7 +1072,7 @@ export class Game {
     this.endlessPerks[key] = (this.endlessPerks[key] || 0) + 1;
     const def = ENDLESS_PERKS[key];
     if (key === 'fortitude') {
-      this.recomputeMultipliers(false);
+      for (const pl of this.players) this.recomputeMultipliers(false, pl);
       for (const h of this.humans) {
         if (h.isPlayer) continue;
         const base = h.baseHp || h.hpMax;
@@ -1040,6 +1094,7 @@ export class Game {
   destroy() {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
+    this.renderer.setCoopMode(false);
   }
 
   setPaused(paused) {
@@ -1082,13 +1137,14 @@ export class Game {
     const dt = rawDt;
     this.time += dt;
     this.spawnTimer -= dt;
-    this.grenadeCd -= dt;
+    for (const pl of this.players) pl.grenadeCd = Math.max(0, pl.grenadeCd - dt);
     this.turretSoundCd -= dt;
     this.shake = Math.max(0, this.shake - dt * 26);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2.6);
     this.whiteFlash = Math.max(0, this.whiteFlash - dt * 2.2);
 
     const input = this.input;
+    input.poll?.();
 
     // Start-wave skip
     if (input.wasPressed('startWave')) this.skipPhase();
@@ -1101,9 +1157,9 @@ export class Game {
       this.updateZombiePlayerMeta(dt);
     } else {
       // Aim (needed before attacks)
-      this.updateAimAndReticle();
+      for (let i = 0; i < this.players.length; i++) this.updateAimAndReticle(i);
       // Player input & actions (prompt scanning, movement, attacks)
-      this.updatePlayer(dt);
+      for (let i = 0; i < this.players.length; i++) this.updatePlayer(dt, i);
     }
 
     // Squad bots
@@ -1428,6 +1484,16 @@ export class Game {
         h.hp = Math.min(h.hpMax, h.hp + Math.round(h.hpMax * 0.22));
       }
     }
+    for (const h of this.humans) {
+      if (h.isPlayer) {
+        h.healChannel = null;
+        h.boardChannel = null;
+        h.prompt = null;
+        h.highlightSlot = null;
+        h.nearSupply = null;
+        h.progressUI = null;
+      }
+    }
     this.healChannel = null;
     this.boardChannel = null;
     if (wasDead.length) {
@@ -1436,29 +1502,41 @@ export class Game {
   }
 
   // ---------- Aim & prompt ----------
-  updateAimAndReticle() {
-    const p = this.player;
-    const z = this.renderer.zoom;
+  updateAimAndReticle(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
     const input = this.input;
-    if (!input.touchMode) {
-      this.mouseWorld = this.renderer.worldFromScreen(input.mouse.x, input.mouse.y, this.camera);
+    const info = input.getAimInfo(i);
+    p.reticleHot = false;
+    if (info.type === 'mouse') {
+      const m = this.renderer.worldFromScreen(info.x, info.y, this.camera);
+      p.mouseWorld = m;
       if (p.alive) {
-        p.aimAngle = Math.atan2(this.mouseWorld.y - p.y, this.mouseWorld.x - p.x);
-      }
-      this.reticleHot = false;
-      if (p.alive) {
-        const m = this.mouseWorld;
+        p.aimAngle = Math.atan2(m.y - p.y, m.x - p.x);
         for (const zb of this.zombies) {
           if (zb.dead) continue;
           if (dist2(m.x, m.y, zb.x, zb.y) < (zb.radius + 14) * (zb.radius + 14)) {
-            this.reticleHot = true;
+            p.reticleHot = true;
             break;
           }
         }
       }
-    } else {
-      this.reticleHot = false;
-      const t = input.touch;
+      p.aimTarget = null;
+      return;
+    }
+    if (info.type === 'stick') {
+      let desired = info.angle;
+      let target = null;
+      if (this.settings.aimAssist) {
+        target = this.findAimAssistTarget(p, desired, 0.5, 480);
+        if (target) desired = Math.atan2(target.y - p.y, target.x - p.x);
+      }
+      if (p.alive) p.aimAngle = approachAngle(p.aimAngle, desired, 0.42);
+      p.aimTarget = target;
+      return;
+    }
+    if (info.type === 'touch') {
+      const t = info.touch;
       const mag = Math.hypot(t.aimX, t.aimY);
       let desired = p.aimAngle;
       let target = null;
@@ -1480,14 +1558,30 @@ export class Game {
           desired = t.aimDir || p.aimAngle;
         }
       } else {
-        this.aimTarget = null;
+        p.aimTarget = null;
         return;
       }
       if (p.alive) {
         p.aimAngle = approachAngle(p.aimAngle, desired, 16 * 0.016 + 0.25);
       }
-      this.aimTarget = target;
+      p.aimTarget = target;
+      return;
     }
+    // Auto-aim: P2 keyboard layout, or an idle stick/touch aim.
+    if (!p.alive) {
+      p.aimTarget = null;
+      return;
+    }
+    let target = this.findNearestZombie(p.x, p.y, 520);
+    let desired = p.aimAngle;
+    if (target) {
+      desired = Math.atan2(target.y - p.y, target.x - p.x);
+    } else {
+      const mv = input.getMoveVector(i);
+      if (mv.len > 0.1) desired = Math.atan2(mv.y, mv.x);
+    }
+    p.aimAngle = approachAngle(p.aimAngle, desired, 0.5);
+    p.aimTarget = target;
   }
 
   findAimAssistTarget(from, angle, maxCone, maxRange) {
@@ -1525,24 +1619,31 @@ export class Game {
     return best;
   }
 
-  scanInteractions() {
-    const p = this.player;
-    this.prompt = null;
-    this.highlightSlot = null;
-    this.nearSupply = null;
+  promptKey(i, base) {
+    if (this.input.usesGamepad?.(i)) return 'A';
+    if (i === 1) return '/';
+    return base;
+  }
+
+  scanInteractions(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
+    p.prompt = null;
+    p.highlightSlot = null;
+    p.nearSupply = null;
     if (this.roundOver || !p.alive) return;
 
     // 1. Crate
     const crate = this.map.crate;
     if (dist2(p.x, p.y, crate.x, crate.y) <= SHOP_RADIUS * SHOP_RADIUS) {
-      this.prompt = {
-        key: 'B',
+      p.prompt = {
+        key: this.promptKey(i, 'B'),
         text: 'Arsenal Crate',
         sub: `Open shop · ${this.points} points available`,
         tone: 'cyan',
       };
-      if (this.input.wasPressed('shop')) {
-        this.hooks.openShop?.(this);
+      if (this.input.wasPressed('shop', i)) {
+        if (this.canOpenShopFor(i)) this.hooks.openShop?.(this, i);
       }
       return;
     }
@@ -1558,34 +1659,35 @@ export class Game {
       }
     }
     if (nearSlot) {
-      this.highlightSlot = nearSlot;
+      p.highlightSlot = nearSlot;
       const layers = nearSlot.boards.length;
       const top = layers ? nearSlot.boards[layers - 1] : null;
       const damaged = top && top.hp < top.max - 0.5;
+      const useKey = this.promptKey(i, 'E');
       if (layers < MAX_BARRICADE_LAYERS && p.boards > 0) {
-        this.prompt = {
-          key: 'E',
+        p.prompt = {
+          key: useKey,
           text: `Board up doorway (${layers}/${MAX_BARRICADE_LAYERS})`,
           sub: `Boards left: ${p.boards}`,
           tone: 'gold',
         };
       } else if (damaged) {
-        this.prompt = {
-          key: 'HOLD E',
+        p.prompt = {
+          key: i === 0 ? 'HOLD E' : this.input.usesGamepad?.(i) ? 'HOLD A' : 'HOLD /',
           text: 'Repair barricade',
           sub: `${Math.ceil(top.hp)} / ${top.max} HP`,
           tone: 'gold',
           progress: top.hp / top.max,
         };
       } else if (layers < MAX_BARRICADE_LAYERS) {
-        this.prompt = {
+        p.prompt = {
           key: '!',
           text: 'No boards left',
           sub: 'Buy a Board Pack at the Arsenal Crate',
           tone: 'red',
         };
       } else {
-        this.prompt = {
+        p.prompt = {
           key: 'OK',
           text: 'Barricade fully reinforced',
           sub: `${layers} / ${MAX_BARRICADE_LAYERS} layers`,
@@ -1600,43 +1702,49 @@ export class Game {
       if (s.usedWave === this.wave) continue;
       if (dist2(p.x, p.y, s.x, s.y) < SUPPLY_RADIUS * SUPPLY_RADIUS) {
         const labels = { boards: '3 wooden boards', med: '1 medical charge', ammo: 'ammunition', food: '1 food ration' };
-        this.prompt = {
-          key: 'E',
+        p.prompt = {
+          key: this.promptKey(i, 'E'),
           text: 'Search supply cache',
           sub: `Contains: ${labels[s.type] || 'supplies'}`,
           tone: 'gold',
         };
-        this.nearSupply = s;
+        p.nearSupply = s;
         break;
       }
     }
   }
 
   updateProgressUI() {
-    this.progressUI = null;
-    if (!this.healChannel && !this.boardChannel) return;
-    if (this.healChannel) {
-      const c = this.healChannel;
-      this.progressUI = {
-        label: c.type === 'med' ? 'Applying medkit...' : 'Eating rations...',
-        progress: clamp(1 - c.timeLeft / c.total, 0, 1),
-      };
+    for (const p of this.players) {
+      p.progressUI = null;
+      if (p.healChannel) {
+        const c = p.healChannel;
+        p.progressUI = {
+          label: c.type === 'med' ? 'Applying medkit...' : 'Eating rations...',
+          progress: clamp(1 - c.timeLeft / c.total, 0, 1),
+        };
+      }
+      if (p.boardChannel) {
+        const c = p.boardChannel;
+        p.progressUI = { label: 'Boarding up doorway...', progress: clamp(1 - c.timeLeft / c.total, 0, 1) };
+      }
     }
-    if (this.boardChannel) {
-      const c = this.boardChannel;
-      this.progressUI = { label: 'Boarding up doorway...', progress: clamp(1 - c.timeLeft / c.total, 0, 1) };
+    if (!this.players.length) {
+      this._legacy.progressUI = null;
     }
   }
 
   // ---------- Player update ----------
-  updatePlayer(dt) {
-    const p = this.player;
+  updatePlayer(dt, i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
     const input = this.input;
-    input.touch.fireHeld = input.touch.fireHeld || false;
+    const touch = input.getTouchState(i);
+    touch.fireHeld = touch.fireHeld || false;
 
     if (!p.alive) {
-      this.healChannel = null;
-      this.boardChannel = null;
+      p.healChannel = null;
+      p.boardChannel = null;
       return;
     }
 
@@ -1654,16 +1762,16 @@ export class Game {
     }
 
     // Movement
-    const move = input.getMoveVector();
+    const move = input.getMoveVector(i);
     p.moving = move.len > 0.08;
     let speed = HUMAN_SPEED * p.mult.speedMul * (this.endless ? this.getEndlessSpeedMul() : 1);
     if (p.slowTimer > 0) speed *= 0.7;
-    if (this.healChannel) speed *= 0.55;
-    if (this.boardChannel) speed *= 0.4;
+    if (p.healChannel) speed *= 0.55;
+    if (p.boardChannel) speed *= 0.4;
     let mvx = move.x;
     let mvy = move.y;
 
-    if (input.wasPressed('dash') && p.dashCd <= 0) {
+    if (input.wasPressed('dash', i) && p.dashCd <= 0) {
       let dx = move.x;
       let dy = move.y;
       if (Math.hypot(dx, dy) < 0.1) {
@@ -1694,31 +1802,31 @@ export class Game {
       p.walkPhase += dt * 13;
     }
 
-    this.scanInteractions();
+    this.scanInteractions(i);
 
     // Actions
-    if (input.wasPressed('swap') || input.wasPressed('slot1') || input.wasPressed('slot2')) {
-      if (input.wasPressed('slot1')) this.switchSlot('melee');
-      else if (input.wasPressed('slot2')) this.switchSlot('gun');
-      else this.switchSlot(p.activeSlot === 'melee' ? 'gun' : 'melee');
+    if (input.wasPressed('swap', i) || input.wasPressed('slot1', i) || input.wasPressed('slot2', i)) {
+      if (input.wasPressed('slot1', i)) this.switchSlot('melee', i);
+      else if (input.wasPressed('slot2', i)) this.switchSlot('gun', i);
+      else this.switchSlot(p.activeSlot === 'melee' ? 'gun' : 'melee', i);
     }
-    if (input.wasPressed('reload')) this.startReload();
-    if (input.wasPressed('heal')) this.startHeal();
-    if (input.wasPressed('throw')) this.throwGrenade();
-    if (input.wasPressed('turret')) this.deployTurret();
+    if (input.wasPressed('reload', i)) this.startReload(i);
+    if (input.wasPressed('heal', i)) this.startHeal(i);
+    if (input.wasPressed('throw', i)) this.throwGrenade(i);
+    if (input.wasPressed('turret', i)) this.deployTurret(i);
 
     // Attack
-    const fireHeld = input.isFiring();
-    if (fireHeld && p.attackCd <= 0 && !this.boardChannel) {
+    const fireHeld = input.isFiring(i);
+    if (fireHeld && p.attackCd <= 0 && !p.boardChannel) {
       if (p.activeSlot === 'gun' && p.gun) {
-        this.tryFireGun();
+        this.tryFireGun(i);
       } else if (p.activeSlot === 'melee') {
-        this.doMeleeAttack();
+        this.doMeleeAttack(i);
       }
     }
     // Shove
-    if ((input.isShoving() || input.wasPressed('shove')) && p.shoveCd <= 0 && !this.boardChannel) {
-      this.doShove();
+    if ((input.isShoving(i) || input.wasPressed('shove', i)) && p.shoveCd <= 0 && !p.boardChannel) {
+      this.doShove(i);
     }
 
     // Reload tick
@@ -1728,7 +1836,7 @@ export class Game {
         p.reloading = false;
         const def = p.gun.def;
         const type = def.ammo;
-        const max = this.maxReserve(type);
+        const max = this.maxReserve(type, p);
         const need = def.clip - p.gun.clip;
         const take = Math.min(need, p.ammoReserves[type]);
         p.gun.clip += take;
@@ -1739,9 +1847,9 @@ export class Game {
     }
 
     // Board / repair handling near slot
-    const slot = this.highlightSlot;
-    if (this.boardChannel) {
-      const ch = this.boardChannel;
+    const slot = p.highlightSlot;
+    if (p.boardChannel) {
+      const ch = p.boardChannel;
       ch.timeLeft -= dt;
       if (ch.timeLeft <= 0) {
         const targetSlot = this.map.slots[ch.slotId];
@@ -1754,41 +1862,41 @@ export class Game {
           this.audio.build();
           this.spawnWood(targetSlot.x, targetSlot.y, 8, Math.atan2(targetSlot.y - p.y, targetSlot.x - p.x));
           this.addFloating(targetSlot.x, targetSlot.y - 16, 'BOARDED', '#f0c060', false);
-          this.hooks.notify?.(`Boarded up (${targetSlot.boards.length}/${MAX_BARRICADE_LAYERS})`, 'gold');
+          this.hooks.notify?.(`${this.coop ? (i === 1 ? 'P2' : 'P1') + ' ' : ''}Boarded up (${targetSlot.boards.length}/${MAX_BARRICADE_LAYERS})`, 'gold');
         }
-        this.boardChannel = null;
+        p.boardChannel = null;
       } else if (dist2(p.x, p.y, this.map.slots[ch.slotId].x, this.map.slots[ch.slotId].y) > 84 * 84) {
-        this.boardChannel = null;
+        p.boardChannel = null;
       }
     }
 
-    if (slot && !this.boardChannel) {
+    if (slot && !p.boardChannel) {
       const layers = slot.boards.length;
       const top = layers ? slot.boards[layers - 1] : null;
       const damaged = top && top.hp < top.max - 0.5;
       const canBoard = layers < MAX_BARRICADE_LAYERS && p.boards > 0;
-      if (canBoard && input.wasPressed('interact')) {
-        const weaponDef = this.getActiveMeleeDef();
+      if (canBoard && input.wasPressed('interact', i)) {
+        const weaponDef = this.getActiveMeleeDef(p);
         const buildMul = (weaponDef?.buildMul || 1) * p.mult.buildTimeMul;
-        this.boardChannel = {
+        p.boardChannel = {
           slotId: slot.id,
           total: 0.68 * buildMul,
           timeLeft: 0.68 * buildMul,
         };
         this.audio.uiClick();
         // moving will slow; cancel heal channel when starting board
-        if (this.healChannel) this.healChannel = null;
+        if (p.healChannel) p.healChannel = null;
       } else if (!canBoard && damaged && layers > 0) {
-        const holding = input.touchMode ? input.touch.useHeld || input.pressed.has('interact') : input.isDown('KeyE');
+        const holding = input.isInteracting(i);
         if (holding) {
-          const weaponDef = this.getActiveMeleeDef();
+          const weaponDef = this.getActiveMeleeDef(p);
           const rate = 46 * p.mult.repairMul * (weaponDef?.repairMul || 1);
           const healed = Math.min(top.max - top.hp, rate * dt);
           if (healed > 0) {
             top.hp += healed;
-            this.repairTickAccum += healed;
-            if (this.repairTickAccum >= 34) {
-              this.repairTickAccum -= 34;
+            p.repairTickAccum += healed;
+            if (p.repairTickAccum >= 34) {
+              p.repairTickAccum -= 34;
               this.stats.repairs++;
             }
             if (!this._lastRepairSound || this.time - this._lastRepairSound > 0.24) {
@@ -1802,13 +1910,13 @@ export class Game {
     }
 
     // Supply collect
-    if (input.wasPressed('interact') && this.nearSupply) {
-      this.collectSupply();
+    if (input.wasPressed('interact', i) && p.nearSupply) {
+      this.collectSupply(i);
     }
 
     // Medical channel
-    if (this.healChannel) {
-      const c = this.healChannel;
+    if (p.healChannel) {
+      const c = p.healChannel;
       c.timeLeft -= dt;
       if (c.timeLeft <= 0) {
         const amount = Math.round((c.type === 'med' ? 55 : 35) * p.mult.healMul);
@@ -1817,7 +1925,7 @@ export class Game {
         const gained = Math.round(p.hp - before);
         if (c.type === 'med') p.medCharges = Math.max(0, p.medCharges - 1);
         else p.rations = Math.max(0, p.rations - 1);
-        this.healChannel = null;
+        p.healChannel = null;
         this.audio.heal();
         this.addFloating(p.x, p.y - 22, `+${gained}`, '#6de39c', true);
         this.spawnHealSparkles(p.x, p.y);
@@ -1825,13 +1933,14 @@ export class Game {
     }
   }
 
-  getActiveMeleeDef() {
-    const p = this.player;
+  getActiveMeleeDef(p = this.player) {
+    if (!p) return null;
     return p.weapons.melee ? WEAPONS[p.weapons.melee] : null;
   }
 
-  switchSlot(slot) {
-    const p = this.player;
+  switchSlot(slot, i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
     if (slot === 'gun') {
       if (!p.gun) {
         this.audio.empty();
@@ -1851,8 +1960,9 @@ export class Game {
     }
   }
 
-  startReload() {
-    const p = this.player;
+  startReload(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
     if (!p.gun || p.reloading) return;
     if (p.activeSlot !== 'gun') return;
     const def = p.gun.def;
@@ -1868,18 +1978,19 @@ export class Game {
     this.audio.reload();
   }
 
-  tryFireGun() {
-    const p = this.player;
+  tryFireGun(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
     const gun = p.gun;
     if (!gun) {
-      this.switchSlot('melee');
+      this.switchSlot('melee', i);
       return;
     }
     if (p.reloading) return;
     const def = gun.def;
     if (gun.clip <= 0) {
       if ((p.ammoReserves[def.ammo] || 0) > 0) {
-        this.startReload();
+        this.startReload(i);
       } else {
         this.audio.empty();
         p.attackCd = 0.25;
@@ -1900,12 +2011,12 @@ export class Game {
       const missing = def.clip - gun.clip;
       baseDmg += (def.eraseBonus * missing) / def.clip;
     }
-    for (let i = 0; i < pellets; i++) {
+    for (let n = 0; n < pellets; n++) {
       const spreadRad = ((def.spread || 2) * Math.PI) / 180;
       const a = p.aimAngle + (Math.random() - 0.5) * 2 * spreadRad;
       const speed = def.speed || 900;
       if (def.projectile === 'bolt') {
-        this.spawnBolt(originX, originY, a, def, baseDmg, 'player');
+        this.spawnBolt(originX, originY, a, def, baseDmg, 'player', p);
       } else {
         this.spawnBullet({
           x: originX,
@@ -1915,6 +2026,7 @@ export class Game {
           dmg: baseDmg,
           range: def.range,
           source: 'player',
+          owner: p,
           knock: def.knock || 50,
           ricochet: !!def.ricochet,
           color: 'rgba(255,232,170,0.95)',
@@ -1927,7 +2039,7 @@ export class Game {
     this.audio.shoot(def.sfx || 'pistol');
     this.shake = Math.min(12, this.shake + (def.sfx === 'shotgun' ? 4.2 : def.sfx === 'heavyPistol' ? 3 : 1.1));
     // shells
-    for (let i = 0; i < (pellets > 1 ? 2 : 1); i++) {
+    for (let n = 0; n < (pellets > 1 ? 2 : 1); n++) {
       this.addParticle({
         kind: 'rect',
         x: p.x,
@@ -1943,9 +2055,10 @@ export class Game {
     }
   }
 
-  doMeleeAttack() {
-    const p = this.player;
-    const def = this.getActiveMeleeDef() || WEAPONS.fists;
+  doMeleeAttack(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
+    const def = this.getActiveMeleeDef(p) || WEAPONS.fists;
     p.attackCd = def.delay / p.mult.attackSpeedMul;
     p.swingAnim = 0.2;
     p.swingDur = 0.2;
@@ -1970,6 +2083,7 @@ export class Game {
       if (def.executeBonus && z.hp / z.hpMax < 0.35) dmg *= def.executeBonus;
       this.damageZombie(z, dmg, {
         source: 'player',
+        owner: p,
         knock: (def.knock || 120) * (z.isBoss ? 0.25 : 1),
         angle: ang,
         showNumber: true,
@@ -1984,8 +2098,9 @@ export class Game {
     // chop through loose debris? no
   }
 
-  doShove() {
-    const p = this.player;
+  doShove(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
     p.shoveCd = 0.95;
     this.audio.shove();
     p.swingAnim = 0.16;
@@ -2002,6 +2117,7 @@ export class Game {
       if (!this.hasLineOfSight(p.x, p.y, z.x, z.y, true)) continue;
       this.damageZombie(z, 6, {
         source: 'player',
+        owner: p,
         knock: 390 * (z.isBoss ? 0.2 : 1),
         angle: ang,
         showNumber: false,
@@ -2011,9 +2127,10 @@ export class Game {
     this.spawnDust(p.x + Math.cos(p.aimAngle) * 26, p.y + Math.sin(p.aimAngle) * 26, 4);
   }
 
-  startHeal() {
-    const p = this.player;
-    if (this.healChannel) return;
+  startHeal(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
+    if (p.healChannel) return;
     if (p.hp >= p.hpMax - 0.5) {
       this.audio.deny();
       this.hooks.notify?.('Already at full health', 'teal');
@@ -2027,25 +2144,27 @@ export class Game {
       this.hooks.notify?.('No healing items — buy Medical Kits or rations at the Arsenal', 'red');
       return;
     }
-    if (this.boardChannel) this.boardChannel = null;
+    if (p.boardChannel) p.boardChannel = null;
     const total = type === 'med' ? 0.95 : 1.15;
-    this.healChannel = { type, total, timeLeft: total };
+    p.healChannel = { type, total, timeLeft: total };
     this.audio.uiClick();
   }
 
-  throwGrenade() {
-    const p = this.player;
-    if (this.grenadeCd > 0) return;
+  throwGrenade(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
+    if (p.grenadeCd > 0) return;
     if (p.grenades <= 0) {
       this.audio.deny();
       this.hooks.notify?.('No grenades — buy more at the Arsenal', 'red');
       return;
     }
     p.grenades--;
-    this.grenadeCd = 0.65;
+    p.grenadeCd = 0.65;
     let distTarget = 235;
-    if (!this.input.touchMode && this.mouseWorld) {
-      const d = dist(p.x, p.y, this.mouseWorld.x, this.mouseWorld.y);
+    const aimInfo = this.input.getAimInfo(i);
+    if (aimInfo.type === 'mouse' && p.mouseWorld) {
+      const d = dist(p.x, p.y, p.mouseWorld.x, p.mouseWorld.y);
       distTarget = clamp(d, 110, 330);
     }
     const tx = p.x + Math.cos(p.aimAngle) * distTarget;
@@ -2061,12 +2180,14 @@ export class Game {
       t: 0,
       dur: 0.55,
       radius: 5,
+      ownerPlayer: p,
     });
     this.audio.melee('light');
   }
 
-  deployTurret() {
-    const p = this.player;
+  deployTurret(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
     if (p.turretKits <= 0) {
       this.audio.deny();
       return;
@@ -2093,15 +2214,17 @@ export class Game {
       fireCd: 0.4,
       ammo: 95,
       seed: Math.random() * 10,
+      ownerPlayer: p,
     });
     this.audio.build();
     this.hooks.notify?.('Gun turret deployed', 'teal');
   }
 
-  collectSupply() {
-    const s = this.nearSupply || this.map.supplies.find((x) => x.usedWave !== this.wave && dist2(this.player.x, this.player.y, x.x, x.y) < SUPPLY_RADIUS * SUPPLY_RADIUS);
+  collectSupply(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
+    const s = p.nearSupply || this.map.supplies.find((x) => x.usedWave !== this.wave && dist2(p.x, p.y, x.x, x.y) < SUPPLY_RADIUS * SUPPLY_RADIUS);
     if (!s || s.usedWave === this.wave) return;
-    const p = this.player;
     s.usedWave = this.wave;
     let msg = 'Found supplies';
     if (s.type === 'boards') {
@@ -2116,7 +2239,7 @@ export class Game {
     } else if (s.type === 'ammo') {
       let added = 0;
       for (const type of Object.keys(p.ammoReserves)) {
-        const cap = this.maxReserve(type);
+        const cap = this.maxReserve(type, p);
         const add = Math.round(cap * 0.24);
         const before = p.ammoReserves[type];
         p.ammoReserves[type] = Math.min(cap, before + add);
@@ -2300,8 +2423,9 @@ export class Game {
         this.moveCircle(bot, Math.cos(ang) * speed * dt, Math.sin(ang) * speed * dt, bot.radius);
         bot.aimAngle = approachAngle(bot.aimAngle, ang, dt * 8);
         moving = true;
-      } else if (this.player && this.player.alive) {
-        bot.aimAngle = approachAngle(bot.aimAngle, Math.atan2(this.player.y - bot.y, this.player.x - bot.x), dt * 4);
+      } else {
+        const face = this.players.find((q) => q.alive);
+        if (face) bot.aimAngle = approachAngle(bot.aimAngle, Math.atan2(face.y - bot.y, face.x - bot.x), dt * 4);
       }
       // repair damaged barricade within reach if no zombie is right next to it
       let repairSlot = null;
@@ -2390,12 +2514,15 @@ export class Game {
     if (h.isPlayer) {
       h.status = 'turned';
       this.stats.timesTurned++;
-      this.healChannel = null;
-      this.boardChannel = null;
-      this.prompt = null;
-      this.highlightSlot = null;
+      h.healChannel = null;
+      h.boardChannel = null;
+      h.prompt = null;
+      h.highlightSlot = null;
+      h.nearSupply = null;
+      h.progressUI = null;
       this.audio.zombieDie('classic');
-      this.hooks.notify?.('You were turned! Spectating your squad...', 'red');
+      const msg = h.playerIndex === 1 ? 'Player 2 was turned! Your squad fights on.' : 'You were turned! Spectating your squad...';
+      this.hooks.notify?.(msg, 'red');
       this.spawnTurnedHumanZombie(h);
       this.shake = Math.min(18, this.shake + 9);
     } else {
@@ -2447,7 +2574,7 @@ export class Game {
     const credits = opts.source === 'player' || opts.source === 'turret';
     if (credits) {
       this.stats.damageDealt += dmg;
-      this.awardDamagePoints(dmg, z.x, z.y - z.radius);
+      this.awardDamagePoints(dmg, z.x, z.y - z.radius, opts.owner);
     }
     if (opts.showNumber) {
       const show = this.floatingTexts.length < MAX_FLOATING;
@@ -2583,8 +2710,8 @@ export class Game {
   }
 
   // ---------- Workbench: crafting, scrapping & scrap discounts ----------
-  getScrapDiscount(cost) {
-    const scrap = this.player?.scrap || 0;
+  getScrapDiscount(cost, p = this.player) {
+    const scrap = p?.scrap || 0;
     const discount = Math.min(scrap, Math.floor(cost * 0.5));
     return { finalCost: Math.max(0, cost - discount), discount };
   }
@@ -2595,13 +2722,13 @@ export class Game {
     return Math.max(3, Math.round((def.price || def.worth || 15) / 5));
   }
 
-  craftVariant(variantId) {
+  craftVariant(variantId, playerIndex = 0) {
     const deny = (msg) => {
       this.audio.deny();
       return { ok: false, msg };
     };
-    if (this.mode !== 'survivor' || !this.player) return deny('Workbench unavailable');
-    const p = this.player;
+    const p = this.players[playerIndex] || (playerIndex === 0 ? this.player : null);
+    if (this.mode !== 'survivor' || !p) return deny('Workbench unavailable');
     const def = WEAPONS[variantId];
     if (!def || !def.isVariant) return deny('Unknown assembly recipe');
     const comp = COMPONENTS[def.component];
@@ -2636,13 +2763,13 @@ export class Game {
     return { ok: true, msg: `Assembled ${def.name}` };
   }
 
-  scrapWeapon(slot) {
+  scrapWeapon(slot, playerIndex = 0) {
     const deny = (msg) => {
       this.audio.deny();
       return { ok: false, msg };
     };
-    if (this.mode !== 'survivor' || !this.player) return deny('Workbench unavailable');
-    const p = this.player;
+    const p = this.players[playerIndex] || (playerIndex === 0 ? this.player : null);
+    if (this.mode !== 'survivor' || !p) return deny('Workbench unavailable');
     let def = null;
     if (slot === 'gun') {
       if (!p.gun) return deny('No firearm equipped');
@@ -2681,8 +2808,8 @@ export class Game {
     }
   }
 
-  awardDamagePoints(dmg, x, y) {
-    const gain = dmg * POINTS_PER_DAMAGE * (this.player?.mult?.pointsMul || 1);
+  awardDamagePoints(dmg, x, y, p = this.player) {
+    const gain = dmg * POINTS_PER_DAMAGE * (p?.mult?.pointsMul || 1);
     this.pointsRemainder += gain;
     const whole = Math.floor(this.pointsRemainder);
     if (whole > 0) {
@@ -2691,14 +2818,20 @@ export class Game {
     }
   }
 
-  canOpenShop() {
-    if (this.mode !== 'survivor' || !this.player || !this.player.alive || this.roundOver) return false;
+  canOpenShopFor(i = 0) {
+    if (this.mode !== 'survivor' || this.roundOver) return false;
+    const p = this.players[i] || (i === 0 ? this.player : null);
+    if (!p || !p.alive) return false;
     const c = this.map.crate;
-    return dist2(this.player.x, this.player.y, c.x, c.y) <= SHOP_RADIUS * SHOP_RADIUS;
+    return dist2(p.x, p.y, c.x, c.y) <= SHOP_RADIUS * SHOP_RADIUS;
   }
 
-  buyItem(id, cat) {
-    const p = this.player;
+  canOpenShop() {
+    return this.canOpenShopFor(0);
+  }
+
+  buyItem(id, playerIndex = 0) {
+    const p = this.players[playerIndex] || (playerIndex === 0 ? this.player : null);
     if (!p) return { ok: false, msg: 'Shop unavailable' };
     if (!p.alive) return { ok: false, msg: 'You are not alive' };
     const deny = (msg) => {
@@ -2706,7 +2839,7 @@ export class Game {
       return { ok: false, msg };
     };
     const charge = (baseCost) => {
-      const { finalCost, discount } = this.getScrapDiscount(baseCost);
+      const { finalCost, discount } = this.getScrapDiscount(baseCost, p);
       if (this.points < finalCost) return null;
       this.points -= finalCost;
       this.stats.pointsSpent += finalCost;
@@ -2740,7 +2873,7 @@ export class Game {
           const info = charge(weapon.price);
           if (!info) return deny('Not enough points');
           p.gun.clip = weapon.clip;
-          const cap = this.maxReserve(weapon.ammo);
+          const cap = this.maxReserve(weapon.ammo, p);
           p.ammoReserves[weapon.ammo] = Math.min(cap, p.ammoReserves[weapon.ammo] + Math.round(cap * 0.5));
           return done(`Refilled ${weapon.name}`, info);
         }
@@ -2748,7 +2881,7 @@ export class Game {
         if (!info) return deny('Not enough points');
         p.weapons.gun = id;
         p.gun = { def: weapon, clip: weapon.clip };
-        const cap = this.maxReserve(weapon.ammo);
+        const cap = this.maxReserve(weapon.ammo, p);
         p.ammoReserves[weapon.ammo] = Math.min(cap, p.ammoReserves[weapon.ammo] + Math.round(cap * 0.5));
         p.activeSlot = 'gun';
         p.reloading = false;
@@ -2759,7 +2892,7 @@ export class Game {
     // Ammo
     const ammoItem = SHOP_AMMO.find((a) => a.id === id);
     if (ammoItem) {
-      const cap = this.maxReserve(ammoItem.ammo);
+      const cap = this.maxReserve(ammoItem.ammo, p);
       if (p.ammoReserves[ammoItem.ammo] >= cap) return deny('Ammo already full');
       const info = charge(ammoItem.cost);
       if (!info) return deny('Not enough points');
@@ -2786,7 +2919,7 @@ export class Game {
       const info = charge(trinket.price);
       if (!info) return deny('Not enough points');
       p.trinkets.push(id);
-      this.recomputeMultipliers(false);
+      this.recomputeMultipliers(false, p);
       return done(`Installed ${trinket.name}`, info);
     }
     return deny('Unknown item');
@@ -3334,6 +3467,7 @@ export class Game {
             dmg: 11,
             range: 430,
             source: 'turret',
+            owner: t.ownerPlayer || null,
             knock: 30,
             color: 'rgba(140,235,240,0.95)',
           });
@@ -3348,7 +3482,7 @@ export class Game {
     }
   }
 
-  spawnBullet({ x, y, angle, speed, dmg, range, source, knock = 0, ricochet = false, color }) {
+  spawnBullet({ x, y, angle, speed, dmg, range, source, owner = null, knock = 0, ricochet = false, color }) {
     const vx = Math.cos(angle) * speed;
     const vy = Math.sin(angle) * speed;
     this.bullets.push({
@@ -3361,6 +3495,7 @@ export class Game {
       dmg,
       source,
       owner: source,
+      ownerPlayer: owner,
       knock,
       ricochet,
       bounces: 0,
@@ -3375,7 +3510,7 @@ export class Game {
     });
   }
 
-  spawnBolt(x, y, angle, def, dmg, source) {
+  spawnBolt(x, y, angle, def, dmg, source, owner = null) {
     const speed = def.speed || 760;
     this.projectiles.push({
       type: 'bolt',
@@ -3386,6 +3521,7 @@ export class Game {
       speed,
       dmg,
       source,
+      ownerPlayer: owner,
       pierce: def.pierce || 0,
       explosive: def.explosive || null,
       knock: def.knock || 80,
@@ -3452,6 +3588,7 @@ export class Game {
               const wasAlive = !z.dead;
               this.damageZombie(z, b.dmg, {
                 source: b.source,
+                owner: b.ownerPlayer || null,
                 knock: b.knock,
                 angle: hitAngle,
                 showNumber: b.source === 'player',
@@ -3491,6 +3628,7 @@ export class Game {
             radius: 118,
             dmg: 100,
             source: 'player',
+            owner: p.ownerPlayer || null,
             color: '#ffb257',
             shake: 12,
             big: true,
@@ -3554,6 +3692,7 @@ export class Game {
               const ang = Math.atan2(p.vy, p.vx);
               this.damageZombie(z, p.dmg, {
                 source: p.source,
+                owner: p.ownerPlayer || null,
                 knock: p.knock,
                 angle: ang,
                 showNumber: p.source === 'player',
@@ -3601,6 +3740,7 @@ export class Game {
       radius: p.explosive.radius,
       dmg: p.explosive.dmg,
       source: p.source,
+      owner: p.ownerPlayer || null,
       color: '#ffb257',
       shake: 7,
       big: false,
@@ -3616,6 +3756,7 @@ export class Game {
       radius,
       dmg,
       source = 'player',
+      owner = null,
       color = '#ffb060',
       zombieDmg = null,
       damageHumans = false,
@@ -3641,6 +3782,7 @@ export class Game {
       if (source === 'bloated' && z.isBoss) dmgZ *= 0.35;
       this.damageZombie(z, dmgZ, {
         source,
+        owner,
         knock: (big ? 280 : 180) * falloff * (z.isBoss ? 0.2 : 1),
         angle: Math.atan2(z.y - y, z.x - x),
         showNumber: source === 'player' || source === 'turret',
@@ -3679,8 +3821,7 @@ export class Game {
   }
 
   updatePickups(dt) {
-    const p = this.player;
-    if (!p) return;
+    if (!this.players.length) return;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.life -= dt;
@@ -3689,42 +3830,47 @@ export class Game {
         this.pickups.splice(i, 1);
         continue;
       }
-      if (!p.alive) continue;
-      const d2 = dist2(p.x, p.y, pk.x, pk.y);
-      if (d2 < 24 * 24) {
+      let taker = null;
+      for (const p of this.players) {
+        if (!p.alive) continue;
+        if (dist2(p.x, p.y, pk.x, pk.y) >= 24 * 24) continue;
         if (pk.type === 'health' && p.hp >= p.hpMax - 0.5) continue;
-        if (pk.type === 'ammo') {
-          let added = 0;
-          for (const type of Object.keys(p.ammoReserves)) {
-            const cap = this.maxReserve(type);
-            const add = Math.round(cap * 0.16);
-            const before = p.ammoReserves[type];
-            p.ammoReserves[type] = Math.min(cap, before + add);
-            added += p.ammoReserves[type] - before;
-          }
-          if (added <= 0) continue;
-          this.addFloating(p.x, p.y - 24, '+Ammo', '#d7c37a', false);
-          this.hooks.notify?.(`Picked up ammunition (+${added})`, 'gold');
-        } else if (pk.type === 'health') {
-          const before = p.hp;
-          p.hp = Math.min(p.hpMax, p.hp + 20 * p.mult.healMul);
-          const gained = Math.round(p.hp - before);
-          this.addFloating(p.x, p.y - 24, `+${gained}`, '#6de39c', true);
-        } else if (pk.type === 'points') {
-          this.addPoints(12, p.x, p.y - 24, false);
-          this.hooks.notify?.('Found a cache of points! +12', 'gold');
-        } else if (pk.type.startsWith('comp_')) {
-          const cid = pk.type.slice(5);
-          const comp = COMPONENTS[cid];
-          if (!comp) continue;
-          if (!p.components) p.components = {};
-          p.components[cid] = (p.components[cid] || 0) + 1;
-          this.addFloating(p.x, p.y - 24, comp.name, '#9fe4ea', false);
-          this.hooks.notify?.(`Salvaged component: ${comp.name}`, 'teal');
-        }
-        this.audio.pickup();
-        this.pickups.splice(i, 1);
+        taker = p;
+        break;
       }
+      if (!taker) continue;
+      const p = taker;
+      if (pk.type === 'ammo') {
+        let added = 0;
+        for (const type of Object.keys(p.ammoReserves)) {
+          const cap = this.maxReserve(type, p);
+          const add = Math.round(cap * 0.16);
+          const before = p.ammoReserves[type];
+          p.ammoReserves[type] = Math.min(cap, before + add);
+          added += p.ammoReserves[type] - before;
+        }
+        if (added <= 0) continue;
+        this.addFloating(p.x, p.y - 24, '+Ammo', '#d7c37a', false);
+        this.hooks.notify?.(`Picked up ammunition (+${added})`, 'gold');
+      } else if (pk.type === 'health') {
+        const before = p.hp;
+        p.hp = Math.min(p.hpMax, p.hp + 20 * p.mult.healMul);
+        const gained = Math.round(p.hp - before);
+        this.addFloating(p.x, p.y - 24, `+${gained}`, '#6de39c', true);
+      } else if (pk.type === 'points') {
+        this.addPoints(12, p.x, p.y - 24, false);
+        this.hooks.notify?.('Found a cache of points! +12', 'gold');
+      } else if (pk.type.startsWith('comp_')) {
+        const cid = pk.type.slice(5);
+        const comp = COMPONENTS[cid];
+        if (!comp) continue;
+        if (!p.components) p.components = {};
+        p.components[cid] = (p.components[cid] || 0) + 1;
+        this.addFloating(p.x, p.y - 24, comp.name, '#9fe4ea', false);
+        this.hooks.notify?.(`Salvaged component: ${comp.name}`, 'teal');
+      }
+      this.audio.pickup();
+      this.pickups.splice(i, 1);
     }
   }
 
@@ -3897,8 +4043,22 @@ export class Game {
       if (best) return best;
       return { x: this.camera.x, y: this.camera.y, alive: false, aimAngle: 0, isPlayer: false, name: '' };
     }
+    const alivePlayers = this.players.filter((pl) => pl.alive);
+    if (this.coop && alivePlayers.length) {
+      if (alivePlayers.length === 1) return alivePlayers[0];
+      const a = alivePlayers[0];
+      const b = alivePlayers[1];
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        alive: true,
+        isPlayer: false,
+        coopMid: true,
+        name: '',
+      };
+    }
     const p = this.player;
-    if (p.alive) return p;
+    if (p && p.alive) return p;
     const aliveBot = this.humans.find((h) => !h.isPlayer && h.alive);
     if (aliveBot) return aliveBot;
     return { x: this.camera.x, y: this.camera.y, alive: false, aimAngle: 0, isPlayer: false, name: '' };
@@ -3948,6 +4108,14 @@ export class Game {
     this.endTimer = 2.4;
     this.endSlowTimer = 1.1;
     this.input.setEnabled(false);
+    for (const pl of this.players) {
+      pl.boardChannel = null;
+      pl.healChannel = null;
+      pl.prompt = null;
+      pl.highlightSlot = null;
+      pl.nearSupply = null;
+      pl.progressUI = null;
+    }
     this.boardChannel = null;
     this.healChannel = null;
     this.prompt = null;
@@ -4047,7 +4215,7 @@ export class Game {
     const aliveBots = this.humans.filter((h) => !h.isPlayer && h.alive).length;
     const medals = [];
     if (victory) medals.push({ id: 'survivor', ...MEDALS.survivor });
-    if (victory && this.player.alive && aliveBots === 0) medals.push({ id: 'last_human', ...MEDALS.last_human });
+    if (victory && this.players.some((pl) => pl.alive) && aliveBots === 0) medals.push({ id: 'last_human', ...MEDALS.last_human });
     if (s.kills >= 25) medals.push({ id: 'butcher', ...MEDALS.butcher });
     if (s.boardsBuilt + s.repairs >= 10) medals.push({ id: 'architect', ...MEDALS.architect });
     if (s.bossKills >= 1) medals.push({ id: 'boss_slayer', ...MEDALS.boss_slayer });

@@ -70,14 +70,15 @@ class App {
     requestAnimationFrame(loop);
   }
 
-  startRun({ mapId, difficultyId, items, mode }) {
+  startRun({ mapId, difficultyId, items, mode, coop }) {
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
     const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : 'survivor';
     const cleanItems = Array.isArray(items) ? [...items] : [];
-    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode };
+    const cleanCoop = cleanMode !== 'zombie' && !!coop;
+    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop };
     saveLoadout(this.loadout);
-    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode };
+    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop };
     if (this.game) {
       this.game.destroy();
       this.game = null;
@@ -92,28 +93,22 @@ class App {
       difficultyId,
       mode: cleanMode === 'zombie' ? 'zombie' : 'survivor',
       endless: cleanMode === 'endless',
+      coop: cleanCoop,
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {
         updateHud: (g) => this.ui.updateHud(g),
         notify: (text, tone) => this.ui.notify(text, tone),
         banner: (title, sub, tone) => this.ui.showBanner(title, sub, tone),
-        openShop: (g) => this.ui.openShop(g),
+        openShop: (g, idx) => this.ui.openShop(g, idx),
         openEvolve: (g) => this.ui.openEvolve(g),
         openClassPicker: (g) => this.ui.openClassPicker(g),
         onEnd: (result) => this.onGameEnd(result),
       },
     });
     this.game = game;
-    this.input.touch.moveX = 0;
-    this.input.touch.moveY = 0;
-    this.input.touch.aimX = 0;
-    this.input.touch.aimY = 0;
-    this.input.touch.aimActive = false;
-    this.input.touch.firing = false;
-    this.input.touch.useHeld = false;
-    this.input.touch.fireHeld = false;
-    this.input.touch.shoveHeld = false;
+    this.input.resetTouch();
+    this.input.setCoop(cleanCoop);
     this.input.setEnabled(true);
     this.input.endFrame();
     document.body.classList.add('playing');
@@ -138,6 +133,7 @@ class App {
         difficultyId: run.difficultyId || 'standard',
         mode: run.mode === 'zombie' ? 'zombie' : run.mode === 'endless' ? 'endless' : 'survivor',
         items: Array.isArray(run.items) ? [...run.items] : [],
+        coop: run.mode !== 'zombie' && !!run.coop,
       };
     }
     this.ui.openDeploy();

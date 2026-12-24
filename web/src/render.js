@@ -13,6 +13,7 @@ export class Renderer {
     this.cssH = window.innerHeight;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.zoom = 1;
+    this.coopMode = false;
     this.map = null;
     this.mapCanvas = null;
     this.decalCanvas = null;
@@ -56,12 +57,20 @@ export class Renderer {
     this.vignetteCanvas = c;
   }
 
+  setCoopMode(on) {
+    const next = !!on;
+    if (this.coopMode === next) return;
+    this.coopMode = next;
+    this.updateZoom();
+  }
+
   updateZoom() {
     const w = this.cssW;
     const h = this.cssH;
     let z = Math.min(w / 1080, h / 640);
     if (h > w * 1.15) z = Math.min(w / 620, 0.85);
-    this.zoom = clamp(z, 0.58, 1.12);
+    if (this.coopMode) z *= 0.82;
+    this.zoom = clamp(z, 0.46, 1.12);
   }
 
   worldFromScreen(sx, sy, cam) {
@@ -671,8 +680,12 @@ export class Renderer {
     // Barricades
     this.drawBarricades(ctx, game);
 
-    // Highlight nearest barricade slot
-    if (game.highlightSlot) {
+    // Highlight nearest barricade slot (per player)
+    if (game.players && game.players.length) {
+      for (const pl of game.players) {
+        if (pl.highlightSlot) this.drawSlotHighlight(ctx, pl.highlightSlot, game.time, pl.playerIndex === 1 ? '#7fe3f5' : '#ffd678');
+      }
+    } else if (game.highlightSlot) {
       this.drawSlotHighlight(ctx, game.highlightSlot, game.time);
     }
 
@@ -878,19 +891,30 @@ export class Renderer {
     }
     ctx.restore();
 
-    // Player flashlight subtle additive cone
-    const target = game.getCameraTarget();
+    // Player flashlight subtle additive cones
     const isZombieMode = game.mode === 'zombie';
-    if (target && (isZombieMode ? target.isPlayerZombie && !target.dead : target.alive)) {
-      const p = toScreen(target.x, target.y);
-      const ang = isZombieMode ? target.angle || 0 : target.aimAngle;
+    const cones = [];
+    if (isZombieMode) {
+      const target = game.getCameraTarget();
+      if (target && target.isPlayerZombie && !target.dead) {
+        cones.push({ x: target.x, y: target.y, ang: target.angle || 0, tint: '255,226,180' });
+      }
+    } else {
+      for (const pl of game.players || (game.player ? [game.player] : [])) {
+        if (!pl.alive) continue;
+        cones.push({ x: pl.x, y: pl.y, ang: pl.aimAngle, tint: pl.playerIndex === 1 ? '170,232,250' : '255,226,180' });
+      }
+    }
+    for (const cone of cones) {
+      const p = toScreen(cone.x, cone.y);
+      const ang = cone.ang;
       const r = 430 * z;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(p.x, p.y, 10 * z, p.x, p.y, r);
-      g.addColorStop(0, 'rgba(255,226,180,0.08)');
-      g.addColorStop(0.6, 'rgba(255,226,180,0.035)');
-      g.addColorStop(1, 'rgba(255,226,180,0)');
+      g.addColorStop(0, `rgba(${cone.tint},0.08)`);
+      g.addColorStop(0.6, `rgba(${cone.tint},0.035)`);
+      g.addColorStop(1, `rgba(${cone.tint},0)`);
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
@@ -956,10 +980,20 @@ export class Renderer {
 
   drawLowHealth(ctx, game) {
     const isZombieMode = game.mode === 'zombie';
-    const p = isZombieMode ? game.zombiePlayer : game.player;
-    if (!p) return;
-    if (isZombieMode ? p.dead : !p.alive) return;
-    const ratio = p.hp / p.hpMax;
+    let ratio = 1;
+    if (isZombieMode) {
+      const p = game.zombiePlayer;
+      if (!p || p.dead) return;
+      ratio = p.hp / p.hpMax;
+    } else {
+      let found = false;
+      for (const pl of game.players || (game.player ? [game.player] : [])) {
+        if (!pl.alive) continue;
+        found = true;
+        ratio = Math.min(ratio, pl.hp / pl.hpMax);
+      }
+      if (!found) return;
+    }
     if (ratio > 0.36) return;
     const pulse = 0.55 + Math.sin(game.time * 5) * 0.18;
     const w = this.cssW;
@@ -987,64 +1021,123 @@ export class Renderer {
   }
 
   drawReticle(ctx, game, camX, camY, sx, sy) {
-    if (game.input.touchMode) {
-      // Touch aim reticle at aim target or ahead of player
-      const isZombieMode = game.mode === 'zombie';
-      const p = isZombieMode ? game.zombiePlayer : game.player;
-      if (!p) return;
-      if (isZombieMode ? p.dead : !p.alive) return;
-      const z = this.zoom;
-      const px = (p.x - camX) * z + this.cssW / 2;
-      const py = (p.y - camY) * z + this.cssH / 2;
-      const t = game.aimTarget;
-      const aimAngle = isZombieMode ? p.angle || 0 : p.aimAngle;
-      let rx;
-      let ry;
-      if (t) {
-        rx = (t.x - camX) * z + this.cssW / 2;
-        ry = (t.y - camY) * z + this.cssH / 2;
-      } else {
-        const d = 130 * z;
-        rx = px + Math.cos(aimAngle) * d;
-        ry = py + Math.sin(aimAngle) * d;
+    const isZombieMode = game.mode === 'zombie';
+    const z = this.zoom;
+    if (isZombieMode) {
+      if (game.input.touchMode) {
+        const p = game.zombiePlayer;
+        if (!p || p.dead) return;
+        this.drawReticleAt(ctx, game, p, camX, camY, game.aimTarget, p.angle || 0, '#ff5d4d', 'rgba(255,255,255,0.45)', 0);
+        return;
       }
-      ctx.save();
-      ctx.strokeStyle = t ? 'rgba(255,95,80,0.9)' : 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(rx, ry, 9, 0, Math.PI * 2);
-      ctx.moveTo(rx - 14, ry);
-      ctx.lineTo(rx - 6, ry);
-      ctx.moveTo(rx + 6, ry);
-      ctx.lineTo(rx + 14, ry);
-      ctx.stroke();
-      ctx.restore();
+      const m = game.input.mouse;
+      this.drawCrosshair(ctx, m.x, m.y, game.reticleHot);
       return;
     }
+    const players = game.players || (game.player ? [game.player] : []);
+    if (game.input.touchMode) {
+      for (const p of players) {
+        if (!p.alive) continue;
+        const hot = p.playerIndex === 1 ? '#7fe3f5' : '#ff5d4d';
+        const idle = p.playerIndex === 1 ? 'rgba(127,227,245,0.55)' : 'rgba(255,255,255,0.45)';
+        this.drawReticleAt(ctx, game, p, camX, camY, p.aimTarget, p.aimAngle, hot, idle, p.playerIndex);
+      }
+      return;
+    }
+    // Player 1 uses the mouse crosshair unless a gamepad has taken over.
     const m = game.input.mouse;
-    const x = m.x;
-    const y = m.y;
-    const hot = game.reticleHot;
+    const p1 = players[0];
+    if (p1 && p1.alive) {
+      if (!game.input.usesGamepad?.(0)) {
+        this.drawCrosshair(ctx, m.x, m.y, !!p1.reticleHot);
+      } else {
+        const hot = p1.reticleHot ? '#ff5d4d' : 'rgba(255,255,255,0.82)';
+        this.drawAimCursor(ctx, game, p1, camX, camY, z, hot, p1.aimAngle);
+      }
+    }
+    // Player 2 gets a screen-space aim cursor (gamepad stick or auto-aim).
+    if (game.coop && players[1] && players[1].alive) {
+      const p2 = players[1];
+      const hot = p2.aimTarget ? '#7fe3f5' : 'rgba(127,227,245,0.62)';
+      this.drawAimCursor(ctx, game, p2, camX, camY, z, hot, p2.aimAngle, p2.aimTarget);
+    }
+  }
+
+  drawReticleAt(ctx, game, p, camX, camY, target, aimAngle, hotColor, idleColor, playerIndex) {
+    const z = this.zoom;
+    const px = (p.x - camX) * z + this.cssW / 2;
+    const py = (p.y - camY) * z + this.cssH / 2;
+    let rx;
+    let ry;
+    if (target) {
+      rx = (target.x - camX) * z + this.cssW / 2;
+      ry = (target.y - camY) * z + this.cssH / 2;
+    } else {
+      const d = 130 * z;
+      rx = px + Math.cos(aimAngle) * d;
+      ry = py + Math.sin(aimAngle) * d;
+    }
     ctx.save();
-    ctx.strokeStyle = hot ? '#ff5d4d' : 'rgba(255,255,255,0.82)';
+    ctx.strokeStyle = target ? hotColor : idleColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 9, 0, Math.PI * 2);
+    ctx.moveTo(rx - 14, ry);
+    ctx.lineTo(rx - 6, ry);
+    ctx.moveTo(rx + 6, ry);
+    ctx.lineTo(rx + 14, ry);
+    ctx.stroke();
+    if (playerIndex === 1) {
+      ctx.fillStyle = hotColor;
+      ctx.font = 'bold 8px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('P2', rx, ry - 14);
+    }
+    ctx.restore();
+  }
+
+  drawAimCursor(ctx, game, p, camX, camY, z, color, aimAngle, target) {
+    let x;
+    let y;
+    if (target) {
+      x = (target.x - camX) * z + this.cssW / 2;
+      y = (target.y - camY) * z + this.cssH / 2;
+    } else {
+      const d = 150 * z;
+      x = (p.x - camX) * z + this.cssW / 2 + Math.cos(aimAngle) * d;
+      y = (p.y - camY) * z + this.cssH / 2 + Math.sin(aimAngle) * d;
+    }
+    this.drawCrosshair(ctx, x, y, false, color, p.playerIndex === 1 ? 'P2' : null);
+  }
+
+  drawCrosshair(ctx, x, y, hot, colorOverride, label) {
+    const hotOn = !!hot;
+    const color = colorOverride || (hotOn ? '#ff5d4d' : 'rgba(255,255,255,0.82)');
+    ctx.save();
+    ctx.strokeStyle = color;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(x, y, hot ? 8 : 6, 0, Math.PI * 2);
+    ctx.arc(x, y, hotOn ? 8 : 6, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(x - 13, y);
-    ctx.lineTo(x - (hot ? 5 : 8), y);
-    ctx.moveTo(x + (hot ? 5 : 8), y);
+    ctx.lineTo(x - (hotOn ? 5 : 8), y);
+    ctx.moveTo(x + (hotOn ? 5 : 8), y);
     ctx.lineTo(x + 13, y);
     ctx.moveTo(x, y - 13);
-    ctx.lineTo(x, y - (hot ? 5 : 8));
-    ctx.moveTo(x, y + (hot ? 5 : 8));
+    ctx.lineTo(x, y - (hotOn ? 5 : 8));
+    ctx.moveTo(x, y + (hotOn ? 5 : 8));
     ctx.lineTo(x, y + 13);
     ctx.stroke();
-    ctx.fillStyle = hot ? '#ff5d4d' : 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, 1.4, 0, Math.PI * 2);
     ctx.fill();
+    if (label) {
+      ctx.font = 'bold 8px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x, y - 15);
+    }
     ctx.restore();
   }
 
@@ -1390,10 +1483,11 @@ export class Renderer {
     }
   }
 
-  drawSlotHighlight(ctx, slot, time) {
+  drawSlotHighlight(ctx, slot, time, color) {
     const pulse = 0.55 + Math.sin(time * 6) * 0.25;
+    const rgb = color === '#7fe3f5' ? '127,227,245' : '255,215,120';
     ctx.save();
-    ctx.strokeStyle = `rgba(255,215,120,${pulse})`;
+    ctx.strokeStyle = `rgba(${rgb},${pulse})`;
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
@@ -1466,7 +1560,7 @@ export class Renderer {
     ctx.arc(-0.5, 0, 6.6, Math.PI * 0.52, Math.PI * 1.48);
     ctx.fill();
     if (p) {
-      ctx.fillStyle = '#f0b541';
+      ctx.fillStyle = h.playerIndex === 1 ? '#7fe3f5' : '#f0b541';
       ctx.fillRect(3, -6, 3.6, 12);
     }
     ctx.restore();
@@ -1488,12 +1582,21 @@ export class Renderer {
       ctx.restore();
     }
     if (p) {
+      const isP2 = h.playerIndex === 1;
       ctx.save();
-      ctx.strokeStyle = `rgba(255,205,110,${0.4 + Math.sin(t * 3) * 0.12})`;
+      ctx.strokeStyle = isP2 ? `rgba(127,227,245,${0.45 + Math.sin(t * 3) * 0.12})` : `rgba(255,205,110,${0.4 + Math.sin(t * 3) * 0.12})`;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(h.x, h.y + 3, 18, 0, Math.PI * 2);
       ctx.stroke();
+      if (game.coop) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 9px "Trebuchet MS", sans-serif';
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillText(isP2 ? 'P2' : 'P1', h.x + 1, h.y - 31);
+        ctx.fillStyle = isP2 ? '#a9effc' : '#ffe3a3';
+        ctx.fillText(isP2 ? 'P2' : 'P1', h.x, h.y - 32);
+      }
       ctx.restore();
     }
   }
@@ -1961,7 +2064,7 @@ export class Renderer {
     // humans
     for (const hmn of game.humans) {
       if (!hmn.alive) continue;
-      ctx.fillStyle = hmn.isPlayer ? '#ffffff' : '#5addb4';
+      ctx.fillStyle = hmn.isPlayer ? (hmn.playerIndex === 1 ? '#7fe3f5' : '#ffffff') : '#5addb4';
       const rr = hmn.isPlayer ? 2.5 : 1.9;
       ctx.beginPath();
       ctx.arc((hmn.x / TILE) * sx, (hmn.y / TILE) * sy, rr, 0, Math.PI * 2);

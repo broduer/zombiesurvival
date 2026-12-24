@@ -39,7 +39,7 @@
 
     <div id="minimap-wrap" class="hud-card">
       <canvas id="minimap" width="168" height="112"></canvas>
-      <div class="minimap-legend"><span class="dot you"></span>You <span class="dot dead"></span>Dead <span class="dot crate"></span>Crate</div>
+      <div class="minimap-legend"><span class="dot you"></span>You <span class="dot p2 hidden" id="legend-p2"></span><span class="hidden" id="legend-p2-label">P2</span> <span class="dot dead"></span>Dead <span class="dot crate"></span>Crate</div>
     </div>
     <button id="pause-btn" class="icon-btn ui-interactive" type="button" aria-label="Pause">
       <svg viewBox="0 0 24 24" width="18" height="18"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
@@ -65,6 +65,16 @@
       <div class="health-track"><div id="hp-fill"></div></div>
       <div id="status-chips"></div>
       <div id="inventory-chips"></div>
+    </div>
+
+    <div id="p2-panel" class="hud-card hidden">
+      <div class="health-row">
+        <span class="eyebrow p2-label">PLAYER 2</span>
+        <span id="p2-hp-numbers">100 / 100</span>
+      </div>
+      <div class="health-track"><div id="p2-hp-fill"></div></div>
+      <div id="p2-weapon-row"><span id="p2-weapon-name">Crowbar</span><span id="p2-ammo">—</span></div>
+      <div id="p2-status-chips"></div>
     </div>
 
     <div id="weapon-panel" class="hud-card">
@@ -95,6 +105,18 @@
           <div id="prompt-track" class="progress-track hidden"><div id="prompt-fill"></div></div>
         </div>
       </div>
+      <div id="progress-channel2" class="hidden">
+        <span id="progress2-label">Applying medkit...</span>
+        <div class="progress-track"><div id="progress2-fill"></div></div>
+      </div>
+      <div id="prompt2" class="hidden p2-prompt">
+        <span id="prompt2-key" class="key-badge">/</span>
+        <div class="prompt-body">
+          <div id="prompt2-text">Board up doorway</div>
+          <div id="prompt2-sub">Boards left: 4</div>
+          <div id="prompt2-track" class="progress-track hidden"><div id="prompt2-fill"></div></div>
+        </div>
+      </div>
     </div>
 
     <div id="touch-controls" aria-hidden="true">
@@ -119,6 +141,22 @@
         <button class="tbtn ui-interactive" id="tbtn-ability" type="button"><span>ABILITY</span><small>E</small></button>
         <button class="tbtn ui-interactive" id="tbtn-class" type="button"><span>CLASS</span><small>C</small></button>
         <button class="tbtn ui-interactive" id="tbtn-evolve" type="button"><span>EVOLVE</span><small>B</small></button>
+      </div>
+    </div>
+    <div id="touch-coop" aria-hidden="true">
+      <div id="joy-move2" class="joy-zone ui-interactive coop-joy">
+        <div class="joy-base"><div class="joy-knob" id="joy-move2-knob"></div></div>
+        <span class="joy-label">P2 MOVE</span>
+      </div>
+      <div id="joy-aim2" class="joy-zone ui-interactive coop-joy">
+        <div class="joy-base"><div class="joy-knob" id="joy-aim2-knob"></div></div>
+        <span class="joy-label">P2 AIM + FIRE</span>
+      </div>
+      <div id="touch-buttons2">
+        <button class="tbtn ui-interactive" id="tbtn2-use" type="button"><span>USE</span><small>/</small></button>
+        <button class="tbtn ui-interactive" id="tbtn2-swap" type="button"><span>SWAP</span><small>,</small></button>
+        <button class="tbtn ui-interactive" id="tbtn2-reload" type="button"><span>RELOAD</span><small>.</small></button>
+        <button class="tbtn ui-interactive" id="tbtn2-dash" type="button"><span>DASH</span><small>R-CTRL</small></button>
       </div>
     </div>
   </div>
@@ -155,7 +193,7 @@
         <div class="profile-best" id="profile-best"></div>
         <button id="btn-clear-best" class="btn text tiny" type="button">Reset progress</button>
       </aside>
-      <footer class="title-footer">A browser adaptation of JetBoom's Zombie Survival gamemode · Single-player · Touch &amp; keyboard</footer>
+      <footer class="title-footer">A browser adaptation of JetBoom's Zombie Survival gamemode · Solo or 2-player co-op · Touch, keyboard &amp; controller</footer>
     </section>
 
     <!-- Deployment / loadout -->
@@ -179,6 +217,13 @@
           <div id="map-brief" class="map-brief"></div>
         </div>
         <div class="deploy-col loadout-col">
+          <label id="coop-toggle" class="coop-toggle" for="deploy-coop">
+            <input id="deploy-coop" type="checkbox" />
+            <span>
+              <b>Local two-player co-op</b>
+              <small>Second survivor: arrows move · Right Shift fire · / use · . reload · , swap · Right Ctrl dash · controllers supported. Full controls in How to Play.</small>
+            </span>
+          </label>
           <div class="section-label">LOADOUT <span class="muted">— spend your Worth</span></div>
           <div class="worth-bar">
             <div class="worth-top"><span>Worth used</span><span id="worth-text">0 / 100</span></div>
@@ -252,8 +297,10 @@
             <div><kbd>V</kbd><span>Deploy turret</span></div>
             <div><kbd>Enter</kbd><span>Start wave early</span></div>
             <div><kbd>Esc</kbd> / <kbd>P</kbd><span>Pause</span></div>
+            <div><kbd>Gamepad</kbd><span>Move (left stick), aim (right stick), fire (RT), interact (A), dash (B), swap (X), reload (Y). Solo: pad 1 controls you. Co-op: two pads map to P1 and P2; a single pad drives P2 while P1 keeps mouse and keyboard.</span></div>
           </div>
-          <p class="muted tiny">On phones and tablets, twin virtual joysticks appear: left moves, right aims and fires. Action buttons arrange around the right joystick. Landscape is recommended.</p>
+          <p class="muted tiny">Co-op: turn on <b>Local two-player co-op</b> on the deploy screen in Survivor or Endless. Player 1 keeps WASD + mouse; Player 2 moves with the <kbd>Arrow</kbd> keys, fires with <kbd>Right Shift</kbd> (auto-aims at the nearest zombie), uses/boards/searches/shops with <kbd>/</kbd>, reloads with <kbd>.</kbd>, swaps with <kbd>,</kbd> and dashes with <kbd>Right Ctrl</kbd>. Each player has their own health, weapons, trinkets and scrap; points, waves and the camera are shared.</p>
+          <p class="muted tiny">On phones and tablets, twin virtual joysticks appear: left moves, right aims and fires. Action buttons arrange around the right joystick. In co-op touch mode a second joystick cluster and action buttons appear for Player 2. Landscape is recommended.</p>
         </article>
         <article class="hud-card help-card">
           <h3>Arsenal &amp; economy</h3>
@@ -389,6 +436,10 @@
           <div class="kicker">ARSENAL CRATE</div>
           <h2>Spend your points</h2>
         </div>
+        <div id="shop-player-switch" class="shop-player-switch hidden">
+          <button class="shop-player-btn" data-shop-player="0" type="button">P1</button>
+          <button class="shop-player-btn" data-shop-player="1" type="button">P2</button>
+        </div>
         <div class="shop-points"><span class="shop-scrap">⚙ <span id="shop-scrap-value">0</span> <small>scrap</small></span><span class="points">◆</span> <span id="shop-points-value">0</span> <small>points</small></div>
         <button id="shop-close" class="icon-btn" type="button" aria-label="Close shop">✕</button>
       </header>
@@ -478,6 +529,7 @@
         <div><kbd>V</kbd><span>Turret</span></div>
       </div>
       <p class="muted tiny">Zombie mode: <kbd>LMB</kbd> claw, <kbd>RMB</kbd>/<kbd>E</kbd> class ability, <kbd>C</kbd> change class, <kbd>B</kbd> evolution upgrades.</p>
+      <p class="muted tiny">Co-op P2: <kbd>Arrows</kbd> move, <kbd>Right Shift</kbd> fire, <kbd>/</kbd> use/shop, <kbd>.</kbd> reload, <kbd>,</kbd> swap, <kbd>Right Ctrl</kbd> dash. Gamepad: left stick move, right stick aim, RT fire, A interact, B dash, X swap, Y reload.</p>
       <p class="muted tiny">Barricade doorways before the wave starts. Earn points by hurting zombies and spend them at the glowing crate.</p>
       <button id="modal-help-close" class="btn primary" type="button">GOT IT</button>
     </div>
