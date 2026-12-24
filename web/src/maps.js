@@ -1,0 +1,683 @@
+// Map definitions and parser. Maps are built on a 42x28 tile grid (40px tiles).
+// Legend: # wall, . indoor floor, , outdoor ground, D barricade doorway,
+//         S zombie spawn, B player spawn, C arsenal crate.
+
+import { TILE } from './config.js';
+
+const COLS = 42;
+const ROWS = 28;
+
+function makeGrid() {
+  const tiles = new Array(COLS * ROWS).fill('#');
+  const floorKind = new Array(COLS * ROWS).fill('#');
+  const set = (x, y, ch) => {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+    tiles[y * COLS + x] = ch;
+    if (ch === '.' || ch === ',') floorKind[y * COLS + x] = ch;
+  };
+  const get = (x, y) => {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return '#';
+    return tiles[y * COLS + x];
+  };
+  return {
+    cols: COLS,
+    rows: ROWS,
+    tiles,
+    floorKind,
+    set,
+    get,
+    fill(x, y, w, h, ch) {
+      for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) set(xx, yy, ch);
+    },
+    marker(x, y, ch) {
+      // Preserve visual floor kind from neighbors (indoor if any neighbor is indoor floor).
+      let kind = ',';
+      const around = [
+        [x - 1, y],
+        [x + 1, y],
+        [x, y - 1],
+        [x, y + 1],
+      ];
+      for (const [ax, ay] of around) {
+        if (ax < 0 || ay < 0 || ax >= COLS || ay >= ROWS) continue;
+        const k = floorKind[ay * COLS + ax];
+        if (k === '.') {
+          kind = '.';
+          break;
+        }
+      }
+      if (floorKind[y * COLS + x] === '.') kind = '.';
+      tiles[y * COLS + x] = ch;
+      floorKind[y * COLS + x] = kind;
+    },
+  };
+}
+
+const houseTheme = {
+  style: 'house',
+  darkness: 0.74,
+  darkColor: [5, 9, 14],
+  weather: 'ash',
+  floorIndoor: '#2f2b27',
+  floorIndoorAlt: '#282521',
+  floorOutdoor: '#1c2721',
+  floorOutdoorAlt: '#18211c',
+  wall: '#3d4647',
+  wallTop: '#566362',
+  wallSide: '#232a2b',
+  accent: '#f0b541',
+  accent2: '#e2533c',
+  minimapWall: '#5a6a69',
+  minimapFloor: '#1f2b25',
+  ambient: 'rgba(6, 10, 16, 0.82)',
+};
+
+const mallTheme = {
+  style: 'mall',
+  darkness: 0.66,
+  darkColor: [6, 8, 18],
+  weather: 'dust',
+  floorIndoor: '#2b2d3a',
+  floorIndoorAlt: '#252735',
+  floorOutdoor: '#1e2029',
+  floorOutdoorAlt: '#191b22',
+  wall: '#434a63',
+  wallTop: '#606a8c',
+  wallSide: '#262b3c',
+  accent: '#5ad2d8',
+  accent2: '#e85a8a',
+  minimapWall: '#68739a',
+  minimapFloor: '#242737',
+  ambient: 'rgba(7, 8, 20, 0.74)',
+};
+
+const asylumTheme = {
+  style: 'asylum',
+  darkness: 0.78,
+  darkColor: [6, 11, 10],
+  weather: 'dust',
+  floorIndoor: '#262d2a',
+  floorIndoorAlt: '#202724',
+  floorOutdoor: '#1d2523',
+  floorOutdoorAlt: '#19201e',
+  wall: '#3b4a43',
+  wallTop: '#56695f',
+  wallSide: '#212b26',
+  accent: '#a7e05a',
+  accent2: '#e05a5a',
+  minimapWall: '#61796b',
+  minimapFloor: '#1e2724',
+  ambient: 'rgba(5, 13, 12, 0.86)',
+};
+
+const townTheme = {
+  style: 'town',
+  darkness: 0.72,
+  darkColor: [10, 7, 9],
+  weather: 'rain',
+  floorIndoor: '#2f2925',
+  floorIndoorAlt: '#28221f',
+  floorOutdoor: '#202226',
+  floorOutdoorAlt: '#1b1d20',
+  wall: '#464043',
+  wallTop: '#665b5c',
+  wallSide: '#292325',
+  accent: '#ff9d4a',
+  accent2: '#e24b45',
+  minimapWall: '#78696b',
+  minimapFloor: '#22252a',
+  ambient: 'rgba(12, 7, 10, 0.78)',
+};
+
+function buildOldHouse() {
+  const b = makeGrid();
+  // Yard
+  b.fill(1, 1, 40, 26, ',');
+  // House shell and rooms
+  b.fill(11, 5, 20, 16, '#');
+  b.fill(12, 6, 18, 14, '.');
+  b.fill(20, 6, 1, 14, '#');
+  b.fill(21, 12, 9, 1, '#');
+  // Doors
+  [
+    [20, 10],
+    [20, 15],
+    [25, 12],
+    [11, 12],
+    [16, 20],
+    [25, 5],
+    [25, 20],
+    [30, 15],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  b.marker(15, 13, 'B');
+  b.marker(15, 11, 'C');
+  // Spawns
+  [
+    [2, 2],
+    [39, 2],
+    [2, 25],
+    [39, 25],
+    [21, 2],
+    [21, 26],
+    [5, 14],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  return {
+    id: 'oldhouse',
+    name: 'Old House',
+    subtitle: 'zs_oldhouse',
+    blurb: 'A creaking farmhouse in a black yard. Two ways in, two ways out, and a porch that needs boards.',
+    threat: 1,
+    theme: houseTheme,
+    grid: b,
+    props: [
+      { x: 4, y: 9, w: 4, h: 2, type: 'car', color: '#5a4a3c' },
+      { x: 3, y: 4, w: 1, h: 1, type: 'tree' },
+      { x: 37, y: 7, w: 1, h: 1, type: 'tree' },
+      { x: 8, y: 24, w: 1, h: 1, type: 'tree' },
+      { x: 34, y: 25, w: 1, h: 1, type: 'tree' },
+      { x: 36, y: 15, w: 1, h: 1, type: 'tree' },
+      { x: 33, y: 21, w: 2, h: 1, type: 'woodpile' },
+      { x: 34, y: 2, w: 2, h: 1, type: 'woodpile' },
+    ],
+    supplies: [
+      { x: 23, y: 7, type: 'boards' },
+      { x: 27, y: 17, type: 'med' },
+      { x: 7, y: 6, type: 'food' },
+    ],
+    lamps: [
+      { x: 15.5, y: 12.5, r: 205, color: '#ffbe6b' },
+      { x: 25.5, y: 8.5, r: 170, color: '#ffbe6b' },
+      { x: 26.5, y: 16.5, r: 170, color: '#ffbe6b' },
+      { x: 16, y: 21.5, r: 150, color: '#ffb057' },
+      { x: 5, y: 5, r: 130, color: '#ffc97a' },
+      { x: 36, y: 23, r: 130, color: '#ffc97a' },
+    ],
+  };
+}
+
+function buildMall() {
+  const b = makeGrid();
+  b.fill(1, 1, 40, 26, ',');
+  b.fill(5, 4, 32, 20, '#');
+  // Concourse and stores
+  b.fill(15, 5, 11, 18, '.');
+  b.fill(6, 5, 8, 5, '.');
+  b.fill(6, 11, 8, 5, '.');
+  b.fill(6, 17, 8, 6, '.');
+  b.fill(27, 5, 9, 5, '.');
+  b.fill(27, 11, 9, 5, '.');
+  b.fill(27, 17, 9, 6, '.');
+  // Entrances
+  [
+    [20, 4],
+    [20, 23],
+    [5, 13],
+    [36, 13],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Storefront doors
+  [
+    [14, 7],
+    [14, 13],
+    [14, 20],
+    [26, 7],
+    [26, 13],
+    [26, 20],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  b.marker(20, 18, 'B');
+  b.marker(20, 17, 'C');
+  [
+    [2, 2],
+    [39, 2],
+    [2, 25],
+    [39, 25],
+    [21, 2],
+    [21, 25],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  return {
+    id: 'deadmall',
+    name: 'Dead Mall',
+    subtitle: 'zs_mall_v2',
+    blurb: 'A dead shopping centre with four entrances, six storefronts and too many ways to be surrounded.',
+    threat: 2,
+    theme: mallTheme,
+    grid: b,
+    props: [
+      { x: 19, y: 9, w: 3, h: 2, type: 'fountain' },
+      { x: 16, y: 14, w: 1, h: 1, type: 'kiosk', color: '#5ad2d8' },
+      { x: 24, y: 7, w: 1, h: 1, type: 'kiosk', color: '#e85a8a' },
+      { x: 16, y: 21, w: 1, h: 1, type: 'kiosk', color: '#f0b541' },
+      { x: 7, y: 5, w: 1, h: 1, type: 'shelf' },
+      { x: 12, y: 8, w: 1, h: 1, type: 'shelf' },
+      { x: 7, y: 12, w: 1, h: 1, type: 'shelf' },
+      { x: 12, y: 14, w: 1, h: 1, type: 'shelf' },
+      { x: 7, y: 18, w: 1, h: 1, type: 'shelf' },
+      { x: 12, y: 21, w: 1, h: 1, type: 'shelf' },
+      { x: 34, y: 5, w: 1, h: 1, type: 'shelf' },
+      { x: 28, y: 8, w: 1, h: 1, type: 'shelf' },
+      { x: 34, y: 12, w: 1, h: 1, type: 'shelf' },
+      { x: 28, y: 14, w: 1, h: 1, type: 'shelf' },
+      { x: 34, y: 18, w: 1, h: 1, type: 'shelf' },
+      { x: 28, y: 21, w: 1, h: 1, type: 'shelf' },
+      { x: 8, y: 1, w: 4, h: 2, type: 'car', color: '#475a70' },
+      { x: 28, y: 1, w: 4, h: 2, type: 'car', color: '#704a4a' },
+      { x: 8, y: 25, w: 4, h: 2, type: 'car', color: '#5d6650' },
+      { x: 28, y: 25, w: 4, h: 2, type: 'car', color: '#6a5a7a' },
+      { x: 1, y: 8, w: 2, h: 4, type: 'car', color: '#6d623f' },
+      { x: 39, y: 16, w: 2, h: 4, type: 'car', color: '#4a6a63' },
+    ],
+    supplies: [
+      { x: 7, y: 7, type: 'boards' },
+      { x: 30, y: 21, type: 'med' },
+      { x: 9, y: 20, type: 'ammo' },
+    ],
+    lamps: [
+      { x: 17, y: 7, r: 200, color: '#7fe3ea' },
+      { x: 24, y: 7, r: 200, color: '#7fe3ea' },
+      { x: 17, y: 14, r: 190, color: '#7fe3ea' },
+      { x: 24, y: 14, r: 190, color: '#7fe3ea' },
+      { x: 17, y: 21, r: 200, color: '#7fe3ea' },
+      { x: 24, y: 21, r: 200, color: '#7fe3ea' },
+      { x: 9, y: 7, r: 150, color: '#ffd58a' },
+      { x: 31, y: 7, r: 150, color: '#ffd58a' },
+      { x: 9, y: 20, r: 150, color: '#ffd58a' },
+      { x: 31, y: 20, r: 150, color: '#ffd58a' },
+      { x: 3, y: 3, r: 150, color: '#ffc26e' },
+      { x: 38, y: 24, r: 150, color: '#ffc26e' },
+    ],
+  };
+}
+
+function buildAsylum() {
+  const b = makeGrid();
+  // Main corridors
+  b.fill(1, 12, 40, 4, '.');
+  b.fill(19, 1, 4, 26, '.');
+  // Central ward (safe room)
+  b.fill(16, 9, 10, 10, '#');
+  b.fill(17, 10, 8, 8, '.');
+  // Hub doors
+  b.marker(20, 9, 'D');
+  b.marker(21, 18, 'D');
+  b.marker(16, 13, 'D');
+  b.marker(25, 14, 'D');
+  // NW wing
+  b.fill(1, 1, 8, 10, '.');
+  b.fill(10, 1, 8, 10, '.');
+  b.marker(9, 5, 'D');
+  b.marker(18, 5, 'D');
+  b.marker(6, 11, 'D');
+  b.marker(14, 11, 'D');
+  // NE wing
+  b.fill(24, 1, 8, 10, '.');
+  b.fill(33, 1, 8, 10, '.');
+  b.marker(32, 5, 'D');
+  b.marker(23, 5, 'D');
+  b.marker(36, 11, 'D');
+  // SW wing
+  b.fill(1, 17, 8, 10, '.');
+  b.fill(10, 17, 8, 10, '.');
+  b.marker(9, 21, 'D');
+  b.marker(6, 16, 'D');
+  b.marker(14, 16, 'D');
+  b.marker(18, 21, 'D');
+  // SE wing
+  b.fill(24, 17, 8, 10, '.');
+  b.fill(33, 17, 8, 10, '.');
+  b.marker(32, 21, 'D');
+  b.marker(23, 21, 'D');
+  b.marker(36, 16, 'D');
+  b.marker(20, 13, 'B');
+  b.marker(20, 12, 'C');
+  [
+    [2, 2],
+    [15, 2],
+    [39, 2],
+    [26, 2],
+    [2, 25],
+    [15, 25],
+    [39, 25],
+    [27, 25],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  return {
+    id: 'asylum',
+    name: 'Asylum',
+    subtitle: 'zs_asylum_v6',
+    blurb: 'A maze of wards around a barricaded nurse station. The dead start inside with you. Board the hub doors.',
+    threat: 3,
+    theme: asylumTheme,
+    grid: b,
+    props: [
+      { x: 3, y: 8, w: 1, h: 1, type: 'bed' },
+      { x: 11, y: 2, w: 2, h: 1, type: 'bed' },
+      { x: 29, y: 2, w: 1, h: 1, type: 'bed' },
+      { x: 39, y: 8, w: 1, h: 1, type: 'bed' },
+      { x: 3, y: 18, w: 1, h: 1, type: 'bed' },
+      { x: 15, y: 18, w: 1, h: 1, type: 'bed' },
+      { x: 25, y: 18, w: 1, h: 1, type: 'bed' },
+      { x: 39, y: 18, w: 1, h: 1, type: 'bed' },
+      { x: 2, y: 9, w: 1, h: 1, type: 'shelf' },
+      { x: 38, y: 24, w: 1, h: 1, type: 'shelf' },
+    ],
+    supplies: [
+      { x: 5, y: 4, type: 'boards' },
+      { x: 27, y: 8, type: 'ammo' },
+      { x: 5, y: 22, type: 'med' },
+      { x: 36, y: 22, type: 'food' },
+    ],
+    lamps: [
+      { x: 20.5, y: 13, r: 200, color: '#b9f08a' },
+      { x: 10, y: 13.5, r: 170, color: '#9ad673' },
+      { x: 31, y: 13.5, r: 170, color: '#9ad673' },
+      { x: 20.5, y: 5, r: 170, color: '#9ad673' },
+      { x: 20.5, y: 22, r: 170, color: '#9ad673' },
+      { x: 6, y: 5, r: 120, color: '#ffcf7a' },
+      { x: 36, y: 6, r: 120, color: '#ffcf7a' },
+      { x: 6, y: 22, r: 120, color: '#ffcf7a' },
+      { x: 36, y: 22, r: 120, color: '#ffcf7a' },
+    ],
+  };
+}
+
+function buildRavenholm() {
+  const b = makeGrid();
+  b.fill(1, 1, 40, 26, ',');
+  // Base warehouse
+  b.fill(15, 10, 12, 9, '#');
+  b.fill(16, 11, 10, 7, '.');
+  b.marker(20, 18, 'D');
+  b.marker(21, 10, 'D');
+  b.marker(15, 14, 'D');
+  b.marker(20, 14, 'B');
+  b.marker(20, 13, 'C');
+  // NW house
+  b.fill(4, 4, 8, 7, '#');
+  b.fill(5, 5, 6, 5, '.');
+  b.marker(8, 10, 'D');
+  // NE house
+  b.fill(30, 4, 8, 8, '#');
+  b.fill(31, 5, 6, 6, '.');
+  b.marker(33, 11, 'D');
+  // SW collapsed house
+  b.fill(4, 18, 7, 7, '#');
+  // SE house
+  b.fill(31, 18, 7, 7, '#');
+  b.fill(32, 19, 5, 5, '.');
+  b.marker(34, 18, 'D');
+  [
+    [2, 2],
+    [39, 2],
+    [2, 25],
+    [39, 25],
+    [20, 2],
+    [20, 25],
+    [2, 14],
+    [39, 14],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  return {
+    id: 'ravenholm',
+    name: 'Ravenholm',
+    subtitle: 'zs_ravenholm_v3',
+    blurb: 'Rain-slick streets and three houses around a fortified warehouse. The horde has eight spawns and nowhere to be.',
+    threat: 3,
+    theme: townTheme,
+    grid: b,
+    props: [
+      { x: 7, y: 14, w: 4, h: 2, type: 'car', color: '#6a3c3c' },
+      { x: 16, y: 2, w: 4, h: 2, type: 'car', color: '#43596d' },
+      { x: 27, y: 6, w: 2, h: 4, type: 'car', color: '#5a5142' },
+      { x: 26, y: 23, w: 4, h: 2, type: 'car', color: '#4c5a4a' },
+      { x: 3, y: 2, w: 1, h: 1, type: 'tree' },
+      { x: 38, y: 2, w: 1, h: 1, type: 'tree' },
+      { x: 3, y: 25, w: 1, h: 1, type: 'tree' },
+      { x: 38, y: 25, w: 1, h: 1, type: 'tree' },
+      { x: 13, y: 2, w: 1, h: 1, type: 'tree' },
+      { x: 28, y: 2, w: 1, h: 1, type: 'tree' },
+      { x: 13, y: 26, w: 1, h: 1, type: 'tree' },
+      { x: 28, y: 26, w: 1, h: 1, type: 'tree' },
+    ],
+    supplies: [
+      { x: 6, y: 7, type: 'boards' },
+      { x: 34, y: 7, type: 'food' },
+      { x: 35, y: 21, type: 'ammo' },
+    ],
+    lamps: [
+      { x: 13, y: 8, r: 150, color: '#ffb868' },
+      { x: 28.5, y: 8, r: 150, color: '#ffb868' },
+      { x: 13, y: 20, r: 150, color: '#ffb868' },
+      { x: 28.5, y: 20, r: 150, color: '#ffb868' },
+      { x: 20, y: 14, r: 210, color: '#ffbe6b' },
+      { x: 35, y: 22, r: 120, color: '#ffcf8a' },
+    ],
+  };
+}
+
+const BUILDERS = {
+  oldhouse: buildOldHouse,
+  deadmall: buildMall,
+  asylum: buildAsylum,
+  ravenholm: buildRavenholm,
+};
+
+export const MAP_LIST = [
+  { id: 'oldhouse', name: 'Old House', subtitle: 'zs_oldhouse', threat: 1, blurb: 'A creaking farmhouse in a black yard. Two ways in, two ways out, and a porch that needs boards.' },
+  { id: 'deadmall', name: 'Dead Mall', subtitle: 'zs_mall_v2', threat: 2, blurb: 'A dead shopping centre with four entrances, six storefronts and too many ways to be surrounded.' },
+  { id: 'asylum', name: 'Asylum', subtitle: 'zs_asylum_v6', threat: 3, blurb: 'A maze of wards around a barricaded nurse station. The dead start inside with you. Board the hub doors.' },
+  { id: 'ravenholm', name: 'Ravenholm', subtitle: 'zs_ravenholm_v3', threat: 3, blurb: 'Rain-slick streets and three houses around a fortified warehouse. The horde has eight spawns and nowhere to be.' },
+];
+
+const cache = new Map();
+
+export function getMap(id) {
+  if (cache.has(id)) return cache.get(id);
+  const builder = BUILDERS[id] || BUILDERS.oldhouse;
+  const def = builder();
+  const parsed = parseMap(def);
+  cache.set(def.id, parsed);
+  return parsed;
+}
+
+export function parseMap(def) {
+  const { cols, rows } = def.grid;
+  const tiles = def.grid.tiles.slice();
+  const floorKind = def.grid.floorKind.slice();
+  const solid = new Uint8Array(cols * rows);
+  for (let i = 0; i < tiles.length; i++) {
+    if (tiles[i] === '#') solid[i] = 1;
+  }
+  const props = [];
+  for (const p of def.props || []) {
+    const prop = { ...p, px: p.x * TILE, py: p.y * TILE, pw: p.w * TILE, ph: p.h * TILE };
+    props.push(prop);
+    for (let yy = p.y; yy < p.y + p.h; yy++) {
+      for (let xx = p.x; xx < p.x + p.w; xx++) {
+        if (xx >= 0 && yy >= 0 && xx < cols && yy < rows) {
+          solid[yy * cols + xx] = 1;
+          // A prop over a floor keeps its floor visual, but if it covered a marker we overwrite markers later.
+        }
+      }
+    }
+  }
+
+  const slots = [];
+  const spawns = [];
+  let playerSpawn = null;
+  let crate = null;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const ch = tiles[y * cols + x];
+      const idx = y * cols + x;
+      if (ch === 'D') {
+        const leftWall = x > 0 && tiles[y * cols + x - 1] === '#';
+        const rightWall = x < cols - 1 && tiles[y * cols + x + 1] === '#';
+        const upWall = y > 0 && tiles[(y - 1) * cols + x] === '#';
+        const downWall = y < rows - 1 && tiles[(y + 1) * cols + x] === '#';
+        let orient;
+        if (leftWall && rightWall) orient = 'h';
+        else if (upWall && downWall) orient = 'v';
+        else if (leftWall || rightWall) orient = 'v';
+        else orient = 'h';
+        slots.push({
+          id: slots.length,
+          gx: x,
+          gy: y,
+          x: x * TILE + TILE / 2,
+          y: y * TILE + TILE / 2,
+          orient,
+          boards: [],
+        });
+        solid[idx] = 0;
+      } else if (ch === 'S') {
+        spawns.push({ gx: x, gy: y, x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 });
+      } else if (ch === 'B') {
+        playerSpawn = { gx: x, gy: y, x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 };
+      } else if (ch === 'C') {
+        crate = { gx: x, gy: y, x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 };
+      }
+    }
+  }
+
+  const supplies = (def.supplies || []).map((s, i) => ({
+    id: i,
+    gx: s.x,
+    gy: s.y,
+    tx: s.x,
+    ty: s.y,
+    x: s.x * TILE + TILE / 2,
+    y: s.y * TILE + TILE / 2,
+    type: s.type,
+    usedWave: -1,
+  }));
+
+  const lamps = (def.lamps || []).map((l) => ({
+    x: l.x * TILE,
+    y: l.y * TILE,
+    r: l.r,
+    color: l.color,
+  }));
+
+  return {
+    ...def,
+    cols,
+    rows,
+    tiles,
+    floorKind,
+    solid,
+    props,
+    slots,
+    spawns,
+    playerSpawn: playerSpawn || { gx: 1, gy: 1, x: TILE * 1.5, y: TILE * 1.5 },
+    crate: crate || { gx: 1, gy: 1, x: TILE * 1.5, y: TILE * 1.5 },
+    supplies,
+    lamps,
+    pxW: cols * TILE,
+    pxH: rows * TILE,
+    tileAt(x, y) {
+      if (x < 0 || y < 0 || x >= cols || y >= rows) return '#';
+      return tiles[y * cols + x];
+    },
+    isSolidTile(gx, gy) {
+      if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return true;
+      return solid[gy * cols + gx] === 1;
+    },
+  };
+}
+
+// Used by the build test and by getMap safety checks.
+export function validateMap(def) {
+  const errors = [];
+  const { cols, rows } = def.grid;
+  const tiles = def.grid.tiles;
+  const solid = new Uint8Array(cols * rows);
+  const walkable = new Uint8Array(cols * rows);
+  for (let i = 0; i < tiles.length; i++) {
+    if (tiles[i] === '#') solid[i] = 1;
+  }
+  for (const p of def.props || []) {
+    for (let yy = p.y; yy < p.y + p.h; yy++) {
+      for (let xx = p.x; xx < p.x + p.w; xx++) {
+        if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) {
+          errors.push(`prop ${p.type} out of bounds at ${xx},${yy}`);
+          continue;
+        }
+        const ch = tiles[yy * cols + xx];
+        if (ch === '#' || ch === 'D' || ch === 'S' || ch === 'B' || ch === 'C') {
+          errors.push(`prop ${p.type} at ${p.x},${p.y} overlaps special tile ${ch} at ${xx},${yy}`);
+        }
+        solid[yy * cols + xx] = 1;
+      }
+    }
+  }
+  let playerSpawn = null;
+  let crate = null;
+  const spawns = [];
+  const doors = [];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const ch = tiles[y * cols + x];
+      if (ch === 'S') spawns.push([x, y]);
+      else if (ch === 'B') playerSpawn = [x, y];
+      else if (ch === 'C') crate = [x, y];
+      else if (ch === 'D') {
+        doors.push([x, y]);
+        const l = x > 0 && tiles[y * cols + x - 1] === '#';
+        const r = x < cols - 1 && tiles[y * cols + x + 1] === '#';
+        const u = y > 0 && tiles[(y - 1) * cols + x] === '#';
+        const d = y < rows - 1 && tiles[(y + 1) * cols + x] === '#';
+        if (!((l && r) || (u && d))) errors.push(`door ${x},${y} is not framed by opposite walls`);
+      }
+      if (ch !== '#' && !(solid[y * cols + x] === 1 && ch === '.')) {
+        // floor tiles blocked by props are not walkable for spawn checks
+      }
+    }
+  }
+  if (!playerSpawn) errors.push('missing player spawn B');
+  if (!crate) errors.push('missing crate C');
+  if (spawns.length === 0) errors.push('no zombie spawns');
+  const start = playerSpawn || crate || [1, 1];
+  // BFS over non-solid, non-wall tiles (doors count as open).
+  const q = [start];
+  const seen = new Uint8Array(cols * rows);
+  seen[start[1] * cols + start[0]] = 1;
+  while (q.length) {
+    const [x, y] = q.pop();
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      const idx = ny * cols + nx;
+      if (seen[idx] || solid[idx]) continue;
+      const ch = tiles[idx];
+      if (ch === '#') continue;
+      seen[idx] = 1;
+      q.push([nx, ny]);
+    }
+  }
+  const checkReach = (pt, label) => {
+    if (!pt) return;
+    if (!seen[pt[1] * cols + pt[0]]) errors.push(`${label} ${pt[0]},${pt[1]} is unreachable from base`);
+    if (solid[pt[1] * cols + pt[0]]) errors.push(`${label} ${pt[0]},${pt[1]} is inside a solid prop`);
+  };
+  spawns.forEach((s, i) => checkReach(s, `spawn ${i}`));
+  doors.forEach((d, i) => checkReach(d, `door ${i}`));
+  (def.supplies || []).forEach((s, i) => {
+    const sx = s.tx !== undefined ? s.tx : s.x;
+    const sy = s.ty !== undefined ? s.ty : s.y;
+    checkReach([sx, sy], `supply ${i}`);
+    if (tiles[sy * cols + sx] === '#' || solid[sy * cols + sx]) {
+      errors.push(`supply ${i} at ${sx},${sy} is on solid/wall`);
+    }
+  });
+  checkReach(crate, 'crate');
+  return errors;
+}
+
+export const ALL_MAP_IDS = Object.keys(BUILDERS);
+
+export function getMapDef(id) {
+  return (BUILDERS[id] || BUILDERS.oldhouse)();
+}

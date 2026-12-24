@@ -1,0 +1,6 @@
+{
+  "name": "zombie-survival-browser",
+  "private": true,
+  "type": "module",
+  "description": "Enhanced browser edition of the Zombie Survival gamemode."
+}

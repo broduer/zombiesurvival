@@ -1,0 +1,190 @@
+// Application entry point: wires menus, renderer, input, audio and game sessions.
+
+import { Renderer, drawMenuBackdrop } from './render.js';
+import { Input } from './input.js';
+import { AudioEngine } from './audio.js';
+import { Game } from './game.js';
+import { UI } from './ui.js';
+import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
+import { MAP_LIST } from './maps.js';
+import { DIFFICULTIES } from './config.js';
+
+class App {
+  constructor() {
+    this.profile = loadProfile();
+    this.loadout = loadLoadout();
+    this.audio = new AudioEngine();
+    this.audio.sfxVol = this.profile.settings.sfx ?? 0.75;
+    this.audio.musicVol = this.profile.settings.music ?? 0.45;
+    this.renderer = new Renderer($id('game-canvas'));
+    this.renderer.brightness = this.profile.settings.brightness ?? 1;
+    this.input = new Input();
+    this.input.setEnabled(false);
+    this.game = null;
+    this.lastRun = null;
+    this.menuCanvas = $id('menu-canvas');
+    this.menuCtx = this.menuCanvas.getContext('2d');
+    this.ui = new UI(this);
+    this.menuTime = 0;
+    this.lastMenuTs = 0;
+    this.initMenuBackdrop();
+    this.initAudioUnlock();
+  }
+
+  initAudioUnlock() {
+    const unlock = () => {
+      this.audio.ensure();
+      this.audio.setVolumes(this.profile.settings.sfx ?? 0.75, this.profile.settings.music ?? 0.45);
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+  }
+
+  initMenuBackdrop() {
+    const resize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const scale = Math.min(1.25, window.devicePixelRatio || 1);
+      this.menuCanvas.width = Math.round(w * scale);
+      this.menuCanvas.height = Math.round(h * scale);
+      this.menuScale = scale;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    const loop = (ts) => {
+      requestAnimationFrame(loop);
+      if (document.hidden) return;
+      const playing = document.body.classList.contains('playing');
+      if (playing) {
+        this.lastMenuTs = 0;
+        return;
+      }
+      const rawDt = this.lastMenuTs ? Math.min(0.05, (ts - this.lastMenuTs) / 1000) : 0.016;
+      this.lastMenuTs = ts;
+      this.menuTime += rawDt;
+      const ctx = this.menuCtx;
+      const scale = this.menuScale || 1;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      drawMenuBackdrop(ctx, window.innerWidth, window.innerHeight, this.menuTime);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  startRun({ mapId, difficultyId, items }) {
+    if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
+    if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
+    const cleanItems = Array.isArray(items) ? [...items] : [];
+    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems };
+    saveLoadout(this.loadout);
+    this.lastRun = { mapId, difficultyId, items: cleanItems };
+    if (this.game) {
+      this.game.destroy();
+      this.game = null;
+    }
+    this.audio.ensure();
+    this.audio.setVolumes(this.profile.settings.sfx ?? 0.75, this.profile.settings.music ?? 0.45);
+    const game = new Game({
+      renderer: this.renderer,
+      input: this.input,
+      audio: this.audio,
+      mapId,
+      difficultyId,
+      loadout: { items: cleanItems },
+      profile: this.profile,
+      hooks: {
+        updateHud: (g) => this.ui.updateHud(g),
+        notify: (text, tone) => this.ui.notify(text, tone),
+        banner: (title, sub, tone) => this.ui.showBanner(title, sub, tone),
+        openShop: (g) => this.ui.openShop(g),
+        onEnd: (result) => this.onGameEnd(result),
+      },
+    });
+    this.game = game;
+    this.input.touch.moveX = 0;
+    this.input.touch.moveY = 0;
+    this.input.touch.aimX = 0;
+    this.input.touch.aimY = 0;
+    this.input.touch.aimActive = false;
+    this.input.touch.firing = false;
+    this.input.touch.useHeld = false;
+    this.input.touch.fireHeld = false;
+    this.input.touch.shoveHeld = false;
+    this.input.setEnabled(true);
+    this.input.endFrame();
+    document.body.classList.add('playing');
+    document.body.classList.remove('menu-open');
+    this.ui.bindGame(game);
+    this.audio.setIntensity(0.18);
+    game.start();
+  }
+
+  restartRun() {
+    if (this.lastRun) {
+      this.startRun(this.lastRun);
+    } else {
+      this.quitToMenu();
+    }
+  }
+
+  openDeployWith(run) {
+    if (run) {
+      this.ui.deploy = {
+        mapId: run.mapId || 'oldhouse',
+        difficultyId: run.difficultyId || 'standard',
+        items: Array.isArray(run.items) ? [...run.items] : [],
+      };
+    }
+    this.ui.openDeploy();
+  }
+
+  quitToMenu() {
+    if (this.game) {
+      this.game.destroy();
+      this.game = null;
+    }
+    this.input.setEnabled(false);
+    this.input.endFrame();
+    this.audio.setIntensity(0);
+    this.ui.unbindGame();
+    this.ui.showScreen('title');
+  }
+
+  onGameEnd(result) {
+    if (this.game) {
+      this.game.destroy();
+      this.game = null;
+    }
+    this.input.setEnabled(false);
+    const profile = this.profile;
+    const xpInfo = addXP(profile, result.xp);
+    profile.runs = (profile.runs || 0) + 1;
+    if (result.victory) profile.wins = (profile.wins || 0) + 1;
+    profile.totalKills = (profile.totalKills || 0) + result.kills;
+    profile.totalPoints = (profile.totalPoints || 0) + result.pointsEarned;
+    profile.bestWave = profile.bestWave || {};
+    const rec = profile.bestWave[result.mapId];
+    const diffOrder = { standard: 1, hard: 2, nightmare: 3 };
+    const better =
+      !rec ||
+      (result.victory && !rec.victory) ||
+      (result.victory === !!rec.victory && result.waveReached > (rec.wave || 0)) ||
+      (result.victory && rec.victory && (diffOrder[result.difficulty] || 0) > (diffOrder[rec.difficulty] || 0));
+    if (better) {
+      profile.bestWave[result.mapId] = {
+        wave: result.waveReached,
+        victory: result.victory,
+        difficulty: result.difficulty,
+      };
+    }
+    saveProfile(profile);
+    this.audio.setIntensity(0.1);
+    this.ui.showResult(result, xpInfo);
+  }
+}
+
+function boot() {
+  const app = new App();
+  window.__zsApp = app;
+}
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
+else boot();

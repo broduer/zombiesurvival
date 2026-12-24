@@ -1,4 +1,17 @@
 # Zombie Survival
+
+> **Browser Edition:** This repository now also contains an enhanced, single-player browser game built on the same gamemode ideas. Open [index.html](index.html) through any static web server (or use Run in FreeMilk) to play. No build step or dependencies are required.
+>
+> - **Survive six timed waves** with a three-person AI squad (Mara, Rook and Sledge), holding a hand-crafted map against a horde that paths around and tears through your barricades.
+> - **Four maps** (Old House, Dead Mall, Asylum and Ravenholm), three difficulty modes, and persistent survivor progression with unlockable loadout items.
+> - **Full arsenal** adapted from the gamemode: melee weapons, pistols, shotguns, SMGs, rifles and crossbows, plus deployable turrets, grenades and three trinket slots. Spend points earned from damage and kills at the Arsenal Crate.
+> - **Zombie classes** unlock as waves advance (Fresh Dead, Classic, Headcrab, Ghoul, Fast, Bloated, Poison, Shadow Lurker, Lacerator) and bosses arrive on waves 3, 5 and 6: The Butcher, Nightmare and Bonemesh.
+> - **Desktop controls:** WASD move, mouse aim, LMB attack, RMB shove, R reload, Q swap, Space dash, E board/repair/search, B Arsenal shop, F heal, G grenade, V deploy turret, Enter start wave early, Esc/P pause.
+> - **Touch controls:** twin virtual joysticks (left move, right aim + auto-fire) with action buttons, aim assist and portrait/landscape layouts.
+> - Built with plain HTML, CSS and JavaScript modules in [`web/`](web), using Canvas 2D and procedural WebAudio — no external assets or libraries.
+>
+> To run locally: `python3 -m http.server 8080` from the repository root, then open `http://localhost:8080/`.
+
 A gamemode for Garry's Mod where some players start as survivors and some as zombies.
 The zombies try to kill all the survivors and turn them in to zombies.
 That's the short version at least.

@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090a0d" />
+  <title>Zombie Survival — Browser Edition</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23121115'/%3E%3Ccircle cx='32' cy='30' r='18' fill='%23b3282c'/%3E%3Cpath d='M20 40h24l4 12H16z' fill='%23121115'/%3E%3Ccircle cx='25' cy='28' r='3' fill='%23121115'/%3E%3Ccircle cx='39' cy='28' r='3' fill='%23121115'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./web/style.css" />
+</head>
+<body class="menu-open">
+  <canvas id="menu-canvas" aria-hidden="true"></canvas>
+  <canvas id="game-canvas" aria-hidden="true"></canvas>
+
+  <!-- ================= In-game HUD ================= -->
+  <div id="game-layer" class="hidden" aria-hidden="true">
+    <div id="hud-top">
+      <div id="wave-hud" class="hud-card">
+        <div id="wave-state" class="eyebrow">PREPARATION</div>
+        <div id="wave-title" class="wave-title">Wave 0 / 6</div>
+        <div class="timer-track"><div id="wave-timer-fill"></div></div>
+        <div class="wave-meta">
+          <span id="wave-time">0:00</span>
+          <span id="wave-enemies">Threat: calm</span>
+        </div>
+        <button id="skip-phase-btn" class="btn tiny ui-interactive hidden" type="button">START WAVE <kbd>Enter</kbd></button>
+      </div>
+      <div id="boss-hud" class="hidden">
+        <div class="boss-head"><span id="boss-name">BOSS</span><span id="boss-hp-text"></span></div>
+        <div class="boss-track"><div id="boss-hp-fill"></div></div>
+      </div>
+    </div>
+
+    <div id="squad-panel" class="hud-card">
+      <div class="eyebrow">SQUAD</div>
+      <div id="squad-list"></div>
+    </div>
+
+    <div id="minimap-wrap" class="hud-card">
+      <canvas id="minimap" width="168" height="112"></canvas>
+      <div class="minimap-legend"><span class="dot you"></span>You <span class="dot dead"></span>Dead <span class="dot crate"></span>Crate</div>
+    </div>
+    <button id="pause-btn" class="icon-btn ui-interactive" type="button" aria-label="Pause">
+      <svg viewBox="0 0 24 24" width="18" height="18"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    </button>
+
+    <div id="toasts" aria-live="polite"></div>
+
+    <div id="banner" class="hidden">
+      <div id="banner-title"></div>
+      <div id="banner-sub"></div>
+    </div>
+
+    <div id="spectate-note" class="hidden">
+      <span class="tag">TURNED</span>
+      <span id="spectate-text">Spectating your squad — you'll be patched up next wave.</span>
+    </div>
+
+    <div id="vitals" class="hud-card">
+      <div class="health-row">
+        <span class="eyebrow">VITALS</span>
+        <span id="hp-numbers">100 / 100</span>
+      </div>
+      <div class="health-track"><div id="hp-fill"></div></div>
+      <div id="status-chips"></div>
+      <div id="inventory-chips"></div>
+    </div>
+
+    <div id="weapon-panel" class="hud-card">
+      <div class="weapon-top">
+        <span id="weapon-slot-label" class="eyebrow">MELEE</span>
+        <span id="points-display" class="points">◆ <span id="points-value">0</span></span>
+      </div>
+      <div id="weapon-name">Crowbar</div>
+      <div id="ammo-row">
+        <span id="ammo-big">—</span>
+        <span id="ammo-reserve"></span>
+      </div>
+      <div id="reload-track" class="hidden"><div id="reload-fill"></div></div>
+      <div id="slot-chips"></div>
+      <div id="shop-hint" class="hidden">Arsenal Crate nearby — press <kbd>B</kbd></div>
+    </div>
+
+    <div id="center-bottom">
+      <div id="progress-channel" class="hidden">
+        <span id="progress-label">Applying medkit...</span>
+        <div class="progress-track"><div id="progress-fill"></div></div>
+      </div>
+      <div id="prompt" class="hidden">
+        <span id="prompt-key" class="key-badge">E</span>
+        <div class="prompt-body">
+          <div id="prompt-text">Board up doorway</div>
+          <div id="prompt-sub">Boards left: 4</div>
+          <div id="prompt-track" class="progress-track hidden"><div id="prompt-fill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="touch-controls" aria-hidden="true">
+      <div id="joy-move" class="joy-zone ui-interactive">
+        <div class="joy-base"><div class="joy-knob" id="joy-move-knob"></div></div>
+        <span class="joy-label">MOVE</span>
+      </div>
+      <div id="joy-aim" class="joy-zone ui-interactive">
+        <div class="joy-base"><div class="joy-knob" id="joy-aim-knob"></div></div>
+        <span class="joy-label">AIM + FIRE</span>
+      </div>
+      <div id="touch-buttons">
+        <button class="tbtn ui-interactive" id="tbtn-use" type="button"><span>USE</span><small>E</small></button>
+        <button class="tbtn ui-interactive" id="tbtn-swap" type="button"><span>SWAP</span><small>Q</small></button>
+        <button class="tbtn ui-interactive" id="tbtn-reload" type="button"><span>RELOAD</span><small>R</small></button>
+        <button class="tbtn ui-interactive" id="tbtn-dash" type="button"><span>DASH</span><small>SPC</small></button>
+        <button class="tbtn ui-interactive" id="tbtn-shove" type="button"><span>SHOVE</span><small>RMB</small></button>
+        <button class="tbtn ui-interactive" id="tbtn-heal" type="button"><span>HEAL</span><small>F</small></button>
+        <button class="tbtn ui-interactive" id="tbtn-grenade" type="button"><span>NADE</span><small>G</small></button>
+        <button class="tbtn ui-interactive hidden" id="tbtn-turret" type="button"><span>TURRET</span><small>V</small></button>
+        <button class="tbtn ui-interactive hidden" id="tbtn-shop" type="button"><span>SHOP</span><small>B</small></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Main menus ================= -->
+  <div id="screens">
+    <!-- Title -->
+    <section id="screen-title" class="screen active">
+      <div class="title-hero">
+        <div class="kicker">GARRY'S MOD GAMEMODE · REBUILT FOR THE BROWSER</div>
+        <h1 class="mega-title">ZOMBIE<br /><span>SURVIVAL</span></h1>
+        <p class="tagline">Hold out. Board up. Survive six waves.</p>
+        <div class="title-actions">
+          <button id="btn-play" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
+          <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
+          <button id="btn-settings" class="btn ghost" type="button">SETTINGS</button>
+        </div>
+      </div>
+      <aside class="profile-card hud-card">
+        <div class="eyebrow">SURVIVOR PROFILE</div>
+        <div class="profile-level">
+          <span class="level-num" id="profile-level">1</span>
+          <div>
+            <div class="profile-name">Runner <span id="profile-title">Novice</span></div>
+            <div class="xp-track"><div id="profile-xp-fill"></div></div>
+            <div class="tiny muted" id="profile-xp-text">0 / 140 XP</div>
+          </div>
+        </div>
+        <div class="profile-stats">
+          <div><span id="profile-wins">0</span><small>Runs won</small></div>
+          <div><span id="profile-runs">0</span><small>Runs</small></div>
+          <div><span id="profile-kills">0</span><small>Kills</small></div>
+        </div>
+        <div class="profile-best" id="profile-best"></div>
+        <button id="btn-clear-best" class="btn text tiny" type="button">Reset progress</button>
+      </aside>
+      <footer class="title-footer">A browser adaptation of JetBoom's Zombie Survival gamemode · Single-player · Touch &amp; keyboard</footer>
+    </section>
+
+    <!-- Deployment / loadout -->
+    <section id="screen-deploy" class="screen">
+      <header class="screen-head">
+        <button class="btn text back-btn" data-back="title" type="button">← BACK</button>
+        <div>
+          <div class="kicker">STAGE 01</div>
+          <h2>Choose your last stand</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="deploy-grid">
+        <div class="deploy-col maps-col">
+          <div class="section-label">MAP <span class="muted">— pick where the night happens</span></div>
+          <div id="map-cards" class="map-cards"></div>
+          <div class="section-label">DIFFICULTY</div>
+          <div id="difficulty-picker" class="segmented"></div>
+          <div id="map-brief" class="map-brief"></div>
+        </div>
+        <div class="deploy-col loadout-col">
+          <div class="section-label">LOADOUT <span class="muted">— spend your Worth</span></div>
+          <div class="worth-bar">
+            <div class="worth-top"><span>Worth used</span><span id="worth-text">0 / 100</span></div>
+            <div class="xp-track"><div id="worth-fill"></div></div>
+            <div class="worth-presets">
+              <button class="btn tiny ui-interactive" data-preset="balanced" type="button">Balanced</button>
+              <button class="btn tiny ui-interactive" data-preset="gunslinger" type="button">Gunslinger</button>
+              <button class="btn tiny ui-interactive" data-preset="bruiser" type="button">Bruiser</button>
+              <button class="btn tiny ui-interactive" data-preset="medic" type="button">Field Medic</button>
+              <button class="btn tiny ui-interactive" data-preset="clear" type="button">Clear</button>
+            </div>
+          </div>
+          <div id="loadout-slots" class="loadout-slots"></div>
+          <div id="loadout-list" class="loadout-list"></div>
+        </div>
+      </div>
+      <div class="deploy-footer">
+        <div id="deploy-summary" class="deploy-summary"></div>
+        <button id="btn-deploy" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
+      </div>
+    </section>
+
+    <!-- Help -->
+    <section id="screen-help" class="screen">
+      <header class="screen-head">
+        <button class="btn text back-btn" data-back="title" type="button">← BACK</button>
+        <div>
+          <div class="kicker">FIELD MANUAL</div>
+          <h2>How to survive</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="help-grid">
+        <article class="hud-card help-card">
+          <h3>The loop</h3>
+          <p>You and three AI survivors hold a building against six escalating waves of the dead. Each wave is timed. If every human is turned before the final wave ends, the horde wins. Keep at least one of you standing after wave 6 and the survivors win.</p>
+          <ul>
+            <li><b>Preparation (18s):</b> study the map, board doorways, search supply caches and spend starting points at the Arsenal Crate.</li>
+            <li><b>Waves:</b> zombies spawn from the edges and inside far rooms, drawn to the nearest human by scent. Boarded doorways slow them down — or make them tear at your boards.</li>
+            <li><b>Turning:</b> a downed survivor rises as a zombie. Fallen squadmates rejoin at the next intermission, and so do you if anyone is left.</li>
+            <li><b>Bosses:</b> wave 3, 5 and 6 bring The Butcher, Nightmare and Bonemesh.</li>
+          </ul>
+        </article>
+        <article class="hud-card help-card">
+          <h3>Controls</h3>
+          <div class="controls-table">
+            <div><kbd>WASD</kbd> / <kbd>Arrows</kbd><span>Move</span></div>
+            <div><kbd>Mouse</kbd><span>Aim</span></div>
+            <div><kbd>LMB</kbd><span>Attack / shoot</span></div>
+            <div><kbd>RMB</kbd><span>Shove zombies back</span></div>
+            <div><kbd>R</kbd><span>Reload</span></div>
+            <div><kbd>Q</kbd> / <kbd>1</kbd> <kbd>2</kbd><span>Swap melee / gun</span></div>
+            <div><kbd>Space</kbd><span>Dash</span></div>
+            <div><kbd>E</kbd><span>Board / repair / search / shop</span></div>
+            <div><kbd>B</kbd><span>Open Arsenal Crate (when near)</span></div>
+            <div><kbd>F</kbd><span>Use medkit / rations</span></div>
+            <div><kbd>G</kbd><span>Throw grenade</span></div>
+            <div><kbd>V</kbd><span>Deploy turret</span></div>
+            <div><kbd>Enter</kbd><span>Start wave early</span></div>
+            <div><kbd>Esc</kbd> / <kbd>P</kbd><span>Pause</span></div>
+          </div>
+          <p class="muted tiny">On phones and tablets, twin virtual joysticks appear: left moves, right aims and fires. Action buttons arrange around the right joystick. Landscape is recommended.</p>
+        </article>
+        <article class="hud-card help-card">
+          <h3>Arsenal &amp; economy</h3>
+          <p>Damage and kills convert into points. Stand near the glowing <b>Arsenal Crate</b> and press <kbd>B</kbd> to spend them — the game pauses while the shop is open.</p>
+          <ul>
+            <li><b>Weapons:</b> melee, pistols, shotguns, SMGs, rifles and crossbows. Only one gun and one melee weapon are carried at a time.</li>
+            <li><b>Trinkets:</b> permanent run upgrades. You can install up to three.</li>
+            <li><b>Supplies:</b> board packs, medical charges, rations, frag grenades and deployable gun turrets.</li>
+            <li><b>Caches:</b> side rooms hold supply caches that restock every wave — but the dead get there too.</li>
+            <li><b>Between waves:</b> you earn a bonus of 5 + (wave − 1) points.</li>
+          </ul>
+        </article>
+        <article class="hud-card help-card">
+          <h3>Barricades</h3>
+          <p>Walk up to a doorway marked by the golden highlight and press <kbd>E</kbd> to nail a board across it. Each doorway holds up to three layers; each board has its own health.</p>
+          <ul>
+            <li>Zombies path around barricades when they can, and tear at them when they must.</li>
+            <li>Hold <kbd>E</kbd> at a damaged barricade to repair the outer board for free.</li>
+            <li>The <b>Carpenter's Hammer</b> and <b>Aegis Barricade Kit</b> speed up building and repairs.</li>
+            <li>Bullets cannot pass through boarded doorways. Pick your choke points carefully.</li>
+          </ul>
+        </article>
+        <article class="hud-card help-card bestiary-card">
+          <h3>Bestiary</h3>
+          <div id="bestiary" class="bestiary"></div>
+        </article>
+        <article class="hud-card help-card">
+          <h3>Survival tips</h3>
+          <ul id="tips-list"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="screen-settings" class="screen">
+      <header class="screen-head">
+        <button class="btn text back-btn" data-back="title" type="button">← BACK</button>
+        <div>
+          <div class="kicker">CONFIGURATION</div>
+          <h2>Settings</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="settings-card hud-card">
+        <label class="setting-row">
+          <span>Sound effects volume <b id="sfx-val"></b></span>
+          <input id="set-sfx" type="range" min="0" max="100" step="1" />
+        </label>
+        <label class="setting-row">
+          <span>Music volume <b id="music-val"></b></span>
+          <input id="set-music" type="range" min="0" max="100" step="1" />
+        </label>
+        <label class="setting-row">
+          <span>Brightness <b id="bright-val"></b></span>
+          <input id="set-bright" type="range" min="60" max="150" step="5" />
+        </label>
+        <label class="setting-row inline">
+          <span>Screen shake</span>
+          <input id="set-shake" type="checkbox" />
+        </label>
+        <label class="setting-row inline">
+          <span>Aim assist (touch controls)</span>
+          <input id="set-assist" type="checkbox" />
+        </label>
+        <label class="setting-row inline">
+          <span>Touch controls</span>
+          <select id="set-touch">
+            <option value="auto">Auto-detect</option>
+            <option value="on">Always on</option>
+            <option value="off">Always off</option>
+          </select>
+        </label>
+        <label class="setting-row inline">
+          <span>Default difficulty</span>
+          <select id="set-difficulty"></select>
+        </label>
+        <div class="settings-actions">
+          <button id="btn-settings-done" class="btn primary" type="button">Done</button>
+          <button id="btn-settings-reset" class="btn ghost danger" type="button">Reset all progress</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Result -->
+    <section id="screen-result" class="screen">
+      <div class="result-wrap">
+        <div id="result-kicker" class="kicker">AFTER ACTION REPORT</div>
+        <h2 id="result-title" class="result-title">SURVIVORS WIN</h2>
+        <p id="result-sub" class="result-sub"></p>
+        <div class="result-grid">
+          <div class="hud-card result-stats" id="result-stats"></div>
+          <div class="hud-card result-medals">
+            <h3>Medals</h3>
+            <div id="result-medals"></div>
+          </div>
+        </div>
+        <div class="hud-card result-xp">
+          <div class="xp-top"><span id="result-level">Level 1</span><span id="result-xp-gain">+0 XP</span></div>
+          <div class="xp-track"><div id="result-xp-fill"></div></div>
+          <div class="tiny muted" id="result-xp-text"></div>
+        </div>
+        <div class="result-actions">
+          <button id="btn-result-retry" class="btn primary big" type="button">RE-DEPLOY <span class="arrow">→</span></button>
+          <button id="btn-result-loadout" class="btn ghost" type="button">CHANGE LOADOUT</button>
+          <button id="btn-result-menu" class="btn ghost" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= Shop overlay ================= -->
+  <div id="shop-overlay" class="overlay-screen hidden">
+    <div class="shop-window">
+      <header class="shop-head">
+        <div>
+          <div class="kicker">ARSENAL CRATE</div>
+          <h2>Spend your points</h2>
+        </div>
+        <div class="shop-points"><span class="points">◆</span> <span id="shop-points-value">0</span> <small>points</small></div>
+        <button id="shop-close" class="icon-btn" type="button" aria-label="Close shop">✕</button>
+      </header>
+      <div class="shop-tabs" id="shop-tabs"></div>
+      <div class="shop-body">
+        <div id="shop-grid" class="shop-grid"></div>
+        <aside class="shop-side">
+          <div class="eyebrow">CURRENT KIT</div>
+          <div id="shop-current"></div>
+          <div class="shop-note">The game is paused while you browse. Zombies can't hurt you here.</div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Pause overlay ================= -->
+  <div id="pause-overlay" class="overlay-screen hidden">
+    <div class="pause-window hud-card">
+      <div class="kicker">PAUSED</div>
+      <h2 id="pause-title">Take a breath</h2>
+      <div class="pause-actions">
+        <button id="btn-resume" class="btn primary" type="button">RESUME</button>
+        <button id="btn-pause-help" class="btn ghost" type="button">HOW TO PLAY</button>
+        <button id="btn-pause-restart" class="btn ghost" type="button">RESTART RUN</button>
+        <button id="btn-pause-quit" class="btn ghost danger" type="button">QUIT TO MENU</button>
+      </div>
+      <p class="muted tiny">Esc / P to resume. Progress is saved at the end of each run.</p>
+    </div>
+  </div>
+
+  <div id="modal-help" class="overlay-screen hidden">
+    <div class="pause-window hud-card wide">
+      <div class="kicker">FIELD MANUAL</div>
+      <h2>Quick controls</h2>
+      <div class="controls-table compact">
+        <div><kbd>WASD</kbd><span>Move</span></div>
+        <div><kbd>Mouse</kbd><span>Aim</span></div>
+        <div><kbd>LMB</kbd><span>Attack / shoot</span></div>
+        <div><kbd>RMB</kbd><span>Shove</span></div>
+        <div><kbd>R</kbd><span>Reload</span></div>
+        <div><kbd>Q</kbd><span>Swap weapon</span></div>
+        <div><kbd>Space</kbd><span>Dash</span></div>
+        <div><kbd>E</kbd><span>Board / repair / search</span></div>
+        <div><kbd>B</kbd><span>Arsenal shop</span></div>
+        <div><kbd>F</kbd><span>Heal</span></div>
+        <div><kbd>G</kbd><span>Grenade</span></div>
+        <div><kbd>V</kbd><span>Turret</span></div>
+      </div>
+      <p class="muted tiny">Barricade doorways before the wave starts. Earn points by hurting zombies and spend them at the glowing crate.</p>
+      <button id="modal-help-close" class="btn primary" type="button">GOT IT</button>
+    </div>
+  </div>
+
+  <script type="module" src="./web/src/main.js"></script>
+</body>
+</html>
