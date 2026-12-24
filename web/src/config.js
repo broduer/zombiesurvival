@@ -1496,8 +1496,13 @@ export const MUTATORS = {
     name: 'Scarce Supplies',
     desc: 'Scrap rewards and pickups are halved.',
   },
+  hardcore: {
+    id: 'hardcore',
+    name: 'Hardcore',
+    desc: 'One life — downed squadmates stay down and your death ends the run immediately.',
+  },
 };
-export const MUTATOR_ORDER = ['blackout', 'glass_cannon', 'berserk_horde', 'scarce_supplies'];
+export const MUTATOR_ORDER = ['blackout', 'glass_cannon', 'berserk_horde', 'scarce_supplies', 'hardcore'];
 
 export function mutatorXpMultiplier(ids = []) {
   const active = Array.isArray(ids) ? MUTATOR_ORDER.filter((id) => ids.includes(id)) : [];

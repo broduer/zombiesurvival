@@ -1808,10 +1808,12 @@ export class Game {
   }
 
   reviveSquad() {
+    const hardcore = this.hasMutator('hardcore');
     const wasDead = [];
     for (const h of this.humans) {
       const wasDown = !h.alive;
       if (wasDown) wasDead.push(h);
+      if (wasDown && hardcore) continue;
       h.alive = true;
       h.status = 'alive';
       h.slowTimer = 0;
@@ -1844,7 +1846,10 @@ export class Game {
     this.healChannel = null;
     this.boardChannel = null;
     if (wasDead.length) {
-      this.hooks.notify?.('The squad patches up. Reinforcements arrive by next wave.', 'teal');
+      this.hooks.notify?.(
+        hardcore ? 'Hardcore: downed squadmates stay down.' : 'The squad patches up. Reinforcements arrive by next wave.',
+        'teal'
+      );
     }
   }
 
@@ -3177,6 +3182,12 @@ export class Game {
       h.nearSupply = null;
       h.progressUI = null;
       this.audio.zombieDie('classic');
+      if (this.hasMutator('hardcore')) {
+        this.hooks.notify?.('Hardcore — you were turned. The run is over.', 'red');
+        this.shake = Math.min(18, this.shake + 9);
+        this.endRound(false);
+        return;
+      }
       const msg = h.playerIndex === 1 ? 'Player 2 was turned! Your squad fights on.' : 'You were turned! Spectating your squad...';
       this.hooks.notify?.(msg, 'red');
       this.spawnTurnedHumanZombie(h);
