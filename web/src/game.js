@@ -39,6 +39,7 @@ import {
   MUTATORS,
   MUTATOR_ORDER,
   mutatorXpMultiplier,
+  ROLES,
 } from './config.js';
 import {
   clamp,
@@ -115,7 +116,7 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, mutators }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, mutators, role }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
@@ -126,6 +127,7 @@ export class Game {
     const cleanMutators = Array.isArray(mutators) ? mutators.filter((id) => MUTATORS[id]) : [];
     this.mutators = this.mode === 'zombie' || this.coop ? [] : MUTATOR_ORDER.filter((id) => cleanMutators.includes(id));
     this.mutatorXpMul = mutatorXpMultiplier(this.mutators);
+    this.role = this.mode === 'zombie' || this.coop || !ROLES[role] ? null : role;
     this.squadOrder = 'follow';
     this.squadOrderNoDoorway = false;
     this._guardSlotSig = null;
@@ -296,6 +298,7 @@ export class Game {
       id: isP1 ? 'player' : 'player2',
       isPlayer: true,
       playerIndex,
+      survivorRole: isP1 ? this.role : null,
       name: name || (isP1 ? 'You' : 'Player 2'),
       alive: true,
       status: 'alive',
@@ -337,6 +340,11 @@ export class Game {
         healMul: 1,
         buildTimeMul: 1,
         repairMul: 1,
+        dmgMul: 1,
+        boardHpMul: 1,
+        turretCostMul: 1,
+        dashCdMul: 1,
+        squadRegen: 0,
       },
       attackCd: 0,
       shoveCd: 0,
@@ -480,6 +488,7 @@ export class Game {
         trinketId = id;
       }
     }
+    const roleStart = ROLES[p.survivorRole]?.start || {};
     p.weapons.melee = meleeId;
     p.weapons.gun = gunId;
     p.toolId = toolId;
@@ -488,7 +497,8 @@ export class Game {
     if (gunId && WEAPONS[gunId]) {
       const def = WEAPONS[gunId];
       p.gun = { def, clip: def.clip };
-      p.ammoReserves[def.ammo] = Math.floor(this.maxReserve(def.ammo, p) * 0.55);
+      const cap = this.maxReserve(def.ammo, p);
+      p.ammoReserves[def.ammo] = Math.min(cap, Math.floor(cap * 0.55 * (roleStart.ammoMul || 1)));
       p.activeSlot = 'gun';
     } else {
       p.gun = null;
@@ -497,11 +507,11 @@ export class Game {
     this.recomputeMultipliers(true, p);
     const tool = TOOLS[toolId] || TOOLS.tool_none;
     const fx = tool.effects || {};
-    p.boards = 3 + (fx.startBoards || 0);
-    p.medCharges = 1 + (fx.startMed || 0);
-    p.rations = 1;
-    p.grenades = 1;
-    p.turretKits = fx.startTurrets || 0;
+    p.boards = 3 + (fx.startBoards || 0) + (roleStart.boards || 0);
+    p.medCharges = 1 + (fx.startMed || 0) + (roleStart.med || 0);
+    p.rations = 1 + (roleStart.rations || 0);
+    p.grenades = 1 + (roleStart.grenades || 0);
+    p.turretKits = (fx.startTurrets || 0) + (roleStart.turrets || 0);
   }
 
   recomputeMultipliers(initial = false, p = this.player) {
@@ -519,6 +529,11 @@ export class Game {
       healMul: 1,
       buildTimeMul: 1,
       repairMul: 1,
+      dmgMul: 1,
+      boardHpMul: 1,
+      turretCostMul: 1,
+      dashCdMul: 1,
+      squadRegen: 0,
     };
     const applyEffects = (effects) => {
       if (!effects) return;
@@ -533,9 +548,15 @@ export class Game {
       if (effects.healMul) mult.healMul *= effects.healMul;
       if (effects.buildTimeMul) mult.buildTimeMul *= effects.buildTimeMul;
       if (effects.repairMul) mult.repairMul *= effects.repairMul;
+      if (effects.dmgMul) mult.dmgMul *= effects.dmgMul;
+      if (effects.boardHpMul) mult.boardHpMul *= effects.boardHpMul;
+      if (effects.turretCostMul) mult.turretCostMul *= effects.turretCostMul;
+      if (effects.dashCdMul) mult.dashCdMul *= effects.dashCdMul;
+      if (effects.squadRegen) mult.squadRegen += effects.squadRegen;
     };
     applyEffects(tool.effects);
     for (const tr of p.trinkets) applyEffects(TRINKETS[tr]?.effects);
+    if (p.survivorRole) applyEffects(ROLES[p.survivorRole]?.effects);
     const oldMax = p.hpMax;
     p.hpMax = 100 + mult.maxHp + (this.endless ? this.getEndlessHpBonus() : 0);
     p.mult = mult;
@@ -1142,6 +1163,25 @@ export class Game {
     return this.wave > 0 && this.wave % 2 === 0;
   }
 
+  // ---------- Survivor role passives ----------
+  updateRolePassives(dt) {
+    if (this.mode !== 'survivor' || !this.role || this.roundOver) return;
+    const effects = ROLES[this.role]?.effects;
+    const regen = effects?.squadRegen || 0;
+    if (regen <= 0) return;
+    for (const h of this.humans) {
+      if (!h.alive || h.hp >= h.hpMax) continue;
+      h.hp = Math.min(h.hpMax, h.hp + regen * dt);
+    }
+  }
+
+  getAdjustedItemCost(id, cost, p = this.player) {
+    if (id === 'supply_turret' && p?.mult?.turretCostMul && p.mult.turretCostMul !== 1) {
+      return Math.max(1, Math.round(cost * p.mult.turretCostMul));
+    }
+    return cost;
+  }
+
   grantEndlessPerk(key = null) {
     if (!this.endless) return null;
     const chosen = key && ENDLESS_PERKS[key] ? key : ENDLESS_PERK_ORDER[this.endlessPerkCycleIndex % ENDLESS_PERK_ORDER.length];
@@ -1272,6 +1312,7 @@ export class Game {
     for (const h of this.humans) {
       if (!h.isPlayer) this.updateBot(h, dt);
     }
+    this.updateRolePassives(dt);
 
     // Flow field refresh
     this.flowTimer -= dt;
@@ -1909,7 +1950,7 @@ export class Game {
       p.dashTime = DASH_TIME;
       p.dashDirX = dx / len;
       p.dashDirY = dy / len;
-      p.dashCd = DASH_COOLDOWN;
+      p.dashCd = DASH_COOLDOWN * (p.mult.dashCdMul || 1);
       p.invuln = Math.max(p.invuln, 0.22);
       this.audio.dash();
       this.spawnDust(p.x, p.y, 8);
@@ -1987,7 +2028,8 @@ export class Game {
         const targetSlot = this.map.slots[ch.slotId];
         const stillNear = targetSlot && dist2(p.x, p.y, targetSlot.x, targetSlot.y) <= 82 * 82;
         if (stillNear && p.boards > 0 && targetSlot.boards.length < MAX_BARRICADE_LAYERS) {
-          targetSlot.boards.push({ hp: BOARD_HP, max: BOARD_HP });
+          const boardMax = BOARD_HP * (p.mult.boardHpMul || 1);
+          targetSlot.boards.push({ hp: boardMax, max: boardMax });
           p.boards--;
           this.stats.boardsBuilt++;
           this.recordBounty('boardsBuilt', 1);
@@ -2140,7 +2182,7 @@ export class Game {
     const originX = p.x + Math.cos(p.aimAngle) * 15;
     const originY = p.y + Math.sin(p.aimAngle) * 15;
     const pellets = def.pellets || 1;
-    let baseDmg = def.dmg;
+    let baseDmg = def.dmg * (p.mult.dmgMul || 1);
     if (def.eraseBonus) {
       const missing = def.clip - gun.clip;
       baseDmg += (def.eraseBonus * missing) / def.clip;
@@ -2212,7 +2254,7 @@ export class Game {
     }
     hitZombies.sort((a, b) => a.d - b.d);
     for (const { z, ang } of hitZombies.slice(0, def.cleave || 1)) {
-      let dmg = def.dmg;
+      let dmg = def.dmg * (p.mult.dmgMul || 1);
       if (def.headcrabMul && z.def.id === 'headcrab') dmg *= def.headcrabMul;
       if (def.executeBonus && z.hp / z.hpMax < 0.35) dmg *= def.executeBonus;
       this.damageZombie(z, dmg, {
@@ -3341,7 +3383,8 @@ export class Game {
     // Supplies
     const supply = SHOP_SUPPLIES.find((s) => s.id === id);
     if (supply) {
-      const info = charge(supply.cost);
+      const cost = this.getAdjustedItemCost(id, supply.cost, p);
+      const info = charge(cost);
       if (!info) return deny('Not enough points');
       if (id === 'supply_boards') p.boards += 4;
       else if (id === 'supply_medkit') p.medCharges += 2;
@@ -4798,6 +4841,7 @@ export class Game {
         botsTurned: s.botsTurned,
         time: this.time,
         perks: { ...this.endlessPerks },
+        role: this.role,
         mutators: [...this.mutators],
         mutatorXpMul: this.mutatorXpMul,
         medals,
@@ -4830,6 +4874,7 @@ export class Game {
         evolutionsBought: s.evolutionsBought || 0,
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
+        role: null,
         mutators: [],
         mutatorXpMul: 1,
         medals,
@@ -4879,6 +4924,7 @@ export class Game {
       timesTurned: s.timesTurned,
       botsTurned: s.botsTurned,
       time: this.time,
+      role: this.role,
       mutators: [...this.mutators],
       mutatorXpMul: this.mutatorXpMul,
       medals,

@@ -33,7 +33,10 @@
     </div>
 
     <div id="squad-panel" class="hud-card">
-      <div class="eyebrow">SQUAD</div>
+      <div class="squad-head-row">
+        <div class="eyebrow">SQUAD</div>
+        <span id="hud-role" class="hud-role-chip hidden"></span>
+      </div>
       <div id="squad-order-chip" class="squad-order-chip hidden" title="Squad order — press X to cycle">
         <span class="so-tag">Order</span><span id="squad-order-text">Follow</span>
       </div>
@@ -228,6 +231,9 @@
           <div id="difficulty-picker" class="segmented"></div>
           <div class="section-label">GAME MODE <span class="muted">— choose how you play</span></div>
           <div id="mode-picker" class="segmented mode-picker"></div>
+          <div class="section-label">SURVIVOR ROLE <span class="muted">— solo Survivor / Endless class</span></div>
+          <div id="role-picker" class="role-picker"></div>
+          <div id="role-note" class="role-note"></div>
           <div class="section-label">CHALLENGE MUTATORS <span class="muted">— optional, solo Survivor / Endless</span></div>
           <div id="mutator-picker" class="mutator-picker"></div>
           <div id="mutator-note" class="mutator-note"></div>
@@ -297,6 +303,7 @@
             <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, and every three waves the squad drafts a new survivor perk from three random choices. Records are tracked separately per map and difficulty.</li>
             <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
             <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points) and Scarce Supplies (half the scrap and pickups). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
+            <li><b>Survivor roles:</b> pick a solo Survivor or Endless role before deploying — Assault (+25% weapon damage, extra starting ammo), Engineer (stronger boards, faster repairs, cheaper turrets, extra boards and turret kit), Medic (stronger heals, squad regeneration, extra medical charge) or Scout (+15% speed, shorter dash cooldown, extra ration). Your active role shows beside the squad HUD and on the result screen, and never changes Zombie mode or overwrites your unlocks.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -508,6 +515,7 @@
         <div id="result-kicker" class="kicker">AFTER ACTION REPORT</div>
         <h2 id="result-title" class="result-title">SURVIVORS WIN</h2>
         <p id="result-sub" class="result-sub"></p>
+        <div id="result-role" class="result-role hidden"></div>
         <div id="result-record" class="result-record hidden"></div>
         <div class="result-grid">
           <div class="hud-card result-stats" id="result-stats"></div>

@@ -34,6 +34,9 @@ import {
   MUTATOR_ORDER,
   MUTATOR_XP_BONUS,
   mutatorXpMultiplier,
+  ROLES,
+  ROLE_ORDER,
+  DEFAULT_ROLE,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -174,6 +177,7 @@ export class UI {
       items: Array.isArray(app.loadout.items) ? [...app.loadout.items] : ['crowbar', 'battleaxe_pistol', 'tool_barricade'],
       coop: !!app.loadout.coop,
       mutators: Array.isArray(app.loadout.mutators) ? app.loadout.mutators.filter((id) => MUTATORS[id]) : [],
+      role: ROLES[app.loadout.role] ? app.loadout.role : DEFAULT_ROLE,
     };
     if (!DIFFICULTIES[this.deploy.difficultyId]) this.deploy.difficultyId = 'standard';
     if (!MAP_LIST.some((m) => m.id === this.deploy.mapId)) this.deploy.mapId = 'oldhouse';
@@ -434,6 +438,7 @@ export class UI {
       mode: this.deploy.mode,
       coop: this.deploy.mode !== 'zombie' && !!this.deploy.coop,
       mutators: MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id)),
+      role: ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE,
     });
   }
 
@@ -510,6 +515,8 @@ export class UI {
       coopToggle.classList.toggle('disabled', isZombieMode);
       coopToggle.classList.toggle('checked', coopEl && coopEl.checked);
     }
+    // survivor role
+    this.renderRolePicker();
     // challenge mutators
     this.renderMutators();
     // brief
@@ -528,6 +535,57 @@ export class UI {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${harborLine}${coopLine}`;
     }
     this.renderLoadout();
+  }
+
+  rolesAllowed() {
+    return this.deploy.mode !== 'zombie' && !this.deploy.coop;
+  }
+
+  activeRole() {
+    if (!this.rolesAllowed()) return null;
+    const id = ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE;
+    return ROLES[id] ? id : null;
+  }
+
+  selectRole(id) {
+    if (!ROLES[id] || !this.rolesAllowed()) {
+      this.app.audio.deny?.();
+      return;
+    }
+    this.deploy.role = id;
+    this.app.audio.uiClick();
+    this.persistDeploy();
+    this.renderDeploy();
+  }
+
+  renderRolePicker() {
+    const picker = $id('role-picker');
+    const note = $id('role-note');
+    if (!picker || !note) return;
+    const allowed = this.rolesAllowed();
+    const active = allowed ? this.activeRole() : null;
+    picker.innerHTML = ROLE_ORDER.map((id) => {
+      const def = ROLES[id];
+      const on = active === id;
+      return `<button class="role-card role-${esc(id)} ${on ? 'selected' : ''}" data-role="${esc(id)}" type="button" aria-pressed="${on ? 'true' : 'false'}" ${allowed ? '' : 'disabled'} title="${esc(def.desc)}">
+        <span class="role-card-top"><b>${esc(def.name)}</b><em>${on ? 'ACTIVE' : 'ROLE'}</em></span>
+        <small>${esc(def.desc)}</small>
+      </button>`;
+    }).join('');
+    picker.querySelectorAll('.role-card').forEach((btn) => {
+      btn.addEventListener('click', () => this.selectRole(btn.dataset.role));
+    });
+    if (!allowed) {
+      note.textContent =
+        this.deploy.mode === 'zombie'
+          ? 'Survivor roles are unavailable in Zombie mode — pick solo Survivor or Endless.'
+          : 'Survivor roles are solo only — turn off local co-op to pick a role.';
+    } else if (active) {
+      const def = ROLES[active];
+      note.innerHTML = `<b>${esc(def.name)}</b> · ${esc(def.desc)}`;
+    } else {
+      note.textContent = 'Pick a survivor role for this solo run.';
+    }
   }
 
   mutatorsAllowed() {
@@ -671,9 +729,11 @@ export class UI {
       ? `Endless Horde · no wave cap · perk draft every ${ENDLESS_PERK_INTERVAL} waves`
       : `${NUMBER_OF_WAVES} waves`;
     const coopTag = this.deploy.coop ? ' · <b style="color:var(--teal)">2-player co-op</b>' : '';
+    const activeRoleId = this.activeRole();
+    const roleTag = activeRoleId ? ` · <b style="color:var(--gold-soft)">Role: ${esc(ROLES[activeRoleId].name)}</b>` : '';
     const activeMuts = this.activeMutators();
     const mutTag = activeMuts.length ? ` · <b style="color:var(--gold-soft)">Mutators: ${esc(activeMuts.map((id) => MUTATORS[id].name).join(', '))}</b> · XP ×${mutatorXpMultiplier(activeMuts).toFixed(2)}` : '';
-    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${mutTag}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
+    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${roleTag}${mutTag}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
     $id('btn-deploy').disabled = false;
   }
 
@@ -779,10 +839,11 @@ export class UI {
     const mode = this.deploy.mode === 'zombie' ? 'zombie' : this.deploy.mode === 'endless' ? 'endless' : 'survivor';
     const coop = mode !== 'zombie' && !!this.deploy.coop;
     const mutators = mode === 'zombie' || coop ? [] : this.activeMutators();
-    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop, mutators });
+    const role = ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE;
+    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop, mutators, role });
     this.app.audio.ensure();
     this.app.audio.uiClick();
-    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode, coop, mutators });
+    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode, coop, mutators, role });
   }
 
   // ================= Touch controls =================
@@ -1233,6 +1294,7 @@ export class UI {
     if (!this.activeGame || this.activeGame !== game) return;
     this.updateBountyHud(game);
     this.updateMutatorHud(game);
+    this.updateRoleHud(game);
     if (game.mode === 'zombie') {
       this.updateHudZombie(game);
       return;
@@ -1587,6 +1649,25 @@ export class UI {
       $id(el.progFill).style.width = `${clamp(p.progressUI.progress, 0, 1) * 100}%`;
     } else {
       pc.classList.add('hidden');
+    }
+  }
+
+  updateRoleHud(game) {
+    const el = $id('hud-role');
+    if (!el) return;
+    const roleId = game.mode === 'zombie' ? null : game.role;
+    const def = roleId ? ROLES[roleId] : null;
+    if (!def) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      this._roleSig = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    if (this._roleSig !== roleId) {
+      this._roleSig = roleId;
+      el.textContent = def.name;
+      el.title = `${def.name} role — ${def.desc}`;
+      el.className = `hud-role-chip role-${roleId}`;
     }
   }
 
@@ -2523,7 +2604,8 @@ export class UI {
           btnLabel = opts.ownedLabel || 'EQUIPPED';
         } else {
           const baseCost = opts.refill ? opts.refill : opts.cost || 0;
-          const disc = game.getScrapDiscount(baseCost, p);
+          const adjustedCost = game.getAdjustedItemCost(opts.id, baseCost, p);
+          const disc = game.getScrapDiscount(adjustedCost, p);
           canBuy = opts.canBuy !== false && game.points >= disc.finalCost;
           if (opts.canBuy === false && opts.disabledLabel) {
             canBuy = false;
@@ -2949,6 +3031,17 @@ export class UI {
     this.showScreen('result');
     const title = $id('result-title');
     const recordEl = $id('result-record');
+    const roleBadge = $id('result-role');
+    if (roleBadge) {
+      const roleDef = result.role && ROLES[result.role] ? ROLES[result.role] : null;
+      if (roleDef) {
+        roleBadge.classList.remove('hidden');
+        roleBadge.innerHTML = `<span class="result-role-tag">${esc(roleDef.name)} Role</span><small>${esc(roleDef.desc)}</small>`;
+      } else {
+        roleBadge.classList.add('hidden');
+        roleBadge.innerHTML = '';
+      }
+    }
     let stats;
     if (result.mode === 'endless') {
       const rec = result.endlessRecord || { newRecord: false, best: { waves: result.wavesSurvived, time: result.time }, previous: null };

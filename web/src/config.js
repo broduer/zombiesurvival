@@ -1471,6 +1471,40 @@ export function mutatorXpMultiplier(ids = []) {
   return 1 + active.length * MUTATOR_XP_BONUS;
 }
 
+// ---------- Survivor role classes (solo Survivor / Endless) ----------
+export const DEFAULT_ROLE = 'assault';
+export const ROLES = {
+  assault: {
+    id: 'assault',
+    name: 'Assault',
+    desc: 'Weapon damage +25%. Starts with extra reserve ammunition.',
+    start: { ammoMul: 1.6 },
+    effects: { dmgMul: 1.25 },
+  },
+  engineer: {
+    id: 'engineer',
+    name: 'Engineer',
+    desc: 'Barricade boards +50% stronger, repairs +50% faster, turrets 30% cheaper. Starts with +3 boards and a turret kit.',
+    start: { boards: 3, turrets: 1 },
+    effects: { boardHpMul: 1.5, repairMul: 1.5, turretCostMul: 0.7 },
+  },
+  medic: {
+    id: 'medic',
+    name: 'Medic',
+    desc: 'Healing +50% stronger, squad regenerates 0.8 HP/s. Starts with an extra medical charge.',
+    start: { med: 1 },
+    effects: { healMul: 1.5, squadRegen: 0.8 },
+  },
+  scout: {
+    id: 'scout',
+    name: 'Scout',
+    desc: 'Movement speed +15%, dash cooldown 40% shorter. Starts with an extra ration.',
+    start: { rations: 1 },
+    effects: { speedMul: 1.15, dashCdMul: 0.6 },
+  },
+};
+export const ROLE_ORDER = ['assault', 'engineer', 'medic', 'scout'];
+
 export const TIPS = [
   'Wooden boards buy time, not immortality. Layer a doorway before a wave starts.',
   'Zombies that cannot path around a barricade will tear it down. Watch for splinters.',

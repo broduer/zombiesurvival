@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
 import { MAP_LIST } from './maps.js';
-import { DIFFICULTIES, MUTATOR_ORDER } from './config.js';
+import { DIFFICULTIES, MUTATOR_ORDER, ROLES } from './config.js';
 
 class App {
   constructor() {
@@ -70,16 +70,18 @@ class App {
     requestAnimationFrame(loop);
   }
 
-  startRun({ mapId, difficultyId, items, mode, coop, mutators }) {
+  startRun({ mapId, difficultyId, items, mode, coop, mutators, role }) {
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
     const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : 'survivor';
     const cleanItems = Array.isArray(items) ? [...items] : [];
     const cleanCoop = cleanMode !== 'zombie' && !!coop;
     const cleanMutators = cleanMode !== 'zombie' && !cleanCoop && Array.isArray(mutators) ? MUTATOR_ORDER.filter((id) => mutators.includes(id)) : [];
-    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators };
+    const selectedRole = ROLES[role] ? role : null;
+    const cleanRole = cleanMode !== 'zombie' && !cleanCoop ? selectedRole : null;
+    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole };
     saveLoadout(this.loadout);
-    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators };
+    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: cleanRole };
     if (this.game) {
       this.game.destroy();
       this.game = null;
@@ -96,6 +98,7 @@ class App {
       endless: cleanMode === 'endless',
       coop: cleanCoop,
       mutators: cleanMutators,
+      role: cleanRole,
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {
@@ -138,6 +141,7 @@ class App {
         items: Array.isArray(run.items) ? [...run.items] : [],
         coop: run.mode !== 'zombie' && !!run.coop,
         mutators: Array.isArray(run.mutators) ? [...run.mutators] : [],
+        role: ROLES[run.role] ? run.role : null,
       };
     }
     this.ui.openDeploy();
