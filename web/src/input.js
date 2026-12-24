@@ -11,6 +11,7 @@ const P1_ACTIONS = {
   KeyT: 'turret',
   KeyB: 'shop',
   KeyC: 'classPicker',
+  KeyX: 'order',
   Enter: 'startWave',
   NumpadEnter: 'startWave',
   Digit1: 'slot1',

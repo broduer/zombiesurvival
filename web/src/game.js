@@ -56,6 +56,7 @@ const DASH_SPEED = 590;
 const SHOP_RADIUS = 108;
 const SLOT_USE_RADIUS = 68;
 const SUPPLY_RADIUS = 52;
+const GUARD_NEARBY_RADIUS = 520;
 const TRAIN_WARN_FALLBACK = 3.2;
 const TRAIN_PASS_FALLBACK = 2.6;
 const TRAIN_INTERVAL_FALLBACK = 24;
@@ -114,6 +115,9 @@ export class Game {
     this.mode = mode === 'zombie' ? 'zombie' : 'survivor';
     this.endless = this.mode === 'survivor' && !!endless;
     this.coop = this.mode === 'survivor' && !!coop;
+    this.squadOrder = 'follow';
+    this.squadOrderNoDoorway = false;
+    this._guardSlotSig = null;
     this.renderer.setCoopMode(this.coop);
     this.endlessPerks = { fury: 0, fortitude: 0, swift: 0, scavenger: 0 };
     this.endlessPerkCycleIndex = 0;
@@ -388,6 +392,7 @@ export class Game {
       const botHp = Math.round(bd.hp * this.survivorHpMul);
       this.humans.push({
         id: bd.id,
+        botIndex: i,
         isPlayer: false,
         name: bd.name,
         alive: true,
@@ -1189,6 +1194,9 @@ export class Game {
     // Start-wave skip
     if (input.wasPressed('startWave')) this.skipPhase();
 
+    // Squad order cycle (survivor modes only)
+    if (input.wasPressed('order')) this.cycleSquadOrder();
+
     // Phase timers
     this.updatePhase(dt);
 
@@ -1202,7 +1210,8 @@ export class Game {
       for (let i = 0; i < this.players.length; i++) this.updatePlayer(dt, i);
     }
 
-    // Squad bots
+    // Squad order state and AI bots
+    this.updateSquadOrderState();
     for (const h of this.humans) {
       if (!h.isPlayer) this.updateBot(h, dt);
     }
@@ -1375,6 +1384,7 @@ export class Game {
       this.hooks.notify?.(`Wave ${waveNum} begun — you are a ${ZOMBIES[ZOMBIE_DEFAULT_CLASS].name}. Press C to change class.`, 'red');
       return;
     }
+    if (this.squadOrder !== 'follow') this.setSquadOrder('follow');
     const newThreats = Object.values(ZOMBIES)
       .filter((z) => z.minWave === waveNum)
       .map((z) => z.name);
@@ -2304,6 +2314,225 @@ export class Game {
     this.hooks.notify?.(msg, 'gold');
   }
 
+  // ---------- Squad orders ----------
+  cycleSquadOrder() {
+    if (this.mode !== 'survivor' || this.roundOver) return;
+    const orderList = ['follow', 'hold', 'guard'];
+    const idx = orderList.indexOf(this.squadOrder);
+    const next = orderList[(idx + 1) % orderList.length];
+    this.setSquadOrder(next);
+  }
+
+  setSquadOrder(order) {
+    if (this.mode !== 'survivor') return;
+    if (!['follow', 'hold', 'guard'].includes(order)) order = 'follow';
+    this.squadOrder = order;
+    this._guardSlotSig = null;
+    for (const h of this.humans) {
+      if (h.isPlayer) continue;
+      h.guardSlotId = null;
+      h.guardX = undefined;
+      h.guardY = undefined;
+      if (order === 'hold') {
+        h.holdX = h.x;
+        h.holdY = h.y;
+        h.homeX = h.x;
+        h.homeY = h.y;
+      } else if (order === 'follow') {
+        h.homeX = h.x;
+        h.homeY = h.y;
+      } else if (order === 'guard') {
+        h.guardHoldX = undefined;
+        h.guardHoldY = undefined;
+      }
+    }
+    this.squadOrderNoDoorway = false;
+    if (order === 'guard') this.updateSquadOrderState();
+    const info = this.getSquadOrderInfo();
+    this.hooks.notify?.(`Squad order: ${info.label}${info.noDoorway ? ' — no doorway nearby' : ''}`, info.noDoorway ? 'red' : 'gold');
+    this.audio.uiClick?.();
+  }
+
+  getSquadOrderInfo() {
+    const order = this.squadOrder || 'follow';
+    if (order === 'guard') {
+      if (this.squadOrderNoDoorway) {
+        return { id: 'guard', label: 'Guard Doorway', display: 'Guard · No doorway', noDoorway: true };
+      }
+      return { id: 'guard', label: 'Guard Doorway', display: 'Guard Doorway', noDoorway: false };
+    }
+    if (order === 'hold') return { id: 'hold', label: 'Hold Position', display: 'Hold Position', noDoorway: false };
+    return { id: 'follow', label: 'Follow', display: 'Follow', noDoorway: false };
+  }
+
+  getGuardStandPoint(slot, bot) {
+    const dirs = slot.orient === 'h' ? [[0, -1], [0, 1], [-1, 0], [1, 0]] : [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    let best = null;
+    let bestD = Infinity;
+    for (const [dx, dy] of dirs) {
+      for (const off of [38, 30, 48]) {
+        const x = slot.x + dx * off;
+        const y = slot.y + dy * off;
+        if (x < bot.radius + 4 || y < bot.radius + 4 || x > this.map.pxW - bot.radius - 4 || y > this.map.pxH - bot.radius - 4) continue;
+        if (this.circleHitsSolid(x, y, bot.radius + 2)) continue;
+        const d = dist2(bot.x, bot.y, x, y);
+        if (d < bestD) {
+          bestD = d;
+          best = { x, y };
+        }
+      }
+    }
+    return best || { x: slot.x, y: slot.y };
+  }
+
+  updateSquadOrderState() {
+    if (this.mode !== 'survivor') return;
+    if (this.squadOrder !== 'guard') {
+      this.squadOrderNoDoorway = false;
+      this._guardSlotSig = null;
+      return;
+    }
+    const alivePlayers = this.players.filter((pl) => pl.alive);
+    const candidates = [];
+    if (alivePlayers.length) {
+      for (const slot of this.map.slots) {
+        for (const pl of alivePlayers) {
+          if (dist2(pl.x, pl.y, slot.x, slot.y) <= GUARD_NEARBY_RADIUS * GUARD_NEARBY_RADIUS) {
+            candidates.push(slot);
+            break;
+          }
+        }
+      }
+    }
+    const bots = [];
+    for (const h of this.humans) {
+      if (!h.isPlayer) bots.push(h);
+    }
+    if (!candidates.length) {
+      if (!this.squadOrderNoDoorway) {
+        this.squadOrderNoDoorway = true;
+        for (const b of bots) {
+          b.guardSlotId = null;
+          b.guardX = undefined;
+          b.guardY = undefined;
+          b.guardHoldX = b.x;
+          b.guardHoldY = b.y;
+        }
+      } else {
+        for (const b of bots) {
+          if (b.guardHoldX === undefined) {
+            b.guardHoldX = b.x;
+            b.guardHoldY = b.y;
+          }
+        }
+      }
+      this._guardSlotSig = '';
+      return;
+    }
+    this.squadOrderNoDoorway = false;
+    const sig = candidates.map((sl) => sl.id).join(',');
+    let needsAssign = sig !== this._guardSlotSig;
+    if (!needsAssign) {
+      for (const b of bots) {
+        if (b.guardSlotId === undefined || b.guardSlotId === null || b.guardX === undefined || !candidates.some((sl) => sl.id === b.guardSlotId)) {
+          needsAssign = true;
+          break;
+        }
+      }
+    }
+    if (!needsAssign) return;
+    this._guardSlotSig = sig;
+    const used = new Set();
+    for (const b of bots) {
+      let best = null;
+      let bestD = Infinity;
+      for (const slot of candidates) {
+        if (used.has(slot.id)) continue;
+        const d = dist2(b.x, b.y, slot.x, slot.y);
+        if (d < bestD) {
+          bestD = d;
+          best = slot;
+        }
+      }
+      if (!best) {
+        for (const slot of candidates) {
+          const d = dist2(b.x, b.y, slot.x, slot.y);
+          if (d < bestD) {
+            bestD = d;
+            best = slot;
+          }
+        }
+      }
+      if (best) {
+        used.add(best.id);
+        b.guardSlotId = best.id;
+        const p = this.getGuardStandPoint(best, b);
+        b.guardX = p.x;
+        b.guardY = p.y;
+      } else {
+        b.guardSlotId = null;
+      }
+    }
+  }
+
+  applySquadOrderAnchor(bot) {
+    if (this.mode !== 'survivor') return;
+    if (this.squadOrder === 'follow') {
+      const alive = this.players.filter((pl) => pl.alive);
+      if (!alive.length) return;
+      let pl = alive[0];
+      let bestD = Infinity;
+      for (const p of alive) {
+        const d = dist2(bot.x, bot.y, p.x, p.y);
+        if (d < bestD) {
+          bestD = d;
+          pl = p;
+        }
+      }
+      const idx = bot.botIndex || 0;
+      const radius = 44 + idx * 10;
+      const dx = bot.x - pl.x;
+      const dy = bot.y - pl.y;
+      const d = Math.hypot(dx, dy);
+      const ang = d > 4 ? Math.atan2(dy, dx) : Math.PI + idx * 2.1;
+      let tx = pl.x + Math.cos(ang) * radius;
+      let ty = pl.y + Math.sin(ang) * radius;
+      if (this.circleHitsSolid(tx, ty, bot.radius + 2)) {
+        for (const off of [0.9, -0.9, 1.8, -1.8, Math.PI]) {
+          const a2 = ang + off;
+          const nx = pl.x + Math.cos(a2) * radius;
+          const ny = pl.y + Math.sin(a2) * radius;
+          if (!this.circleHitsSolid(nx, ny, bot.radius + 2)) {
+            tx = nx;
+            ty = ny;
+            break;
+          }
+        }
+      }
+      bot.homeX = tx;
+      bot.homeY = ty;
+    } else if (this.squadOrder === 'hold') {
+      if (bot.holdX === undefined) {
+        bot.holdX = bot.x;
+        bot.holdY = bot.y;
+      }
+      bot.homeX = bot.holdX;
+      bot.homeY = bot.holdY;
+    } else if (this.squadOrder === 'guard') {
+      if (this.squadOrderNoDoorway || bot.guardSlotId === undefined || bot.guardSlotId === null) {
+        if (bot.guardHoldX === undefined) {
+          bot.guardHoldX = bot.x;
+          bot.guardHoldY = bot.y;
+        }
+        bot.homeX = bot.guardHoldX;
+        bot.homeY = bot.guardHoldY;
+      } else {
+        bot.homeX = bot.guardX;
+        bot.homeY = bot.guardY;
+      }
+    }
+  }
+
   // ---------- Bots ----------
   findBotTarget(bot, meleeOnly) {
     // 1. Direct line of sight (barricades are see-through gaps, walls are not).
@@ -2368,6 +2597,8 @@ export class Game {
         bot.hp = Math.min(bot.hpMax, bot.hp + 2.5 * dt);
       }
     }
+
+    this.applySquadOrderAnchor(bot);
 
     // Find a target: nearest zombie in sight, or one clawing at a nearby doorway we can cover.
     const allowCombat = this.mode === 'survivor' || this.phase === 'wave';
@@ -2471,7 +2702,7 @@ export class Game {
       const d = Math.hypot(dx, dy);
       if (d > 18) {
         const ang = Math.atan2(dy, dx);
-        const speed = 118 * endlessSpd;
+        const speed = (this.mode === 'survivor' && this.squadOrder === 'follow' ? 204 : 118) * endlessSpd;
         this.moveCircle(bot, Math.cos(ang) * speed * dt, Math.sin(ang) * speed * dt, bot.radius);
         bot.aimAngle = approachAngle(bot.aimAngle, ang, dt * 8);
         moving = true;

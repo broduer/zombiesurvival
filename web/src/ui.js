@@ -882,6 +882,7 @@ export class UI {
     bindButton('tbtn-swap', { action: 'swap', playerIndex: 0 });
     bindButton('tbtn-reload', { action: 'reload', playerIndex: 0 });
     bindButton('tbtn-dash', { action: 'dash', playerIndex: 0 });
+    bindButton('tbtn-order', { action: 'order', playerIndex: 0 });
     bindButton('tbtn-shove', {
       onDown: () => {
         input.touchStates[0].shoveHeld = true;
@@ -1012,6 +1013,8 @@ export class UI {
     this.app.input.setCoop(!!game.coop);
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
     if (squadEyebrow) squadEyebrow.textContent = isZombie ? 'SURVIVORS' : 'SQUAD';
+    this._orderSig = null;
+    $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
       ? 'B · Evolution upgrades'
       : game.coop
@@ -1136,6 +1139,9 @@ export class UI {
     document.body.classList.remove('endless-mode');
     document.body.classList.remove('coop-mode');
     document.body.classList.add('menu-open');
+    $id('squad-order-chip').classList.add('hidden');
+    $id('squad-order-chip').classList.remove('no-doorway');
+    this._orderSig = null;
     this.app.input.setCoop(false);
     $id('prompt2').classList.add('hidden');
     $id('progress-channel2').classList.add('hidden');
@@ -1216,6 +1222,19 @@ export class UI {
       $id('boss-hp-fill').style.width = `${clamp(boss.hp / boss.hpMax, 0, 100) * 100}%`;
     } else {
       $id('boss-hud').classList.add('hidden');
+    }
+
+    // Squad order chip
+    if (game.getSquadOrderInfo) {
+      const info = game.getSquadOrderInfo();
+      const chip = $id('squad-order-chip');
+      chip.classList.remove('hidden');
+      chip.classList.toggle('no-doorway', !!info.noDoorway);
+      const sig = `${info.id}|${info.noDoorway ? 1 : 0}`;
+      if (this._orderSig !== sig) {
+        this._orderSig = sig;
+        $id('squad-order-text').textContent = info.display;
+      }
     }
 
     // Squad
@@ -1544,6 +1563,7 @@ export class UI {
 
   // ================= Zombie HUD =================
   updateHudZombie(game) {
+    $id('squad-order-chip').classList.add('hidden');
     const touch = this.touchModeEnabled;
     const isWave = game.phase === 'wave';
     const isPrep = game.phase === 'prep';

@@ -33,6 +33,9 @@
 
     <div id="squad-panel" class="hud-card">
       <div class="eyebrow">SQUAD</div>
+      <div id="squad-order-chip" class="squad-order-chip hidden" title="Squad order — press X to cycle">
+        <span class="so-tag">Order</span><span id="squad-order-text">Follow</span>
+      </div>
       <div id="squad-list"></div>
       <div id="perk-list" class="perk-list hidden"></div>
     </div>
@@ -133,6 +136,7 @@
         <button class="tbtn ui-interactive" id="tbtn-swap" type="button"><span>SWAP</span><small>Q</small></button>
         <button class="tbtn ui-interactive" id="tbtn-reload" type="button"><span>RELOAD</span><small>R</small></button>
         <button class="tbtn ui-interactive" id="tbtn-dash" type="button"><span>DASH</span><small>SPC</small></button>
+        <button class="tbtn ui-interactive" id="tbtn-order" type="button"><span>ORDER</span><small>X</small></button>
         <button class="tbtn ui-interactive" id="tbtn-shove" type="button"><span>SHOVE</span><small>RMB</small></button>
         <button class="tbtn ui-interactive" id="tbtn-heal" type="button"><span>HEAL</span><small>F</small></button>
         <button class="tbtn ui-interactive" id="tbtn-grenade" type="button"><span>NADE</span><small>G</small></button>
@@ -296,12 +300,13 @@
             <div><kbd>F</kbd><span>Use medkit / rations</span></div>
             <div><kbd>G</kbd><span>Throw grenade</span></div>
             <div><kbd>V</kbd><span>Deploy turret</span></div>
+            <div><kbd>X</kbd><span>Cycle squad order: Follow / Hold Position / Guard Doorway</span></div>
             <div><kbd>Enter</kbd><span>Start wave early</span></div>
             <div><kbd>Esc</kbd> / <kbd>P</kbd><span>Pause</span></div>
             <div><kbd>Gamepad</kbd><span>Move (left stick), aim (right stick), fire (RT), interact (A), dash (B), swap (X), reload (Y). Solo: pad 1 controls you. Co-op: two pads map to P1 and P2; a single pad drives P2 while P1 keeps mouse and keyboard.</span></div>
           </div>
           <p class="muted tiny">Co-op: turn on <b>Local two-player co-op</b> on the deploy screen in Survivor or Endless. Player 1 keeps WASD + mouse; Player 2 moves with the <kbd>Arrow</kbd> keys, fires with <kbd>Right Shift</kbd> (auto-aims at the nearest zombie), uses/boards/searches/shops with <kbd>/</kbd>, reloads with <kbd>.</kbd>, swaps with <kbd>,</kbd> and dashes with <kbd>Right Ctrl</kbd>. Each player has their own health, weapons, trinkets and scrap; points, waves and the camera are shared.</p>
-          <p class="muted tiny">On phones and tablets, twin virtual joysticks appear: left moves, right aims and fires. Action buttons arrange around the right joystick. In co-op touch mode a second joystick cluster and action buttons appear for Player 2. Landscape is recommended.</p>
+          <p class="muted tiny">On phones and tablets, twin virtual joysticks appear: left moves, right aims and fires. Action buttons arrange around the right joystick, including the ORDER button for cycling squad commands. In co-op touch mode a second joystick cluster and action buttons appear for Player 2. Landscape is recommended.</p>
         </article>
         <article class="hud-card help-card">
           <h3>Arsenal &amp; economy</h3>
@@ -554,6 +559,7 @@
         <div><kbd>F</kbd><span>Heal</span></div>
         <div><kbd>G</kbd><span>Grenade</span></div>
         <div><kbd>V</kbd><span>Turret</span></div>
+        <div><kbd>X</kbd><span>Squad order</span></div>
       </div>
       <p class="muted tiny">Zombie mode: <kbd>LMB</kbd> claw, <kbd>RMB</kbd>/<kbd>E</kbd> class ability, <kbd>C</kbd> change class, <kbd>B</kbd> evolution upgrades.</p>
       <p class="muted tiny">Co-op P2: <kbd>Arrows</kbd> move, <kbd>Right Shift</kbd> fire, <kbd>/</kbd> use/shop, <kbd>.</kbd> reload, <kbd>,</kbd> swap, <kbd>Right Ctrl</kbd> dash. Gamepad: left stick move, right stick aim, RT fire, A interact, B dash, X swap, Y reload.</p>
