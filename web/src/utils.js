@@ -94,6 +94,8 @@ export function defaultProfile() {
     totalPoints: 0,
     bestWave: {},
     endlessBest: {},
+    zombieBest: {},
+    medals: {},
     craftedVariants: {},
     settings: {
       sfx: 0.75,
@@ -119,6 +121,8 @@ export function loadProfile() {
       ...data,
       bestWave: { ...(data.bestWave || {}) },
       endlessBest: { ...(data.endlessBest || {}) },
+      zombieBest: { ...(data.zombieBest || {}) },
+      medals: { ...(data.medals || {}) },
       craftedVariants: { ...(data.craftedVariants || {}) },
       settings: { ...base.settings, ...(data.settings || {}) },
     };

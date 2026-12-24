@@ -29,6 +29,7 @@ import {
   COMPONENT_ORDER,
   WEAPON_VARIANTS,
   WEAPON_VARIANT_ORDER,
+  MEDALS,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -182,6 +183,8 @@ export class UI {
     this.perkDraftOptions = [];
     this._perkPadRaf = 0;
     this._perkPadPrev = {};
+    this.recordsReturn = 'title';
+    this.activeRecordsTab = 'medals';
     this.squadRows = [];
     this.shopToastTimer = null;
     this.bannerTimer = null;
@@ -211,6 +214,7 @@ export class UI {
     this.initPerkDraft();
     this.initPause();
     this.initResult();
+    this.initRecords();
     this.initTouch();
     this.initKeyboard();
     this.renderProfile();
@@ -928,6 +932,13 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (this.currentScreen === 'records') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeRecords();
+        }
+        return;
+      }
       if (this.perkDraftOpen) {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
           e.preventDefault();
@@ -2142,6 +2153,11 @@ export class UI {
       this.app.audio.uiClick();
       this.app.openDeployWith(this.app.lastRun || this.deploy);
     });
+    $id('btn-result-records').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openRecords('result');
+    });
     $id('btn-result-menu').addEventListener('click', () => {
       this.app.audio.uiClick();
       this.app.quitToMenu();
@@ -2571,6 +2587,214 @@ export class UI {
       ['Trinkets', p.trinkets.length ? p.trinkets.map((t) => TRINKETS[t]?.name || t).join(', ') : 'None'],
     ];
     $id('shop-current').innerHTML = kitRows.map(([k, v]) => `<div class="shop-current-row"><span>${esc(k)}</span><span>${esc(String(v))}</span></div>`).join('');
+  }
+
+  // ================= Records & Medal Cabinet =================
+  initRecords() {
+    $id('btn-records').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openRecords('title');
+    });
+    $id('records-back').addEventListener('click', () => this.closeRecords());
+    $id('records-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-records-tab]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.setRecordsTab(btn.dataset.recordsTab);
+    });
+  }
+
+  openRecords(from = 'title') {
+    this.recordsReturn = from === 'result' ? 'result' : 'title';
+    this.renderRecords();
+    this.setRecordsTab('medals');
+    this.showScreen('records');
+    const el = $id('screen-records');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeRecords() {
+    this.app.audio.uiClick();
+    this.showScreen(this.recordsReturn || 'title');
+  }
+
+  setRecordsTab(tab) {
+    const valid = ['medals', 'records', 'zombie'];
+    if (!valid.includes(tab)) tab = 'medals';
+    this.activeRecordsTab = tab;
+    $id('records-tabs').querySelectorAll('[data-records-tab]').forEach((btn) => {
+      const active = btn.dataset.recordsTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    for (const id of valid) {
+      $id(`records-view-${id}`).classList.toggle('hidden', id !== tab);
+    }
+  }
+
+  medalRibbonSvg() {
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><path class="ribbon-tail" d="M15 4h8l4 14-8 10-5-14zM33 4h-8l-4 14 8 10 5-14z"/><circle class="ribbon-medal" cx="24" cy="30" r="11"/><circle class="ribbon-inner" cx="24" cy="30" r="7"/></svg>`;
+  }
+
+  lockSvg() {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1v10H6V10zm2 0h6V8a3 3 0 0 0-6 0z"/></svg>`;
+  }
+
+  diffBadge(id) {
+    const d = DIFFICULTIES[id] || { name: id || 'Standard' };
+    return `<span class="diff-badge diff-${esc(id || 'standard')}">${esc(d.name)}</span>`;
+  }
+
+  mapRecordCard(m, detailed) {
+    const p = this.profile;
+    const rec = p.bestWave?.[m.id];
+    const survHtml = rec
+      ? `<div class="record-line"><span>Survivor</span><span>${rec.victory ? 'Survived all six waves' : `Reached wave ${rec.wave}`} ${this.diffBadge(rec.difficulty)}</span></div>`
+      : `<div class="record-line"><span>Survivor</span><span class="muted">No record yet</span></div>`;
+    let endlessHtml = '';
+    if (detailed) {
+      const rows = Object.values(DIFFICULTIES)
+        .map((d) => {
+          const er = p.endlessBest?.[m.id]?.[d.id];
+          return `<div class="record-line"><span>${this.diffBadge(d.id)}</span><span>${er ? `${er.waves} waves · ${formatTime(er.time)}` : '<span class="muted">—</span>'}</span></div>`;
+        })
+        .join('');
+      endlessHtml = `<div class="record-subhead">Endless Horde</div>${rows}`;
+    } else {
+      let bestEr = null;
+      let bestD = null;
+      for (const d of Object.values(DIFFICULTIES)) {
+        const er = p.endlessBest?.[m.id]?.[d.id];
+        if (er && (!bestEr || er.waves > bestEr.waves || (er.waves === bestEr.waves && er.time > bestEr.time))) {
+          bestEr = er;
+          bestD = d;
+        }
+      }
+      endlessHtml = bestEr
+        ? `<div class="record-line"><span>Endless ${this.diffBadge(bestD.id)}</span><span>${bestEr.waves} waves · ${formatTime(bestEr.time)}</span></div>`
+        : `<div class="record-line"><span>Endless</span><span class="muted">No record yet</span></div>`;
+    }
+    return `<div class="records-map-card ${detailed ? 'detailed' : ''}">
+      <div class="records-map-head">
+        <div><div class="records-map-name">${esc(m.name)}</div><div class="records-map-sub">${esc(m.subtitle)}</div></div>
+        <span class="threat">${'☠'.repeat(m.threat)}</span>
+      </div>
+      ${survHtml}
+      ${endlessHtml}
+    </div>`;
+  }
+
+  zombieRecordCard(m) {
+    const zmap = this.profile.zombieBest?.[m.id] || {};
+    const rows = Object.values(DIFFICULTIES)
+      .map((d) => {
+        const rec = zmap[d.id];
+        const txt = rec
+          ? `${rec.wins || 0} win${(rec.wins || 0) === 1 ? '' : 's'} · Wave ${rec.bestWave || 0} · ${rec.bestInfections || 0}/3 infected${rec.bestTime != null ? ` · ${formatTime(rec.bestTime)}` : ''}`
+          : '<span class="muted">No record yet</span>';
+        return `<div class="record-line"><span>${this.diffBadge(d.id)}</span><span>${txt}</span></div>`;
+      })
+      .join('');
+    return `<div class="records-map-card zombie-card">
+      <div class="records-map-head">
+        <div><div class="records-map-name">${esc(m.name)}</div><div class="records-map-sub">${esc(m.subtitle)}</div></div>
+        <span class="threat">${'☠'.repeat(m.threat)}</span>
+      </div>
+      <div class="record-subhead">Zombie mode bests</div>
+      ${rows}
+    </div>`;
+  }
+
+  renderRecords() {
+    const p = this.profile;
+    const medalIds = Object.keys(MEDALS);
+    const counts = p.medals || {};
+    const earnedIds = medalIds.filter((id) => (counts[id] || 0) > 0);
+    const totalAwards = medalIds.reduce((sum, id) => sum + (counts[id] || 0), 0);
+    const craftedMap = p.craftedVariants || {};
+    const craftedIds = WEAPON_VARIANT_ORDER.filter((id) => craftedMap[id]);
+
+    let zombieWins = 0;
+    let zombieBestInf = 0;
+    let zombieBestWave = 0;
+    let zombieFastest = null;
+    for (const mapBest of Object.values(p.zombieBest || {})) {
+      if (!mapBest || typeof mapBest !== 'object') continue;
+      for (const rec of Object.values(mapBest)) {
+        if (!rec) continue;
+        zombieWins += rec.wins || 0;
+        if ((rec.bestInfections || 0) > zombieBestInf) zombieBestInf = rec.bestInfections;
+        if ((rec.bestWave || 0) > zombieBestWave) zombieBestWave = rec.bestWave;
+        if (rec.bestTime != null && (zombieFastest == null || rec.bestTime < zombieFastest)) zombieFastest = rec.bestTime;
+      }
+    }
+
+    $id('records-level').textContent = p.level;
+    $id('records-level-title').textContent = levelTitle(p.level);
+    const need = xpForNextLevel(p.level);
+    const ratio = p.level >= 30 ? 1 : clamp(p.xp / need, 0, 1);
+    $id('records-xp-fill').style.width = `${Math.round(ratio * 100)}%`;
+    $id('records-xp-text').textContent = p.level >= 30 ? 'Maximum level reached' : `${p.xp} / ${need} XP to level ${p.level + 1}`;
+    $id('records-medals-earned').textContent = earnedIds.length;
+    $id('records-medals-total').textContent = `/ ${medalIds.length}`;
+    $id('records-medal-awards').textContent = `${totalAwards} total award${totalAwards === 1 ? '' : 's'}`;
+    $id('records-crafted-summary').textContent = craftedIds.length;
+    $id('records-crafted-total').textContent = `/ ${WEAPON_VARIANT_ORDER.length}`;
+    $id('records-zombie-wins').textContent = zombieWins;
+    $id('records-zombie-best').textContent = zombieBestInf || zombieBestWave ? `Best: ${zombieBestInf}/3 infected · wave ${zombieBestWave}` : 'Best: —';
+
+    $id('records-medal-grid').innerHTML = medalIds
+      .map((id) => {
+        const def = MEDALS[id];
+        const count = counts[id] || 0;
+        const earned = count > 0;
+        return `<div class="medal-tile ${earned ? 'earned' : 'locked'}" data-medal="${esc(id)}" title="${esc(earned ? `${def.name} — ${def.desc}` : `Locked — ${def.desc}`)}">
+          <div class="medal-ribbon">${this.medalRibbonSvg()}<span class="medal-seal">${earned ? '★' : '?'}</span>${earned ? '' : `<span class="medal-lock">${this.lockSvg()}</span>`}</div>
+          <div class="medal-tile-info">
+            <div class="medal-tile-head"><span class="medal-tile-name">${esc(def.name)}</span>${earned ? `<span class="medal-earned-tag">Earned${count > 1 ? ` ×${count}` : ''}</span>` : '<span class="medal-locked-tag">LOCKED</span>'}</div>
+            <div class="medal-tile-desc">${esc(earned ? def.desc : `Unlock: ${def.desc}`)}</div>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    $id('records-map-panel').innerHTML = MAP_LIST.map((m) => this.mapRecordCard(m, false)).join('');
+    $id('records-map-grid').innerHTML = MAP_LIST.map((m) => this.mapRecordCard(m, true)).join('');
+
+    const zombieMini = `<div class="records-note-title">ZOMBIE MODE &amp; WORKSHOP</div>
+      <div class="records-note-grid">
+        <div><span>${zombieWins}</span><small>Outbreaks won</small></div>
+        <div><span>${zombieBestInf ? `${zombieBestInf}/3` : '—'}</span><small>Best infected</small></div>
+        <div><span>${zombieBestWave || '—'}</span><small>Highest wave</small></div>
+        <div><span>${zombieFastest != null ? formatTime(zombieFastest) : '—'}</span><small>Fastest win</small></div>
+        <div><span>${craftedIds.length}/${WEAPON_VARIANT_ORDER.length}</span><small>Variants crafted</small></div>
+      </div>
+      <p class="muted tiny">Open the Zombie tab for per-map record cards and the full crafted variant list.</p>`;
+    $id('records-zombie-mini').innerHTML = zombieMini;
+    $id('records-side-extra').innerHTML = `<div class="records-side-note"><b>Zombie:</b> ${zombieWins} win${zombieWins === 1 ? '' : 's'}${zombieBestInf ? ` · best ${zombieBestInf}/3 infected` : ''} · <b>Crafted:</b> ${craftedIds.length}/${WEAPON_VARIANT_ORDER.length}</div>`;
+
+    $id('records-zombie-summary').innerHTML = [
+      ['Outbreaks won', zombieWins],
+      ['Best survivors infected', zombieBestInf ? `${zombieBestInf} / 3` : '—'],
+      ['Highest wave reached', zombieBestWave || '—'],
+      ['Fastest outbreak', zombieFastest != null ? formatTime(zombieFastest) : '—'],
+    ]
+      .map(([label, val]) => `<div class="records-zombie-stat"><b>${esc(String(val))}</b><small>${esc(label)}</small></div>`)
+      .join('');
+    $id('records-zombie-grid').innerHTML = MAP_LIST.map((m) => this.zombieRecordCard(m)).join('');
+    $id('records-crafted-count').textContent = `${craftedIds.length} / ${WEAPON_VARIANT_ORDER.length} crafted`;
+    $id('records-crafted-list').innerHTML = WEAPON_VARIANT_ORDER.map((vid) => {
+      const def = WEAPONS[vid];
+      if (!def) return '';
+      const base = WEAPONS[def.variantOf];
+      const comp = COMPONENTS[def.component];
+      const crafted = !!craftedMap[vid];
+      return `<div class="crafted-row ${crafted ? 'done' : 'locked'}">
+        <span class="bounty-check" aria-hidden="true">${crafted ? '✓' : ''}</span>
+        <div><b>${esc(def.name)}</b><small>${esc(base?.name || def.variantOf)} + ${esc(comp?.name || def.component)}</small></div>
+      </div>`;
+    }).join('');
   }
 
   // ================= Results =================

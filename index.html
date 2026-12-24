@@ -184,6 +184,7 @@
         <div class="title-actions">
           <button id="btn-play" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
           <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
+          <button id="btn-records" class="btn ghost" type="button">RECORDS &amp; MEDALS</button>
           <button id="btn-settings" class="btn ghost" type="button">SETTINGS</button>
         </div>
       </div>
@@ -415,6 +416,81 @@
       </div>
     </section>
 
+    <!-- Records & Medal Cabinet -->
+    <section id="screen-records" class="screen">
+      <header class="screen-head">
+        <button id="records-back" class="btn text back-btn" type="button">← BACK</button>
+        <div>
+          <div class="kicker">SURVIVOR ARCHIVE</div>
+          <h2>Records &amp; Medal Cabinet</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="records-wrap">
+        <div class="records-tabs" id="records-tabs" role="tablist">
+          <button class="records-tab active" data-records-tab="medals" type="button" role="tab">Medals</button>
+          <button class="records-tab" data-records-tab="records" type="button" role="tab">Records</button>
+          <button class="records-tab" data-records-tab="zombie" type="button" role="tab">Zombie</button>
+        </div>
+        <div class="records-summary hud-card">
+          <div class="records-level-badge"><span>LV</span><b id="records-level">1</b></div>
+          <div class="records-summary-main">
+            <div class="records-summary-name">Runner <span id="records-level-title">Novice</span></div>
+            <div class="xp-track"><div id="records-xp-fill"></div></div>
+            <div class="tiny muted" id="records-xp-text"></div>
+          </div>
+          <div class="records-metrics">
+            <div class="records-metric">
+              <div class="records-metric-val"><span id="records-medals-earned">0</span><small id="records-medals-total">/ 0</small></div>
+              <div class="records-metric-label">Medals earned</div>
+              <div class="records-metric-sub" id="records-medal-awards">0 total awards</div>
+            </div>
+            <div class="records-metric">
+              <div class="records-metric-val"><span id="records-crafted-summary">0</span><small id="records-crafted-total">/ 0</small></div>
+              <div class="records-metric-label">Variants crafted</div>
+            </div>
+            <div class="records-metric">
+              <div class="records-metric-val"><span id="records-zombie-wins">0</span></div>
+              <div class="records-metric-label">Zombie outbreaks won</div>
+              <div class="records-metric-sub" id="records-zombie-best">Best: —</div>
+            </div>
+          </div>
+        </div>
+        <div id="records-view-medals" class="records-view">
+          <div class="records-split">
+            <div class="records-left">
+              <div class="section-label">MEDAL CABINET <span class="muted">— earned medals in colour, locked medals as silhouettes</span></div>
+              <div id="records-medal-grid" class="medal-grid"></div>
+            </div>
+            <aside class="records-right hud-card">
+              <div class="section-label">RECORDS <span class="muted">— map bests</span></div>
+              <div id="records-map-panel" class="records-map-panel"></div>
+              <div id="records-side-extra" class="records-side-extra"></div>
+            </aside>
+          </div>
+        </div>
+        <div id="records-view-records" class="records-view hidden">
+          <div class="section-label">PER-MAP RECORDS <span class="muted">— Survivor bests and Endless waves/time by difficulty</span></div>
+          <div id="records-map-grid" class="records-map-grid"></div>
+          <div class="records-note-card hud-card" id="records-zombie-mini"></div>
+        </div>
+        <div id="records-view-zombie" class="records-view hidden">
+          <div class="section-label">ZOMBIE MODE BESTS</div>
+          <div id="records-zombie-summary" class="records-zombie-summary"></div>
+          <div class="records-split">
+            <div class="records-left">
+              <div class="section-label">MAP BESTS <span class="muted">— by difficulty</span></div>
+              <div id="records-zombie-grid" class="records-map-grid"></div>
+            </div>
+            <aside class="records-right hud-card">
+              <div class="section-label">CRAFTED VARIANTS <span id="records-crafted-count" class="muted"></span></div>
+              <div id="records-crafted-list" class="records-crafted-list"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Result -->
     <section id="screen-result" class="screen">
       <div class="result-wrap">
@@ -441,6 +517,7 @@
         <div class="result-actions">
           <button id="btn-result-retry" class="btn primary big" type="button">RE-DEPLOY <span class="arrow">→</span></button>
           <button id="btn-result-loadout" class="btn ghost" type="button">CHANGE LOADOUT</button>
+          <button id="btn-result-records" class="btn ghost" type="button">RECORDS &amp; MEDALS</button>
           <button id="btn-result-menu" class="btn ghost" type="button">MAIN MENU</button>
         </div>
       </div>

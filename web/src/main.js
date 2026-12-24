@@ -164,6 +164,10 @@ class App {
     if (result.victory) profile.wins = (profile.wins || 0) + 1;
     profile.totalKills = (profile.totalKills || 0) + (result.kills || 0);
     profile.totalPoints = (profile.totalPoints || 0) + result.pointsEarned;
+    profile.medals = profile.medals || {};
+    for (const m of result.medals || []) {
+      if (m && m.id) profile.medals[m.id] = (profile.medals[m.id] || 0) + 1;
+    }
     profile.bestWave = profile.bestWave || {};
     if (result.mode === 'endless') {
       profile.endlessBest = profile.endlessBest || {};
@@ -192,6 +196,19 @@ class App {
           difficulty: result.difficulty,
         };
       }
+    } else {
+      profile.zombieBest = profile.zombieBest || {};
+      const zMap = profile.zombieBest[result.mapId] || (profile.zombieBest[result.mapId] = {});
+      const prev = zMap[result.difficulty] || { wins: 0, bestWave: 0, bestInfections: 0, bestTime: null };
+      const next = { ...prev };
+      if (result.victory) {
+        next.wins = (next.wins || 0) + 1;
+        const t = Math.round((result.time || 0) * 10) / 10;
+        if (next.bestTime == null || t < next.bestTime) next.bestTime = t;
+      }
+      next.bestWave = Math.max(next.bestWave || 0, result.waveReached || 0);
+      next.bestInfections = Math.max(next.bestInfections || 0, result.survivorsInfected || 0);
+      zMap[result.difficulty] = next;
     }
     saveProfile(profile);
     this.audio.setIntensity(0.1);
