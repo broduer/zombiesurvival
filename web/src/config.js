@@ -1450,6 +1450,7 @@ export const TIPS = [
   'Sprinting out of a doorway? Dash with Space to slip past grasping hands.',
   'On Subway Station the express does not stop: when the horn sounds and the rails strobe, get off the tracks.',
   'Subway Station rewards nerve: staying out of the central service room earns its own medals.',
+  'At Harbor Docks the gantry crane horns before a container swings across the marked lane — never stand under the hook.',
 ];
 
 export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator'];

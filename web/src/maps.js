@@ -979,6 +979,27 @@ export function validateMap(def) {
     const tr = def.train;
     if (tr.x < 0 || tr.y < 0 || tr.x + tr.w > cols || tr.y + tr.h > rows) errors.push('train track band out of bounds');
   }
+  if (def.crane) {
+    const cr = def.crane;
+    const x0 = cr.x;
+    const x1 = cr.x + cr.w;
+    const yMin = Math.min(cr.startY, cr.endY);
+    const yMax = Math.max(cr.startY, cr.endY) + (cr.h || 2);
+    if (x0 < 0 || x1 > cols || yMin < 0 || yMax > rows) {
+      errors.push('crane swing path out of bounds');
+    } else {
+      let blocked = null;
+      for (let yy = yMin; yy < yMax && !blocked; yy++) {
+        for (let xx = x0; xx < x1; xx++) {
+          if (tiles[yy * cols + xx] === '#' || solid[yy * cols + xx]) {
+            blocked = [xx, yy];
+            break;
+          }
+        }
+      }
+      if (blocked) errors.push(`crane swing path is blocked at ${blocked[0]},${blocked[1]}`);
+    }
+  }
   return errors;
 }
 

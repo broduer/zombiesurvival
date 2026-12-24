@@ -299,6 +299,25 @@ export class AudioEngine {
     }
   }
 
+  craneHorn() {
+    if (!this.ctx) return;
+    // Deep two-note dockside warning horn followed by a short blast
+    this.tone('sawtooth', 98, 92, 1.1, 0.26, 0, null, 0.12);
+    this.tone('sawtooth', 131, 123, 1.1, 0.18, 0, null, 0.12);
+    this.tone('triangle', 196, 190, 0.85, 0.1, 0.02, null, 0.16);
+    this.noise(0.95, 0.1, 'lowpass', 520, 260, 0.9);
+    this.tone('sawtooth', 98, 92, 0.55, 0.18, 1.35, null, 0.12);
+    this.tone('sawtooth', 131, 123, 0.55, 0.13, 1.35, null, 0.12);
+  }
+
+  craneSwing() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 74, 52, 1.7, 0.22, 0, null, 0.3);
+    this.noise(1.9, 0.34, 'lowpass', 360, 120, 0.9);
+    this.noise(0.32, 0.16, 'bandpass', 1500, 700, 1.4, 0.15);
+    this.noise(0.4, 0.14, 'bandpass', 1150, 600, 1.4, 0.55);
+  }
+
   waveStart() {
     if (!this.ctx) return;
     this.tone('sawtooth', 98, 98, 0.9, 0.24);

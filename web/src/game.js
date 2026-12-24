@@ -62,6 +62,9 @@ const GUARD_NEARBY_RADIUS = 520;
 const TRAIN_WARN_FALLBACK = 3.2;
 const TRAIN_PASS_FALLBACK = 2.6;
 const TRAIN_INTERVAL_FALLBACK = 24;
+const CRANE_WARN_FALLBACK = 3.2;
+const CRANE_SWING_FALLBACK = 2.4;
+const CRANE_INTERVAL_FALLBACK = 24;
 const MAX_PARTICLES = 520;
 const MAX_FLOATING = 48;
 
@@ -138,6 +141,19 @@ export class Game {
           state: 'idle',
           timer: Math.max(7, (trainDef.interval || TRAIN_INTERVAL_FALLBACK) * 0.55),
           x: -9999,
+          hitHumans: new Set(),
+          hitZombies: new Set(),
+        }
+      : null;
+    const craneDef = this.map.crane;
+    this.crane = craneDef
+      ? {
+          state: 'idle',
+          timer: Math.max(7, (craneDef.interval || CRANE_INTERVAL_FALLBACK) * 0.55),
+          y: (craneDef.startY ?? 8) * TILE,
+          fromY: (craneDef.startY ?? 8) * TILE,
+          toY: (craneDef.startY ?? 8) * TILE,
+          dir: 1,
           hitHumans: new Set(),
           hitZombies: new Set(),
         }
@@ -1255,6 +1271,9 @@ export class Game {
 
     // Map hazard: passing express train
     this.updateTrain(dt);
+
+    // Map hazard: dockside crane swinging a container across the lane
+    this.updateCrane(dt);
 
     // Turrets
     this.updateTurrets(dt);
@@ -4273,6 +4292,84 @@ export class Game {
     }
   }
 
+  updateCrane(dt) {
+    const cfg = this.map.crane;
+    const cr = this.crane;
+    if (!cfg || !cr) return;
+    const warnTime = cfg.warn || CRANE_WARN_FALLBACK;
+    const swingTime = cfg.swing || CRANE_SWING_FALLBACK;
+    const interval = cfg.interval || CRANE_INTERVAL_FALLBACK;
+    const startY = (cfg.startY ?? 8) * TILE;
+    const endY = (cfg.endY ?? 16) * TILE;
+    cr.timer -= dt;
+    if (cr.state === 'idle') {
+      if (cr.timer <= 0) {
+        cr.state = 'warn';
+        cr.timer = warnTime;
+        cr.fromY = cr.dir > 0 ? startY : endY;
+        cr.toY = cr.dir > 0 ? endY : startY;
+        cr.y = cr.fromY;
+        this.hooks.banner?.('CRANE IN MOTION', 'Clear the marked lane — a container is swinging across', 'boss');
+        this.hooks.notify?.('Crane alarm — get out of the marked lane!', 'red');
+        this.audio.craneHorn?.();
+      }
+      return;
+    }
+    if (cr.state === 'warn') {
+      if (cr.timer <= 0) {
+        cr.state = 'swing';
+        cr.timer = swingTime;
+        cr.hitHumans.clear();
+        cr.hitZombies.clear();
+        this.audio.craneSwing?.();
+        this.shake = Math.min(18, this.shake + 3);
+        this.hooks.notify?.('Container swinging across — stay clear!', 'red');
+      }
+      return;
+    }
+    if (cr.state === 'swing') {
+      const k = clamp(1 - cr.timer / swingTime, 0, 1);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      cr.y = cr.fromY + (cr.toY - cr.fromY) * e;
+      const x0 = cfg.x * TILE;
+      const x1 = (cfg.x + cfg.w) * TILE;
+      const y0 = cr.y;
+      const y1 = cr.y + (cfg.h || 2) * TILE;
+      const midX = (x0 + x1) / 2;
+      const midY = (y0 + y1) / 2;
+      this.lights.push({ x: midX, y: midY, r: 215, color: '#ffcf8a', life: 0.07, maxLife: 0.07 });
+      for (const h of this.humans) {
+        if (!h.alive || cr.hitHumans.has(h)) continue;
+        if (h.x < x0 - h.radius || h.x > x1 + h.radius) continue;
+        if (h.y < y0 - h.radius * 0.5 || h.y > y1 + h.radius * 0.5) continue;
+        cr.hitHumans.add(h);
+        const dmg = (cfg.damage || 55) * this.humanDamageMul();
+        this.damageHuman(h, dmg, 'crane', { angle: Math.PI / 2 });
+        if (h.isPlayer) {
+          this.hurtFlash = Math.max(this.hurtFlash, 0.9);
+          this.shake = Math.min(22, this.shake + 9);
+          this.addFloating(h.x, h.y - 26, 'CRUSHED!', '#ffb055', true);
+        }
+      }
+      for (const z of this.zombies) {
+        if (z.dead || cr.hitZombies.has(z)) continue;
+        if (z.x < x0 - z.radius || z.x > x1 + z.radius) continue;
+        if (z.y < y0 || z.y > y1) continue;
+        cr.hitZombies.add(z);
+        const dmg = (cfg.damage || 55) * 1.15;
+        this.damageZombie(z, dmg, { source: 'crane', knock: 240, angle: Math.PI / 2, showNumber: false, owner: null });
+        this.spawnBlood(z.x, z.y, 5, 0);
+      }
+      if (cr.timer <= 0) {
+        cr.state = 'idle';
+        cr.timer = Math.max(5, interval - warnTime - swingTime);
+        cr.y = cr.toY;
+        cr.dir *= -1;
+      }
+      return;
+    }
+  }
+
   updatePickups(dt) {
     if (!this.players.length) return;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
@@ -4577,6 +4674,15 @@ export class Game {
       this.train.state = 'idle';
       this.train.timer = this.map.train?.interval || TRAIN_INTERVAL_FALLBACK;
       this.train.x = -9999;
+    }
+    if (this.crane) {
+      const cfg = this.map.crane;
+      this.crane.state = 'idle';
+      this.crane.timer = cfg?.interval || CRANE_INTERVAL_FALLBACK;
+      this.crane.dir = 1;
+      this.crane.y = (cfg?.startY ?? 8) * TILE;
+      this.crane.fromY = this.crane.y;
+      this.crane.toY = this.crane.y;
     }
     if (this.mode === 'zombie') {
       if (victory) {

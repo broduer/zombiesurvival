@@ -147,6 +147,28 @@ export class Renderer {
       ctx.fillStyle = 'rgba(90, 210, 216, 0.18)';
       ctx.fillRect(sr.x * scale, sr.y * scale, sr.w * scale, sr.h * scale);
     }
+    if (map.water) {
+      const wt = map.water;
+      ctx.fillStyle = '#123240';
+      ctx.fillRect(wt.x * scale, wt.y * scale, wt.w * scale, wt.h * scale);
+      if (map.trawler) {
+        const tv = map.trawler;
+        ctx.fillStyle = '#7d4a35';
+        ctx.fillRect(tv.x * scale, (tv.y + 0.25) * scale, tv.w * scale, (tv.h - 0.5) * scale);
+        ctx.fillStyle = '#c9b78f';
+        ctx.fillRect((tv.x + tv.w * 0.62) * scale, (tv.y + 0.4) * scale, tv.w * 0.22 * scale, (tv.h - 0.8) * scale);
+      }
+    }
+    if (map.lane) {
+      const ln = map.lane;
+      ctx.fillStyle = 'rgba(240, 181, 65, 0.22)';
+      ctx.fillRect(ln.x * scale, ln.y * scale, ln.w * scale, ln.h * scale);
+      const cr = map.crane;
+      if (cr) {
+        ctx.fillStyle = 'rgba(240, 181, 65, 0.28)';
+        ctx.fillRect(cr.x * scale, ln.y * scale, cr.w * scale, ln.h * scale);
+      }
+    }
     this.miniBase = c;
   }
 
@@ -302,6 +324,39 @@ export class Renderer {
             ctx.fillStyle = 'rgba(200,190,150,0.1)';
             ctx.fillRect(px + rng() * T, py + rng() * T, 5 + rng() * 8, 3 + rng() * 4);
           }
+        } else if (theme.style === 'harbor') {
+          if (indoor) {
+            // warehouse slab joints and oil stains
+            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+            if (rng() < 0.12) {
+              ctx.fillStyle = 'rgba(0,0,0,0.16)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 5 + rng() * 10, 3 + rng() * 6, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            // wet dock concrete: expansion joints, puddles and rust flecks
+            ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(px, py + T + 0.5);
+            ctx.lineTo(px + T, py + T + 0.5);
+            ctx.moveTo(px + T + 0.5, py);
+            ctx.lineTo(px + T + 0.5, py + T);
+            ctx.stroke();
+            if (rng() < 0.14) {
+              ctx.fillStyle = 'rgba(110,150,170,0.07)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 7 + rng() * 12, 4 + rng() * 7, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (rng() < 0.06) {
+              ctx.fillStyle = 'rgba(160,100,55,0.12)';
+              ctx.fillRect(px + rng() * T, py + rng() * T, 4 + rng() * 8, 3 + rng() * 5);
+            }
+          }
         }
       }
     }
@@ -369,6 +424,125 @@ export class Renderer {
       ctx.restore();
     }
 
+    if (theme.style === 'harbor') {
+      // 1c. Timber pier deck along the quay
+      if (map.pier) {
+        const pr = map.pier;
+        const px0 = pr.x * T;
+        const py0 = pr.y * T;
+        const pw = pr.w * T;
+        const ph = pr.h * T;
+        ctx.save();
+        ctx.fillStyle = '#43362a';
+        ctx.fillRect(px0, py0, pw, ph);
+        for (let py = py0; py < py0 + ph; py += 15) {
+          const row = Math.floor((py - py0) / 15);
+          ctx.fillStyle = row % 2 === 0 ? '#4d3d2d' : '#453628';
+          ctx.fillRect(px0, py + 0.5, pw, 14);
+          ctx.strokeStyle = 'rgba(0,0,0,0.38)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(px0, py + 15.5);
+          ctx.lineTo(px0 + pw, py + 15.5);
+          ctx.stroke();
+          // plank end joints and nail heads
+          for (let x = px0 + ((row * 97) % 170); x < px0 + pw; x += 170) {
+            ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+            ctx.beginPath();
+            ctx.moveTo(x, py + 1);
+            ctx.lineTo(x, py + 14);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(190,180,150,0.2)';
+            ctx.fillRect(x - 9, py + 4, 2, 2);
+            ctx.fillRect(x - 9, py + 10, 2, 2);
+          }
+        }
+        // weathered edge trim and faded safety line
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(px0, py0, pw, 2);
+        ctx.fillStyle = 'rgba(240,181,65,0.34)';
+        ctx.fillRect(px0, py0 + ph - 7, pw, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fillRect(px0, py0 + ph - 3, pw, 3);
+        ctx.restore();
+      }
+      // 1d. Marked central crane lane
+      if (map.lane) {
+        const ln = map.lane;
+        const lx = ln.x * T;
+        const ly = ln.y * T;
+        const lw = ln.w * T;
+        const lh = ln.h * T;
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 14, 18, 0.32)';
+        ctx.fillRect(lx, ly, lw, lh);
+        // lane edge lines
+        ctx.fillStyle = 'rgba(240,181,65,0.5)';
+        ctx.fillRect(lx, ly + 4, lw, 3);
+        ctx.fillRect(lx, ly + lh - 7, lw, 3);
+        // dashed centreline
+        ctx.fillStyle = 'rgba(235,215,150,0.32)';
+        for (let x = lx + 10; x < lx + lw; x += 64) ctx.fillRect(x, ly + lh / 2 - 2, 30, 4);
+        // warning chevrons along the lane shoulders
+        ctx.fillStyle = 'rgba(240,181,65,0.28)';
+        for (let x = lx + 16; x < lx + lw - 18; x += 58) {
+          ctx.beginPath();
+          ctx.moveTo(x, ly + 16);
+          ctx.lineTo(x + 9, ly + 16);
+          ctx.lineTo(x + 18, ly + 30);
+          ctx.lineTo(x + 9, ly + 30);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(x + 18, ly + lh - 16);
+          ctx.lineTo(x + 9, ly + lh - 16);
+          ctx.lineTo(x, ly + lh - 30);
+          ctx.lineTo(x + 9, ly + lh - 30);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // crane crossing hazard box across the lane
+        if (map.crane) {
+          const cr = map.crane;
+          const hx = cr.x * T;
+          const hw = cr.w * T;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(hx, ly, hw, lh);
+          ctx.clip();
+          ctx.fillStyle = 'rgba(16, 19, 22, 0.82)';
+          ctx.fillRect(hx, ly, hw, lh);
+          const stripe = 22;
+          for (let i = -lh; i < lh + lh + hw; i += stripe) {
+            ctx.fillStyle = 'rgba(240,181,65,0.82)';
+            ctx.beginPath();
+            ctx.moveTo(hx + i, ly + lh);
+            ctx.lineTo(hx + i + stripe * 0.5, ly + lh);
+            ctx.lineTo(hx + i + stripe * 0.5 + lh, ly);
+            ctx.lineTo(hx + i + lh, ly);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = 'rgba(12, 16, 19, 0.5)';
+          ctx.fillRect(hx, ly, hw, lh);
+          ctx.restore();
+          // crossing outline and stencilled text
+          ctx.strokeStyle = 'rgba(255, 200, 105, 0.75)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(hx + 1.5, ly + 1.5, hw - 3, lh - 3);
+          ctx.save();
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = '#ffe3a6';
+          ctx.font = 'bold 20px "Trebuchet MS", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('CRANE CROSSING', hx + hw / 2, ly + lh / 2);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+
     // 2. Door thresholds
     for (const slot of map.slots) {
       const px = slot.x;
@@ -431,10 +605,13 @@ export class Renderer {
     }
 
     // 4. Walls
+    const inWater = (tx, ty) =>
+      map.water && tx >= map.water.x && tx < map.water.x + map.water.w && ty >= map.water.y && ty < map.water.y + map.water.h;
     for (let y = 0; y < map.rows; y++) {
       for (let x = 0; x < map.cols; x++) {
         const i = y * map.cols + x;
         if (map.tiles[i] !== '#') continue;
+        if (inWater(x, y)) continue;
         const px = x * T;
         const py = y * T;
         ctx.fillStyle = theme.wallSide;
@@ -491,6 +668,205 @@ export class Renderer {
           ctx.ellipse(px + rng() * T, py + rng() * T, 5 + rng() * 9, 3 + rng() * 5, rng() * 3, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+    }
+
+    // 4b. Harbor water, moored trawler and mooring lines
+    if (theme.style === 'harbor' && map.water) {
+      const wt = map.water;
+      const wx = wt.x * T;
+      const wy = wt.y * T;
+      const ww = wt.w * T;
+      const wh = wt.h * T;
+      ctx.save();
+      const sea = ctx.createLinearGradient(0, wy, 0, wy + wh);
+      sea.addColorStop(0, '#16323d');
+      sea.addColorStop(0.4, '#102834');
+      sea.addColorStop(1, '#0a1b25');
+      ctx.fillStyle = sea;
+      ctx.fillRect(wx, wy, ww, wh);
+      // broken dock-edge foam
+      ctx.fillStyle = 'rgba(175, 215, 230, 0.16)';
+      for (let x = wx; x < wx + ww; x += 26) {
+        const fw = 12 + ((x * 7) % 14);
+        ctx.fillRect(x, wy + 2 + ((x * 5) % 3), fw, 2);
+      }
+      // ripple bands and glints
+      for (let k = 0; k < 70; k++) {
+        const rx = wx + rng() * ww;
+        const ry = wy + 10 + rng() * (wh - 16);
+        ctx.strokeStyle = rng() < 0.5 ? 'rgba(160,205,220,0.12)' : 'rgba(10,25,35,0.25)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + 14 + rng() * 26, ry);
+        ctx.stroke();
+      }
+      // warm quay lamp reflections on the water
+      for (const [rx, col] of [
+        [wx + ww * 0.16, 'rgba(255,190,110,0.18)'],
+        [wx + ww * 0.47, 'rgba(140,220,235,0.16)'],
+        [wx + ww * 0.82, 'rgba(255,190,110,0.18)'],
+      ]) {
+        ctx.fillStyle = col;
+        ctx.fillRect(rx - 14, wy + 6, 28, wh - 20);
+      }
+      ctx.restore();
+
+      // fishing trawler moored beside the pier
+      if (map.trawler) {
+        const tv = map.trawler;
+        const bx = tv.x * T;
+        const by = tv.y * T;
+        const bw = tv.w * T;
+        const bh = tv.h * T;
+        const hullY = by + 8;
+        const hullH = bh - 18;
+        const cy = hullY + hullH / 2;
+        ctx.save();
+        // hull shadow & wake
+        ctx.fillStyle = 'rgba(4, 12, 18, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(bx + bw * 0.48, hullY + hullH / 2 + 10, bw * 0.46, hullH * 0.54, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // hull outline: rounded stern left, pointed bow right
+        ctx.beginPath();
+        ctx.moveTo(bx + 10, hullY + 4);
+        ctx.lineTo(bx + bw * 0.68, hullY + 4);
+        ctx.quadraticCurveTo(bx + bw * 0.92, hullY + 4, bx + bw - 6, cy);
+        ctx.quadraticCurveTo(bx + bw * 0.92, hullY + hullH - 4, bx + bw * 0.68, hullY + hullH - 4);
+        ctx.lineTo(bx + 10, hullY + hullH - 4);
+        ctx.quadraticCurveTo(bx + 2, hullY + hullH - 4, bx + 2, cy);
+        ctx.quadraticCurveTo(bx + 2, hullY + 4, bx + 10, hullY + 4);
+        ctx.closePath();
+        ctx.fillStyle = '#7c3f32';
+        ctx.fill();
+        ctx.strokeStyle = '#2a1813';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        // deck
+        ctx.beginPath();
+        ctx.moveTo(bx + 14, hullY + 9);
+        ctx.lineTo(bx + bw * 0.65, hullY + 9);
+        ctx.quadraticCurveTo(bx + bw * 0.86, hullY + 9, bx + bw - 15, cy);
+        ctx.quadraticCurveTo(bx + bw * 0.86, hullY + hullH - 9, bx + bw * 0.65, hullY + hullH - 9);
+        ctx.lineTo(bx + 14, hullY + hullH - 9);
+        ctx.quadraticCurveTo(bx + 9, hullY + hullH - 9, bx + 9, cy);
+        ctx.quadraticCurveTo(bx + 9, hullY + 9, bx + 14, hullY + 9);
+        ctx.closePath();
+        ctx.fillStyle = '#6b5c47';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // deck planks
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+        ctx.lineWidth = 1;
+        for (let py = hullY + 15; py < hullY + hullH - 12; py += 9) {
+          ctx.beginPath();
+          ctx.moveTo(bx + 14, py);
+          ctx.lineTo(bx + bw * 0.7, py);
+          ctx.stroke();
+        }
+        // wheelhouse toward the stern
+        const cabX = bx + 34;
+        const cabW = 58;
+        const cabH = hullH - 22;
+        ctx.fillStyle = '#8b918d';
+        this.roundRect(ctx, cabX, cy - cabH / 2, cabW, cabH, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#1f313c';
+        ctx.fillRect(cabX + 8, cy - cabH / 2 + 5, cabW - 16, 8);
+        ctx.fillStyle = 'rgba(140,225,240,0.35)';
+        ctx.fillRect(cabX + 10, cy - cabH / 2 + 6, cabW - 20, 3);
+        ctx.fillStyle = 'rgba(255,205,130,0.45)';
+        ctx.beginPath();
+        ctx.arc(cabX + cabW - 6, cy, 6, 0, Math.PI * 2);
+        ctx.fill();
+        // mast, boom and net drum amidships
+        const midX = bx + 138;
+        ctx.strokeStyle = '#3c3a35';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(midX, cy);
+        ctx.lineTo(midX + 68, cy - 8);
+        ctx.stroke();
+        ctx.strokeStyle = '#6c6659';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(midX, cy);
+        ctx.lineTo(midX + 68, cy - 8);
+        ctx.stroke();
+        // rigging
+        ctx.strokeStyle = 'rgba(210,200,170,0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(midX, cy);
+        ctx.lineTo(bx + bw - 22, cy);
+        ctx.moveTo(midX, cy);
+        ctx.lineTo(midX + 24, cy + 20);
+        ctx.moveTo(midX, cy);
+        ctx.lineTo(midX + 24, cy - 20);
+        ctx.stroke();
+        // hatch covers and fish crates on deck
+        ctx.fillStyle = '#4a4133';
+        this.roundRect(ctx, bx + 104, cy - 15, 24, 30, 3);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        for (let c = 0; c < 3; c++) {
+          ctx.fillStyle = c % 2 ? '#3d6f7a' : '#a4643c';
+          ctx.fillRect(bx + 146 + c * 18, cy - 12, 14, 12);
+          ctx.fillRect(bx + 146 + c * 18, cy + 2, 14, 12);
+        }
+        // tire fenders along the pier side
+        ctx.fillStyle = '#15191c';
+        for (let fx = bx + 26; fx < bx + bw - 34; fx += 32) {
+          ctx.beginPath();
+          ctx.ellipse(fx, hullY - 2, 8, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // hull trim stripe and name board
+        ctx.fillStyle = 'rgba(235, 225, 200, 0.3)';
+        ctx.fillRect(bx + 14, hullY + 5, bw * 0.56, 2);
+        ctx.fillStyle = 'rgba(20, 22, 24, 0.65)';
+        ctx.fillRect(bx + 104, hullY + 4, 68, 8);
+        ctx.fillStyle = 'rgba(240, 220, 170, 0.75)';
+        ctx.font = 'bold 7px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('M/V DOCKWATER', bx + 138, hullY + 8);
+        // foam line against the hull
+        ctx.strokeStyle = 'rgba(175, 215, 230, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx + 8, hullY - 6);
+        ctx.lineTo(bx + bw - 8, hullY - 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // mooring ropes from the pier bollards to the trawler
+      if (map.trawler) {
+        const tv = map.trawler;
+        const ropeY = (tv.y + 0.1) * T;
+        const sternX = tv.x * T + 16;
+        const bowX = (tv.x + tv.w) * T - 22;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(214, 190, 140, 0.65)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(sternX, ropeY);
+        ctx.quadraticCurveTo((sternX + (21.5 * T)) / 2, ropeY - 22, 21.5 * T, 23.3 * T);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(bowX, ropeY);
+        ctx.quadraticCurveTo((bowX + 32.5 * T) / 2, ropeY - 18, 32.5 * T, 23.3 * T);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -750,6 +1126,160 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = '#89949b';
       ctx.fillRect(cx - 2, py + 19, 4, ph - 28);
+    } else if (type === 'container') {
+      const stack = Math.max(1, p.stack || 1);
+      const drawBox = (bx, by, bw, bh, fill, detailed) => {
+        ctx.fillStyle = fill;
+        this.roundRect(ctx, bx, by, bw, bh, 1.5);
+        ctx.fill();
+        const shade = ctx.createLinearGradient(0, by, 0, by + bh);
+        shade.addColorStop(0, 'rgba(255,255,255,0.16)');
+        shade.addColorStop(0.3, 'rgba(255,255,255,0)');
+        shade.addColorStop(0.7, 'rgba(0,0,0,0.08)');
+        shade.addColorStop(1, 'rgba(0,0,0,0.48)');
+        ctx.fillStyle = shade;
+        this.roundRect(ctx, bx, by, bw, bh, 1.5);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        const horizontal = bw >= bh;
+        const rib = detailed ? 'rgba(0,0,0,0.24)' : 'rgba(0,0,0,0.18)';
+        if (horizontal) {
+          const step = Math.max(5, Math.round(bw / 26));
+          for (let rx = bx + 5; rx < bx + bw - 4; rx += step) {
+            ctx.strokeStyle = rib;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(rx, by + 3);
+            ctx.lineTo(rx, by + bh - 3);
+            ctx.stroke();
+            if (detailed) {
+              ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+              ctx.beginPath();
+              ctx.moveTo(rx + 1.5, by + 3);
+              ctx.lineTo(rx + 1.5, by + bh - 3);
+              ctx.stroke();
+            }
+          }
+        } else {
+          const step = Math.max(5, Math.round(bh / 26));
+          for (let ry = by + 5; ry < by + bh - 4; ry += step) {
+            ctx.strokeStyle = rib;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(bx + 3, ry);
+            ctx.lineTo(bx + bw - 3, ry);
+            ctx.stroke();
+          }
+        }
+        if (!detailed) return;
+        // corner castings, door locking bars and a stencilled line
+        ctx.fillStyle = '#1c2429';
+        const cs = 5;
+        ctx.fillRect(bx + 1, by + 1, cs, cs);
+        ctx.fillRect(bx + bw - cs - 1, by + 1, cs, cs);
+        ctx.fillRect(bx + 1, by + bh - cs - 1, cs, cs);
+        ctx.fillRect(bx + bw - cs - 1, by + bh - cs - 1, cs, cs);
+        if (horizontal) {
+          ctx.fillStyle = 'rgba(0,0,0,0.36)';
+          ctx.fillRect(bx + bw - 11, by + 3, 2, bh - 6);
+          ctx.fillRect(bx + bw - 7, by + 3, 2, bh - 6);
+          ctx.fillStyle = 'rgba(240,235,220,0.22)';
+          ctx.fillRect(bx + 8, by + 4, Math.min(bw * 0.32, 44), 2);
+        } else {
+          ctx.fillStyle = 'rgba(0,0,0,0.36)';
+          ctx.fillRect(bx + 3, by + bh - 11, bw - 6, 2);
+          ctx.fillRect(bx + 3, by + bh - 7, bw - 6, 2);
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(bx + 3, by + 2, bw - 6, 1.5);
+        // rust patches
+        for (let r = 0; r < 2; r++) {
+          if (rng() < 0.5) {
+            ctx.fillStyle = 'rgba(90, 45, 20, 0.22)';
+            ctx.beginPath();
+            ctx.ellipse(bx + rng() * bw, by + rng() * bh, 4 + rng() * 8, 2 + rng() * 4, rng() * 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      };
+      for (let s = stack - 1; s >= 1; s--) {
+        const off = s * 6;
+        ctx.fillStyle = 'rgba(0,0,0,0.36)';
+        this.roundRect(ctx, px + 3 + off, py + 5 + off, pw - 6, ph - 8, 2);
+        ctx.fill();
+        drawBox(px + 2 + off, py + 2 + off, pw - 4, ph - 4, '#242c31', false);
+      }
+      drawBox(px + 1, py + 1, pw - 2, ph - 2, p.color || '#3f6b7d', true);
+    } else if (type === 'bollard') {
+      const r = Math.min(pw, ph) * 0.2;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 2, cy + 4, r * 1.8, r * 1.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2b3338';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#586670';
+      ctx.beginPath();
+      ctx.arc(cx - 1, cy - 2, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e8b54a';
+      ctx.beginPath();
+      ctx.arc(cx - 1, cy - 2, r * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(214,190,140,0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx + 1, cy + 1, r * 1.7, 0.4, 2.5);
+      ctx.stroke();
+    } else if (type === 'crane') {
+      ctx.fillStyle = '#1b2227';
+      this.roundRect(ctx, px + 3, py + 3, pw - 6, ph - 6, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // hazard stripes on the machinery house skirt
+      ctx.save();
+      this.roundRect(ctx, px + 5, py + ph - 14, pw - 10, 9, 2);
+      ctx.clip();
+      ctx.fillStyle = '#d8a32c';
+      ctx.fillRect(px + 4, py + ph - 14, pw - 8, 9);
+      ctx.fillStyle = '#1a1d1f';
+      for (let s = px - 12; s < px + pw + 12; s += 12) {
+        ctx.beginPath();
+        ctx.moveTo(s, py + ph - 5);
+        ctx.lineTo(s + 6, py + ph - 5);
+        ctx.lineTo(s + 12, py + ph - 14);
+        ctx.lineTo(s + 6, py + ph - 14);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      // turntable, cab and beacon
+      ctx.fillStyle = '#3c4850';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 3, Math.min(pw, ph) * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7b8b94';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#111820';
+      this.roundRect(ctx, cx - 15, cy - 12, 30, 15, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(127,227,245,0.55)';
+      ctx.fillRect(cx - 11, cy - 9, 22, 4);
+      ctx.fillStyle = '#ff6a4a';
+      ctx.beginPath();
+      ctx.arc(cx + 26, cy - 10, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,106,74,0.28)';
+      ctx.beginPath();
+      ctx.arc(cx + 26, cy - 10, 7, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.fillStyle = '#4b4438';
       this.roundRect(ctx, px + 6, py + 6, pw - 12, ph - 12, 4);
@@ -939,6 +1469,9 @@ export class Renderer {
     // Subway express train and track warnings
     this.drawTrain(ctx, game);
 
+    // Harbor gantry crane, hanging container and lane warnings
+    this.drawCrane(ctx, game);
+
     // Interaction prompt halo on the floor? floor ring done below
     this.drawFloatingTexts(ctx, game);
 
@@ -1062,6 +1595,30 @@ export class Renderer {
       cutLight(b.x, b.y, 36, 0.5);
     }
 
+    // Harbor crane warning strobes cut the dark while the alarm is active
+    const craneCfg = game.map.crane;
+    const craneState = game.crane;
+    if (craneCfg && craneState && craneState.state !== 'idle') {
+      const lane = game.map.lane;
+      const syA = lane ? lane.y * TILE - 8 : craneCfg.startY * TILE;
+      const syB = lane ? (lane.y + lane.h) * TILE + 8 : (craneCfg.endY + (craneCfg.h || 2)) * TILE;
+      const sxL = craneCfg.x * TILE - 18;
+      const sxR = (craneCfg.x + craneCfg.w) * TILE + 18;
+      const pulse = 0.35 + 0.65 * Math.abs(Math.sin(game.time * (craneState.state === 'warn' ? 13 : 18)));
+      cutLight(sxL, syA, 200, pulse);
+      cutLight(sxR, syB, 200, pulse);
+      cutLight(sxR, syA, 200, 1 - pulse * 0.6);
+      cutLight(sxL, syB, 200, 1 - pulse * 0.6);
+      if (craneState.state === 'swing') {
+        cutLight(
+          (craneCfg.x + craneCfg.w / 2) * TILE,
+          craneState.y + ((craneCfg.h || 2) * TILE) / 2,
+          185,
+          0.85
+        );
+      }
+    }
+
     // Composite lighting on top
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.lightCanvas, 0, 0, this.canvas.width, this.canvas.height);
@@ -1141,6 +1698,81 @@ export class Renderer {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    // Harbor gantry crane warning strobes and work light
+    const craneCfg = game.map.crane;
+    const craneState = game.crane;
+    if (craneCfg && craneState) {
+      const lane = game.map.lane;
+      const laneTop = (lane ? lane.y : craneCfg.startY) * TILE;
+      const laneBot = (lane ? lane.y + lane.h : craneCfg.endY + (craneCfg.h || 2)) * TILE;
+      const leftX = craneCfg.x * TILE - 18;
+      const rightX = (craneCfg.x + craneCfg.w) * TILE + 18;
+      const active = craneState.state === 'warn' || craneState.state === 'swing';
+      if (active) {
+        const pulseSpeed = craneState.state === 'warn' ? 13 : 18;
+        const spots = [
+          { x: leftX, y: laneTop - 10, phase: 0 },
+          { x: rightX, y: laneTop - 10, phase: Math.PI },
+          { x: leftX, y: laneBot + 10, phase: Math.PI },
+          { x: rightX, y: laneBot + 10, phase: 0 },
+        ];
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const s of spots) {
+          const pulse = 0.28 + 0.72 * Math.abs(Math.sin(game.time * pulseSpeed + s.phase));
+          const p = toScreen(s.x, s.y);
+          if (p.x < -90 || p.x > w + 90 || p.y < -90 || p.y > h + 90) continue;
+          const rr = 46 + pulse * 48;
+          const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+          g2.addColorStop(0, `rgba(255, 190, 90, ${0.62 * pulse})`);
+          g2.addColorStop(0.45, `rgba(255, 130, 55, ${0.24 * pulse})`);
+          g2.addColorStop(1, 'rgba(255, 115, 45, 0)');
+          ctx.fillStyle = g2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // sweeping amber warning beams across the lane
+        const sweep = Math.abs(Math.sin(game.time * (pulseSpeed * 0.5)));
+        const midY = (laneTop + laneBot) / 2;
+        for (const [bx, dir] of [
+          [leftX, 1],
+          [rightX, -1],
+        ]) {
+          const p = toScreen(bx, midY);
+          const beamR = (laneBot - laneTop) * 0.9 * z;
+          const g2 = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, beamR + 60);
+          g2.addColorStop(0, `rgba(255, 170, 80, ${0.16 + sweep * 0.16})`);
+          g2.addColorStop(1, 'rgba(255, 150, 60, 0)');
+          ctx.fillStyle = g2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.arc(p.x, p.y, beamR + 60, dir > 0 ? -0.5 : Math.PI - 0.5, dir > 0 ? 0.5 : Math.PI + 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (craneState.state === 'swing') {
+        const p = toScreen(
+          (craneCfg.x + craneCfg.w / 2) * TILE,
+          craneState.y + ((craneCfg.h || 2) * TILE) / 2
+        );
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rr = 130 * z;
+        const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+        g2.addColorStop(0, 'rgba(255, 215, 150, 0.28)');
+        g2.addColorStop(0.5, 'rgba(255, 180, 100, 0.1)');
+        g2.addColorStop(1, 'rgba(255, 170, 80, 0)');
+        ctx.fillStyle = g2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     // Player flashlight subtle additive cones
@@ -1224,6 +1856,28 @@ export class Renderer {
         ctx.fillStyle = 'rgba(220,225,235,0.10)';
         ctx.beginPath();
         ctx.arc(x, y, 1 + (i % 2), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (theme.weather === 'fog') {
+      // rolling sea mist over the harbor
+      const bands = 5;
+      for (let i = 0; i < bands; i++) {
+        const cy = ((i + 0.5) / bands) * h + Math.sin(t * 0.11 + i * 2.3) * 26;
+        const drift = Math.sin(t * 0.07 + i * 1.7) * w * 0.16;
+        const g = ctx.createLinearGradient(0, cy - 78, 0, cy + 78);
+        g.addColorStop(0, 'rgba(150,180,195,0)');
+        g.addColorStop(0.5, 'rgba(150,180,195,0.06)');
+        g.addColorStop(1, 'rgba(150,180,195,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(-w * 0.2 + drift, cy - 78, w * 1.4, 156);
+      }
+      const count = 16;
+      for (let i = 0; i < count; i++) {
+        const x = ((i * 91.7 + t * (10 + (i % 3) * 4)) % (w + 120) + (w + 120)) % (w + 120) - 60;
+        const y = ((i * 57.3 + Math.sin(t * 0.25 + i) * 26) % (h + 60) + (h + 60)) % (h + 60) - 30;
+        ctx.fillStyle = 'rgba(190,210,220,0.06)';
+        ctx.beginPath();
+        ctx.arc(x, y, 24 + (i % 3) * 10, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1590,6 +2244,273 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawCrane(ctx, game) {
+    const cfg = game.map.crane;
+    const cr = game.crane;
+    if (!cfg || !cr) return;
+    const T = TILE;
+    const t = game.time;
+    const px = (cfg.pivotX ?? cfg.x + cfg.w / 2) * T;
+    const py = (cfg.pivotY ?? 2.5) * T;
+    const w = cfg.w * T;
+    const h = (cfg.h || 2) * T;
+    const x0 = cfg.x * T;
+    const jibEnd = (Math.max(cfg.startY, cfg.endY) + (cfg.h || 2) + 1.2) * T;
+    const view = this.view;
+    const minX = Math.min(px, x0) - 110;
+    const maxX = Math.max(px, x0 + w) + 110;
+    if (view && (maxX < view.x0 || minX > view.x1 || jibEnd + 70 < view.y0 || py - 50 > view.y1)) return;
+    const active = cr.state === 'warn' || cr.state === 'swing';
+    const pulseSpeed = cr.state === 'warn' ? 13 : 18;
+    const lane = game.map.lane;
+    const laneTop = (lane ? lane.y : cfg.startY) * T;
+    const laneBot = (lane ? lane.y + lane.h : cfg.endY + (cfg.h || 2)) * T;
+    const y = cr.y;
+    const cx = x0 + w / 2;
+    const cy = y + h / 2;
+
+    ctx.save();
+
+    // Ground warning glow over the marked lane crossing
+    if (active) {
+      const pulse = 0.3 + 0.7 * Math.abs(Math.sin(t * pulseSpeed));
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 140, 60, ${0.06 + pulse * 0.13})`;
+      ctx.fillRect(x0, laneTop, w, laneBot - laneTop);
+      ctx.strokeStyle = `rgba(255, 185, 95, ${0.4 + pulse * 0.45})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 10]);
+      ctx.strokeRect(x0, laneTop, w, laneBot - laneTop);
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Ground strobe posts around the lane crossing
+    const strobes = [
+      { x: x0 - 18, y: laneTop - 10, phase: 0 },
+      { x: x0 + w + 18, y: laneTop - 10, phase: Math.PI },
+      { x: x0 - 18, y: laneBot + 10, phase: Math.PI },
+      { x: x0 + w + 18, y: laneBot + 10, phase: 0 },
+    ];
+    for (const s of strobes) {
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(s.x + 2, s.y + 4, 9, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1a2228';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(110, 125, 135, 0.8)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      const pulse = active ? 0.25 + 0.75 * Math.abs(Math.sin(t * pulseSpeed + s.phase)) : 0.12;
+      ctx.fillStyle = active ? `rgba(255, 196, 88, ${0.35 + pulse * 0.65})` : 'rgba(170, 110, 50, 0.5)';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      if (active) {
+        ctx.fillStyle = `rgba(255, 244, 210, ${pulse * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Crane jib truss running south from the machinery house over the bay
+    const drawLine = (x1, y1, x2, y2, width, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+    drawLine(px + 6, py + 7, px + 6, jibEnd + 7, 9, 'rgba(0,0,0,0.4)');
+    drawLine(px, py, px, jibEnd, 8, '#39454e');
+    drawLine(px - 2, py, px - 2, jibEnd, 2.5, '#6d7f8a');
+    drawLine(px + 2.5, py, px + 2.5, jibEnd, 1.6, 'rgba(0,0,0,0.45)');
+    ctx.strokeStyle = 'rgba(120, 140, 152, 0.5)';
+    ctx.lineWidth = 1.4;
+    for (let yy = py + 18; yy < jibEnd - 12; yy += 28) {
+      ctx.beginPath();
+      ctx.moveTo(px - 9, yy);
+      ctx.lineTo(px + 9, yy + 14);
+      ctx.moveTo(px + 9, yy);
+      ctx.lineTo(px - 9, yy + 14);
+      ctx.stroke();
+    }
+    // pivot hub and counterweight
+    ctx.fillStyle = '#202a30';
+    ctx.beginPath();
+    ctx.arc(px, py, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#66777f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#10161a';
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d8a32c';
+    ctx.fillRect(px - 18, py - 34, 36, 12);
+    ctx.fillStyle = '#181c1f';
+    for (let s = -18; s < 16; s += 10) {
+      ctx.beginPath();
+      ctx.moveTo(px + s, py - 22);
+      ctx.lineTo(px + s + 5, py - 22);
+      ctx.lineTo(px + s + 11, py - 34);
+      ctx.lineTo(px + s + 6, py - 34);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Hanging container with a gentle pendulum sway
+    const swingSway = cr.state === 'swing' ? 5 : 1.6;
+    const sway = Math.sin(t * (cr.state === 'swing' ? 4.6 : 1.9)) * swingSway;
+    const tilt = Math.sin(t * (cr.state === 'swing' ? 4.6 : 1.9)) * (cr.state === 'swing' ? 0.04 : 0.008);
+    const cxOff = cx + sway;
+    const cyOff = cy + (cr.state === 'swing' ? 2 : 0);
+    const cos = Math.cos(tilt);
+    const sin = Math.sin(tilt);
+    // shadow lifted away from the container
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    this.roundRect(ctx, cxOff - w / 2 + 9, cyOff - h / 2 + 16, w, h, 4);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(cxOff, cyOff);
+    ctx.rotate(tilt);
+    // container body
+    ctx.fillStyle = '#a86a2c';
+    this.roundRect(ctx, -w / 2, -h / 2, w, h, 3);
+    ctx.fill();
+    const bodyShade = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    bodyShade.addColorStop(0, 'rgba(255,255,255,0.16)');
+    bodyShade.addColorStop(0.32, 'rgba(255,255,255,0)');
+    bodyShade.addColorStop(0.72, 'rgba(0,0,0,0.1)');
+    bodyShade.addColorStop(1, 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = bodyShade;
+    this.roundRect(ctx, -w / 2, -h / 2, w, h, 3);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(12, 16, 18, 0.75)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    // corrugated roof ribs
+    for (let rx = -w / 2 + 8; rx < w / 2 - 8; rx += 8) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.24)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(rx, -h / 2 + 4);
+      ctx.lineTo(rx, h / 2 - 4);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.beginPath();
+      ctx.moveTo(rx + 1.8, -h / 2 + 4);
+      ctx.lineTo(rx + 1.8, h / 2 - 4);
+      ctx.stroke();
+    }
+    // hazard bands on both ends
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-w / 2, -h / 2, 13, h);
+    ctx.rect(w / 2 - 13, -h / 2, 13, h);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(20, 22, 24, 0.75)';
+    ctx.fillRect(-w / 2, -h / 2, 13, h);
+    ctx.fillRect(w / 2 - 13, -h / 2, 13, h);
+    ctx.fillStyle = 'rgba(240, 181, 65, 0.85)';
+    for (let by = -h / 2 - 10; by < h / 2 + 10; by += 12) {
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, by);
+      ctx.lineTo(-w / 2 + 13, by);
+      ctx.lineTo(-w / 2 + 13, by + 6);
+      ctx.lineTo(-w / 2, by + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 13, by + 5);
+      ctx.lineTo(w / 2, by + 5);
+      ctx.lineTo(w / 2, by + 11);
+      ctx.lineTo(w / 2 - 13, by + 11);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    // corner castings and stencil
+    ctx.fillStyle = '#1b2327';
+    ctx.fillRect(-w / 2 + 1, -h / 2 + 1, 6, 6);
+    ctx.fillRect(w / 2 - 7, -h / 2 + 1, 6, 6);
+    ctx.fillRect(-w / 2 + 1, h / 2 - 7, 6, 6);
+    ctx.fillRect(w / 2 - 7, h / 2 - 7, 6, 6);
+    ctx.fillStyle = 'rgba(245, 240, 225, 0.55)';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HBRU 4471', 0, -h / 2 + 16);
+    // spreader frame clamped across the roof
+    ctx.fillStyle = '#3e4a52';
+    ctx.fillRect(-w / 2 - 4, -h / 2 - 5, w + 8, 6);
+    ctx.fillRect(-w / 2 - 4, h / 2 - 1, w + 8, 6);
+    ctx.fillStyle = '#d8a32c';
+    ctx.fillRect(-w / 2 - 4, -h / 2 - 5, 10, 6);
+    ctx.fillRect(w / 2 - 6, h / 2 - 1, 10, 6);
+    ctx.restore();
+
+    // suspension cables from the trolley to the spreader corners
+    const corners = [
+      [-w / 2 + 8, -h / 2 - 2],
+      [w / 2 - 8, -h / 2 - 2],
+      [-w / 2 + 8, h / 2 + 2],
+      [w / 2 - 8, h / 2 + 2],
+    ];
+    for (const [ox, oy] of corners) {
+      const tx = cxOff + ox * cos - oy * sin;
+      const ty = cyOff + ox * sin + oy * cos;
+      ctx.strokeStyle = 'rgba(12, 17, 21, 0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(px, cy + 2);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(170, 190, 200, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px - 1, cy + 2);
+      ctx.lineTo(tx - 1, ty);
+      ctx.stroke();
+    }
+
+    // trolley riding the jib above the container
+    ctx.fillStyle = '#232d33';
+    this.roundRect(ctx, px - 15, cy - 11, 30, 22, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#d8a32c';
+    ctx.fillRect(px - 11, cy - 2, 22, 4);
+    ctx.fillStyle = '#11171b';
+    ctx.beginPath();
+    ctx.arc(px - 8, cy + 14, 3.5, 0, Math.PI * 2);
+    ctx.arc(px + 8, cy + 14, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    // trolley beacon
+    const bPulse = active ? 0.35 + 0.65 * Math.abs(Math.sin(t * pulseSpeed)) : 0.25;
+    ctx.fillStyle = `rgba(255, 120, 70, ${0.35 + bPulse * 0.65})`;
+    ctx.beginPath();
+    ctx.arc(px, cy - 15, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 235, 190, ${bPulse * 0.85})`;
+    ctx.beginPath();
+    ctx.arc(px, cy - 15, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   drawCrate(ctx, game) {
     const c = game.map.crate;
     const t = game.time;
@@ -1660,7 +2581,45 @@ export class Renderer {
       };
       const [base, accent, glyph] = colors[s.type] || colors.boards;
       ctx.globalAlpha = used ? 0.42 : 1;
-      if (game.map.theme?.style === 'subway') {
+      if (game.map.theme?.style === 'harbor') {
+        // salvaged dock chest: riveted green steel lashed with rope
+        ctx.fillStyle = '#36453f';
+        this.roundRect(ctx, -15, -13, 30, 26, 3);
+        ctx.fill();
+        ctx.strokeStyle = '#131a17';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#48594f';
+        this.roundRect(ctx, -13, -11, 26, 10, 2);
+        ctx.fill();
+        ctx.fillStyle = accent;
+        ctx.fillRect(-12, -2, 24, 6);
+        // steel corner brackets
+        ctx.fillStyle = '#1c2622';
+        ctx.fillRect(-15, -13, 6, 6);
+        ctx.fillRect(9, -13, 6, 6);
+        ctx.fillRect(-15, 7, 6, 6);
+        ctx.fillRect(9, 7, 6, 6);
+        // rope lashing
+        ctx.strokeStyle = 'rgba(214,190,140,0.7)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-15, -6);
+        ctx.lineTo(15, 8);
+        ctx.moveTo(-15, 8);
+        ctx.lineTo(15, -6);
+        ctx.stroke();
+        ctx.fillStyle = '#fff7e0';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 0, 1);
+        if (!used) {
+          ctx.strokeStyle = `rgba(255,179,71,${0.4 + Math.sin(t * 4 + s.x) * 0.22})`;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-18, -17, 36, 34);
+        }
+      } else if (game.map.theme?.style === 'subway') {
         // emergency station locker case with hazard trim
         ctx.fillStyle = '#333e45';
         this.roundRect(ctx, -15, -13, 30, 26, 4);
@@ -2524,6 +3483,24 @@ export class Renderer {
         const len = cfg.len || 10;
         ctx.fillStyle = '#ffe1a6';
         ctx.fillRect((tr.x / TILE) * sx, (cfg.y + 0.4) * sy, len * sx, (cfg.h - 0.8) * sy);
+      }
+    }
+    // harbor crane hazard indicator
+    if (game.map.crane && game.crane) {
+      const cfg = game.map.crane;
+      const cr = game.crane;
+      const lane = game.map.lane;
+      const laneY = lane ? lane.y : Math.min(cfg.startY, cfg.endY);
+      const laneH = lane ? lane.h : Math.abs(cfg.endY - cfg.startY) + (cfg.h || 2);
+      if (cr.state === 'warn') {
+        const flash = 0.26 + 0.32 * Math.abs(Math.sin(game.time * 12));
+        ctx.fillStyle = `rgba(255,150,60,${flash})`;
+        ctx.fillRect(cfg.x * sx, laneY * sy, cfg.w * sx, laneH * sy);
+      } else if (cr.state === 'swing') {
+        ctx.fillStyle = 'rgba(255,170,80,0.4)';
+        ctx.fillRect(cfg.x * sx, laneY * sy, cfg.w * sx, laneH * sy);
+        ctx.fillStyle = '#ffe1a6';
+        ctx.fillRect(cfg.x * sx, (cr.y / TILE) * sy, cfg.w * sx, (cfg.h || 2) * sy);
       }
     }
     // viewport box
