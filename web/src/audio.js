@@ -17,6 +17,8 @@ export class AudioEngine {
     this.musicTimer = null;
     this.droneNodes = null;
     this.lastGrowl = 0;
+    this.weather = 'clear';
+    this.weatherNodes = null;
   }
 
   init() {
@@ -49,6 +51,8 @@ export class AudioEngine {
     this.noiseBuffer = buf;
     this.startDrone();
     this.startMusic();
+    this.startWeatherAmbient();
+    this.applyWeather(this.weather);
   }
 
   ensure() {
@@ -67,6 +71,69 @@ export class AudioEngine {
 
   setIntensity(level) {
     this.intensity = level;
+  }
+
+  // Weather ambient noise bed ------------------------------------------------
+  startWeatherAmbient() {
+    if (!this.ctx || this.weatherNodes) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.Q.value = 0.6;
+    filt.frequency.value = 1200;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(filt);
+    filt.connect(gain);
+    gain.connect(this.sfxGain);
+    src.start();
+    this.weatherNodes = { src, filt, gain };
+  }
+
+  weatherPreset(id) {
+    switch (id) {
+      case 'rain':
+        return { type: 'bandpass', freq: 1850, q: 0.45, gain: 0.055 };
+      case 'fog':
+        return { type: 'lowpass', freq: 390, q: 0.5, gain: 0.03 };
+      case 'ash':
+        return { type: 'bandpass', freq: 640, q: 0.85, gain: 0.028 };
+      case 'storm':
+        return { type: 'lowpass', freq: 1150, q: 0.5, gain: 0.075 };
+      case 'clear':
+      default:
+        return { type: 'lowpass', freq: 300, q: 0.4, gain: 0.011 };
+    }
+  }
+
+  applyWeather(id) {
+    if (!this.ctx || !this.weatherNodes) return;
+    const preset = this.weatherPreset(id);
+    const n = this.weatherNodes;
+    const t = this.ctx.currentTime;
+    n.filt.type = preset.type;
+    n.filt.frequency.value = preset.freq;
+    n.filt.Q.value = preset.q;
+    n.gain.gain.setTargetAtTime(preset.gain, t, 0.25);
+  }
+
+  setWeather(id) {
+    const next = id && typeof id === 'string' ? id : 'clear';
+    this.weather = next;
+    if (!this.ctx) return;
+    this.startWeatherAmbient();
+    this.applyWeather(next);
+  }
+
+  thunder(power = 0.6) {
+    if (!this.ctx) return;
+    const p = Math.max(0.2, Math.min(1, power));
+    this.noise(0.9 + p * 0.9, 0.42 + p * 0.34, 'lowpass', 340 + p * 280, 70, 0.8, 0.05);
+    this.tone('sine', 74, 34, 1.35 + p * 0.55, 0.32 + p * 0.22, 0.08);
+    this.noise(0.14, 0.25 + p * 0.25, 'highpass', 2500, 800, 0.7, 0.02);
+    this.noise(0.55, 0.18, 'lowpass', 520, 120, 0.9, 0.34);
   }
 
   now() {

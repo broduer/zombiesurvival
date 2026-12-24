@@ -100,6 +100,7 @@ export function defaultProfile() {
     medals: {},
     craftedVariants: {},
     perks: {},
+    mapWeather: {},
     daily: { days: {}, streak: 0, bestStreak: 0 },
     settings: {
       sfx: 0.75,
@@ -132,6 +133,7 @@ export function loadProfile() {
       medals: { ...(data.medals || {}) },
       craftedVariants: { ...(data.craftedVariants || {}) },
       perks: { ...(data.perks || {}) },
+      mapWeather: { ...(data.mapWeather || {}) },
       daily: {
         ...base.daily,
         ...dailyData,

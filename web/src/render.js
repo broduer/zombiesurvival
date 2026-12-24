@@ -1,6 +1,6 @@
 // Canvas renderer: pre-rendered maps, atmospheric lighting, characters and effects.
 
-import { TILE, COMPONENTS } from './config.js';
+import { TILE, COMPONENTS, WEATHERS } from './config.js';
 import { clamp, seededRng, hashString } from './utils.js';
 
 const MAP_SCALE = 2.5;
@@ -1630,9 +1630,13 @@ export class Renderer {
     lc.setTransform(LS, 0, 0, LS, 0, 0);
     const theme = this.map.theme;
     const b = this.brightness || 1;
+    const weather = game.weather || null;
     const blackout = game.isBlackoutActive ? game.isBlackoutActive() : false;
-    let alpha = clamp(theme.darkness / b, 0.12, 0.92);
+    let alpha = clamp((theme.darkness * (weather?.darknessMul ?? 1)) / b, 0.12, 0.96);
     if (blackout) alpha = clamp(alpha + 0.14, 0.12, 0.96);
+    if (weather?.fogDensity) alpha = clamp(alpha + weather.fogDensity * 0.07, 0.12, 0.96);
+    const lightning = clamp(game.lightningFlash || 0, 0, 1);
+    if (lightning > 0) alpha *= 1 - 0.86 * lightning;
     if (theme.flicker) {
       alpha *= 0.94 + 0.06 * (0.5 + 0.5 * Math.sin(game.time * 6.3 + Math.sin(game.time * 1.7) * 2));
     }
@@ -1660,12 +1664,13 @@ export class Renderer {
     // Lamps (static lights, with platform/emergency tube flicker)
     if (!blackout) {
       for (const lamp of this.map.lamps) {
-        if (Math.abs(lamp.x - camX) > w / z + lamp.r || Math.abs(lamp.y - camY) > h / z + lamp.r) continue;
+        const lr = this.weatherLampRadius(lamp, game);
+        if (Math.abs(lamp.x - camX) > w / z + lr || Math.abs(lamp.y - camY) > h / z + lr) continue;
         const pulse = this.lampPulse(lamp, game.time);
         if (lamp.flicker) {
-          cutLight(lamp.x, lamp.y, lamp.r * (0.78 + pulse * 0.28), 0.32 + pulse * 0.68);
+          cutLight(lamp.x, lamp.y, lr * (0.78 + pulse * 0.28), 0.32 + pulse * 0.68);
         } else {
-          cutLight(lamp.x, lamp.y, lamp.r * pulse, 0.9);
+          cutLight(lamp.x, lamp.y, lr * pulse, 0.9);
         }
       }
     }
@@ -1764,15 +1769,18 @@ export class Renderer {
     const z = this.zoom;
     const toScreen = (wx, wy) => ({ x: (wx - camX) * z + w / 2, y: (wy - camY) * z + h / 2 });
     const blackout = game.isBlackoutActive ? game.isBlackoutActive() : false;
+    const weather = game.weather || null;
+    const wet = clamp(weather?.wet || 0, 0, 1);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const lamp of this.map.lamps) {
       if (blackout) continue;
-      if (Math.abs(lamp.x - camX) > w / z + lamp.r || Math.abs(lamp.y - camY) > h / z + lamp.r) continue;
+      const lr = this.weatherLampRadius(lamp, game);
+      if (Math.abs(lamp.x - camX) > w / z + lr || Math.abs(lamp.y - camY) > h / z + lr) continue;
       const pulse = this.lampPulse(lamp, game.time);
       const strength = lamp.flicker ? 0.2 + pulse * 0.95 : 0.9;
       const p = toScreen(lamp.x, lamp.y);
-      const r = lamp.r * z * 0.82 * (lamp.flicker ? 0.84 + pulse * 0.2 : 1);
+      const r = lr * z * 0.82 * (lamp.flicker ? 0.84 + pulse * 0.2 : 1);
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
       g.addColorStop(0, this.rgba(lamp.color, 0.16 * strength));
       g.addColorStop(0.5, this.rgba(lamp.color, 0.05 * strength));
@@ -1781,6 +1789,24 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (wet > 0 && !blackout) {
+      for (const lamp of this.map.lamps) {
+        const lr = this.weatherLampRadius(lamp, game);
+        if (Math.abs(lamp.x - camX) > w / z + lr || Math.abs(lamp.y - camY) > h / z + lr) continue;
+        const pulse = this.lampPulse(lamp, game.time);
+        const p = toScreen(lamp.x, lamp.y);
+        const rx = lr * z * 0.3;
+        const ryRadius = lr * z * 0.52;
+        const cy = p.y + lr * z * 0.22;
+        const g = ctx.createRadialGradient(p.x, cy, 0, p.x, cy, Math.max(rx, ryRadius));
+        g.addColorStop(0, this.rgba(lamp.color, 0.1 * wet * (lamp.flicker ? 0.3 + pulse * 0.7 : 1)));
+        g.addColorStop(1, this.rgba(lamp.color, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(p.x, cy, rx, ryRadius, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     for (const l of game.lights) {
       const k = clamp(l.life / l.maxLife, 0, 1);
@@ -1955,66 +1981,149 @@ export class Renderer {
   }
 
   drawWeather(ctx, game, dt) {
-    const theme = this.map.theme;
-    if (theme.weather === 'none') return;
+    const weather = game.weather || WEATHERS.clear;
+    const kind = weather.id || 'clear';
     const w = this.cssW;
     const h = this.cssH;
     const t = game.time;
+    const fogDensity = clamp(weather.fogDensity || 0, 0, 1);
+    const rain = Math.max(0, weather.rain || 0);
+    const ash = Math.max(0, weather.ash || 0);
+    const wet = clamp(weather.wet || 0, 0, 1);
+    const flash = clamp(game.lightningFlash || 0, 0, 1);
+    if (!fogDensity && !ash && !rain && !wet && !(kind === 'storm' && flash > 0)) return;
     ctx.save();
-    if (theme.weather === 'rain') {
-      ctx.strokeStyle = 'rgba(175,200,220,0.14)';
-      ctx.lineWidth = 1;
-      const count = 90;
-      for (let i = 0; i < count; i++) {
-        const seed = (i * 97.13) % 1;
-        const x = ((seed * w + t * 170 + i * 53) % (w + 80)) - 40;
-        const y = ((i * 137.5 + t * (520 + (i % 5) * 30)) % (h + 80)) - 40;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x - 7, y + 20);
-        ctx.stroke();
-      }
-    } else if (theme.weather === 'ash') {
-      const count = 36;
-      for (let i = 0; i < count; i++) {
-        const x = ((i * 71.3 + Math.sin(t * 0.4 + i) * 30 + t * 12) % w + w) % w;
-        const y = ((i * 113.7 + t * (18 + (i % 4) * 7)) % h + h) % h;
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,170,90,0.35)' : 'rgba(200,200,200,0.16)';
-        ctx.beginPath();
-        ctx.arc(x, y, 1 + (i % 3) * 0.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (theme.weather === 'dust') {
-      const count = 26;
-      for (let i = 0; i < count; i++) {
-        const x = ((i * 83.7 + t * (8 + (i % 3) * 4)) % w + w) % w;
-        const y = ((i * 47.3 + Math.sin(t * 0.3 + i) * 40 + t * 5) % h + h) % h;
-        ctx.fillStyle = 'rgba(220,225,235,0.10)';
-        ctx.beginPath();
-        ctx.arc(x, y, 1 + (i % 2), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (theme.weather === 'fog') {
-      // rolling sea mist over the harbor
-      const bands = 5;
+
+    // Fog density: rolling fog banks that thicken with density
+    if (fogDensity > 0) {
+      const bands = 4 + Math.round(fogDensity * 4);
       for (let i = 0; i < bands; i++) {
         const cy = ((i + 0.5) / bands) * h + Math.sin(t * 0.11 + i * 2.3) * 26;
         const drift = Math.sin(t * 0.07 + i * 1.7) * w * 0.16;
-        const g = ctx.createLinearGradient(0, cy - 78, 0, cy + 78);
+        const g = ctx.createLinearGradient(0, cy - 82, 0, cy + 82);
         g.addColorStop(0, 'rgba(150,180,195,0)');
-        g.addColorStop(0.5, 'rgba(150,180,195,0.06)');
+        g.addColorStop(0.5, `rgba(150,180,195,${0.035 + fogDensity * 0.08})`);
         g.addColorStop(1, 'rgba(150,180,195,0)');
         ctx.fillStyle = g;
-        ctx.fillRect(-w * 0.2 + drift, cy - 78, w * 1.4, 156);
+        ctx.fillRect(-w * 0.2 + drift, cy - 82, w * 1.4, 164);
       }
-      const count = 16;
+      if (kind === 'fog') {
+        const count = 16 + Math.round(fogDensity * 14);
+        for (let i = 0; i < count; i++) {
+          const x = ((i * 91.7 + t * (10 + (i % 3) * 4)) % (w + 120) + (w + 120)) % (w + 120) - 60;
+          const y = ((i * 57.3 + Math.sin(t * 0.25 + i) * 26) % (h + 60) + (h + 60)) % (h + 60) - 30;
+          ctx.fillStyle = `rgba(190,210,220,${0.04 + fogDensity * 0.04})`;
+          ctx.beginPath();
+          ctx.arc(x, y, 24 + (i % 3) * 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const edge = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.72);
+        edge.addColorStop(0, 'rgba(170,190,200,0)');
+        edge.addColorStop(1, `rgba(170,190,200,${0.14 + fogDensity * 0.12})`);
+        ctx.fillStyle = edge;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+
+    // Ash streaks and drifting embers
+    if (ash > 0) {
+      const count = Math.round(52 * ash);
       for (let i = 0; i < count; i++) {
-        const x = ((i * 91.7 + t * (10 + (i % 3) * 4)) % (w + 120) + (w + 120)) % (w + 120) - 60;
-        const y = ((i * 57.3 + Math.sin(t * 0.25 + i) * 26) % (h + 60) + (h + 60)) % (h + 60) - 30;
-        ctx.fillStyle = 'rgba(190,210,220,0.06)';
+        const x = ((i * 71.3 + Math.sin(t * 0.4 + i) * 30 + t * (14 + (i % 3) * 7)) % w + w) % w;
+        const y = ((i * 113.7 + t * (24 + (i % 4) * 9)) % h + h) % h;
+        if (i % 5 === 0) {
+          ctx.strokeStyle = 'rgba(210,210,204,0.16)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 5, y + 13);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = i % 4 === 0 ? 'rgba(255,170,90,0.4)' : 'rgba(205,205,200,0.18)';
+          ctx.beginPath();
+          ctx.arc(x, y, 1 + (i % 3) * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Rain streaks
+    if (rain > 0) {
+      const count = Math.round(96 * rain);
+      ctx.strokeStyle = kind === 'storm' ? 'rgba(185,205,235,0.2)' : 'rgba(175,200,220,0.15)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < count; i++) {
+        const seed = (i * 97.13) % 1;
+        const x = ((seed * w + t * 190 + i * 53) % (w + 90)) - 45;
+        const y = ((i * 137.5 + t * (520 + (i % 5) * 34) + (i % 7) * 21) % (h + 90)) - 45;
         ctx.beginPath();
-        ctx.arc(x, y, 24 + (i % 3) * 10, 0, Math.PI * 2);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 7 - rain * 2, y + 18 + (i % 4) * 6);
+        ctx.stroke();
+      }
+    }
+
+    // Wet floor sheen and shimmering puddles
+    if (wet > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const bands = 4;
+      for (let i = 0; i < bands; i++) {
+        const y = ((i + 0.5) / bands) * h + Math.sin(t * 0.35 + i * 1.9) * 18;
+        const g = ctx.createLinearGradient(0, y - 72, 0, y + 72);
+        g.addColorStop(0, 'rgba(140,180,220,0)');
+        g.addColorStop(0.5, `rgba(140,180,220,${0.035 + wet * 0.05})`);
+        g.addColorStop(1, 'rgba(140,180,220,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, y - 72, w, 144);
+      }
+      const glints = Math.round(16 + wet * 10);
+      for (let i = 0; i < glints; i++) {
+        const gx = ((i * 173.3 + t * (22 + (i % 3) * 10)) % (w + 80)) - 40;
+        const gy = ((i * 97.7) % (h * 0.86)) + h * 0.07;
+        const shimmer = 0.55 + 0.45 * Math.sin(t * 2.2 + i * 1.7);
+        ctx.fillStyle = `rgba(170,210,240,${(0.07 + wet * 0.06) * shimmer})`;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, 22 + (i % 4) * 8, 2.5 + (i % 3), 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Storm lightning: flash and jagged bolt reveal the map
+    if (kind === 'storm') {
+      const flash = clamp(game.lightningFlash || 0, 0, 1);
+      if (flash > 0) {
+        const flicker = 0.72 + 0.28 * Math.sin(t * 62);
+        ctx.fillStyle = `rgba(190,215,255,${flash * flicker * 0.24})`;
+        ctx.fillRect(0, 0, w, h);
+        const bolt = game.lightningBolt;
+        if (bolt) {
+          const pts = [];
+          let x = bolt.x * w;
+          let y = 0;
+          const segs = 7;
+          const seeded = (n) => {
+            const v = Math.sin((bolt.seed + n * 17.3) * 12.9898) * 43758.5453;
+            return v - Math.floor(v);
+          };
+          for (let i = 0; i <= segs; i++) {
+            pts.push({ x, y });
+            x += (seeded(i * 2) - 0.5) * 76;
+            y += (h * 0.42) / segs;
+          }
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = `rgba(215,230,255,${0.78 * flash})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          pts.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255,255,255,${0.5 * flash})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
     ctx.restore();
@@ -2252,6 +2361,11 @@ export class Renderer {
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.restore();
+  }
+
+  weatherLampRadius(lamp, game) {
+    const mul = game?.weather?.lampMul ?? 1;
+    return lamp.r * mul;
   }
 
   lampPulse(lamp, t) {

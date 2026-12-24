@@ -47,6 +47,8 @@ import {
   perkPointsSpent,
   perkPointsAvailable,
   perkPrereqMet,
+  WEATHERS,
+  WEATHER_ORDER,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -220,6 +222,7 @@ export class UI {
     if (!DIFFICULTIES[this.deploy.difficultyId]) this.deploy.difficultyId = 'standard';
     if (!MAP_LIST.some((m) => m.id === this.deploy.mapId)) this.deploy.mapId = 'oldhouse';
     this.deploy.mutators = MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id));
+    this.deploy.weather = this.weatherForMap(this.deploy.mapId);
     this.currentTab = 'guns';
     this.shopOpen = false;
     this.pauseOpen = false;
@@ -451,6 +454,27 @@ export class UI {
     }
   }
 
+  weatherForMap(mapId) {
+    const saved = this.profile.mapWeather?.[mapId];
+    if (saved && WEATHERS[saved]) return saved;
+    const loadout = this.app?.loadout;
+    if (loadout && loadout.map === mapId && WEATHERS[loadout.weather]) return loadout.weather;
+    return 'clear';
+  }
+
+  setWeather(id) {
+    if (!WEATHERS[id]) return;
+    this.deploy.weather = id;
+    this.profile.mapWeather = { ...(this.profile.mapWeather || {}) };
+    this.profile.mapWeather[this.deploy.mapId] = id;
+    saveProfile(this.profile);
+    this.app.audio.ensure?.();
+    this.app.audio.setWeather?.(id);
+    this.app.audio.uiClick();
+    this.persistDeploy();
+    this.renderDeploy();
+  }
+
   // ================= Deploy / loadout =================
   initDeployScreen() {
     $id('btn-deploy').addEventListener('click', () => this.deployNow());
@@ -477,6 +501,7 @@ export class UI {
       difficulty: this.deploy.difficultyId,
       items,
       mode: this.deploy.mode,
+      weather: this.deploy.weather,
       coop: this.deploy.mode !== 'zombie' && this.deploy.mode !== 'bossrush' && !!this.deploy.coop,
       mutators: MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id)),
       role: ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE,
@@ -508,16 +533,19 @@ export class UI {
         bestTxt = rec ? (rec.victory ? 'SURVIVED' : `WAVE ${rec.wave}`) : 'NO RECORD';
       }
       const stars = '☠'.repeat(m.threat);
+      const mapWx = WEATHERS[this.weatherForMap(m.id)] || WEATHERS.clear;
       return `<button class="map-card ${this.deploy.mapId === m.id ? 'selected' : ''}" data-map="${m.id}" type="button">
         <div class="map-name">${esc(m.name)}</div>
         <div class="map-sub">${esc(m.subtitle)}</div>
         <div class="map-blurb">${esc(m.blurb)}</div>
+        <div class="map-weather" title="${esc(mapWx.effectDesc)}"><span>Weather</span> ${esc(mapWx.name)}</div>
         <div class="map-meta"><span class="threat">Threat ${stars}</span><span>Best: ${bestTxt}</span></div>
       </button>`;
     }).join('');
     mapCards.querySelectorAll('.map-card').forEach((card) => {
       card.addEventListener('click', () => {
         this.deploy.mapId = card.dataset.map;
+        this.deploy.weather = this.weatherForMap(this.deploy.mapId);
         this.app.audio.uiClick();
         this.renderDeploy();
       });
@@ -534,6 +562,21 @@ export class UI {
         this.renderDeploy();
       });
     });
+    // weather picker
+    const weatherPicker = $id('weather-picker');
+    const activeWeather = WEATHERS[this.deploy.weather] ? this.deploy.weather : 'clear';
+    if (this.deploy.weather !== activeWeather) this.deploy.weather = activeWeather;
+    weatherPicker.innerHTML = WEATHER_ORDER.map((id) => {
+      const w = WEATHERS[id];
+      const sel = activeWeather === id;
+      return `<button class="seg-btn weather-opt weather-${id} ${sel ? 'selected' : ''}" data-weather="${id}" type="button" aria-pressed="${sel ? 'true' : 'false'}">${esc(w.name)}<small>${esc(w.effect)}</small></button>`;
+    }).join('');
+    weatherPicker.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.setWeather(btn.dataset.weather));
+    });
+    const activeWeatherDef = WEATHERS[activeWeather] || WEATHERS.clear;
+    const weatherNote = $id('weather-note');
+    if (weatherNote) weatherNote.innerHTML = `<b>${esc(activeWeatherDef.name)}</b> — ${esc(activeWeatherDef.desc)} <b>Effect:</b> ${esc(activeWeatherDef.effectDesc)}`;
     // side / mode picker
     const modePicker = $id('mode-picker');
     const modes = [
@@ -578,17 +621,18 @@ export class UI {
     const slotCount = mapDef.slots.length;
     const spawnCount = mapDef.spawns.length;
     const coopLine = !isSoloOnly && this.deploy.coop ? ' <b>Local co-op on:</b> Player 2 joins with arrows / Right Shift / / / . / , / Right Ctrl, or a controller.' : '';
+    const weatherLine = ` <b>Weather — ${esc(activeWeatherDef.name)}:</b> ${esc(activeWeatherDef.desc)} <b>Effect:</b> ${esc(activeWeatherDef.effectDesc)}`;
     const subwayLine = mapDef.id === 'subway' ? ' <b>Hazard:</b> an express train periodically tears along the tracks between the platforms; warning strobes and a horn telegraph it, and anyone caught on the tracks is hurt. The Arsenal Crate is inside the central service room — win without entering it for map medals.' : '';
     const harborLine = mapDef.id === 'harbor' ? ' <b>Hazard:</b> a dockside gantry crane periodically swings a hanging container across the marked central lane; flashing warning strobes and a horn telegraph it, and anyone caught underneath is crushed. The Arsenal Crate is inside the dock warehouse.' : '';
     if (this.deploy.mode === 'zombie') {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.${subwayLine}${harborLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}`;
     } else if (this.deploy.mode === 'endless') {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${harborLine}${coopLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${coopLine}`;
     } else if (this.deploy.mode === 'bossrush') {
       const lineup = BOSS_RUSH_ROUNDS.map((r) => `${BOSSES[r.bossId]?.name || r.bossId} · ${BOSS_RUSH_MODIFIERS[r.modifier]?.name || r.modifier}`).join(' → ');
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Boss Rush</b>: ${BOSS_RUSH_ROUNDS.length} short timed rounds against The Butcher, Nightmare and Bonemesh, each twisted by a rotating modifier and backed by support zombies. Kill the boss before its timer runs out to clear the round — each kill is followed by a brief ${INTERMISSION_TIME}s intermission. Lose the boss timer or the whole squad and the gauntlet ends. Solo only; best clear times and rounds cleared are tracked per map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, XP ×${diff.xp}. Lineup: ${esc(lineup)}.${subwayLine}${harborLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Boss Rush</b>: ${BOSS_RUSH_ROUNDS.length} short timed rounds against The Butcher, Nightmare and Bonemesh, each twisted by a rotating modifier and backed by support zombies. Kill the boss before its timer runs out to clear the round — each kill is followed by a brief ${INTERMISSION_TIME}s intermission. Lose the boss timer or the whole squad and the gauntlet ends. Solo only; best clear times and rounds cleared are tracked per map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, XP ×${diff.xp}. Lineup: ${esc(lineup)}.${weatherLine}${subwayLine}${harborLine}`;
     } else {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${harborLine}${coopLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${coopLine}`;
     }
     this.renderLoadout();
   }
@@ -796,7 +840,9 @@ export class UI {
     const roleTag = activeRoleId ? ` · <b style="color:var(--gold-soft)">Role: ${esc(ROLES[activeRoleId].name)}</b>` : '';
     const activeMuts = this.activeMutators();
     const mutTag = activeMuts.length ? ` · <b style="color:var(--gold-soft)">Mutators: ${esc(activeMuts.map((id) => MUTATORS[id].name).join(', '))}</b> · XP ×${mutatorXpMultiplier(activeMuts).toFixed(2)}` : '';
-    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${roleTag}${mutTag}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
+    const weatherDef = WEATHERS[this.deploy.weather] || WEATHERS.clear;
+    const weatherTag = ` · <b style="color:var(--blue)">Weather: ${esc(weatherDef.name)}</b>`;
+    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${weatherTag}${roleTag}${mutTag}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
     $id('btn-deploy').disabled = false;
   }
 
@@ -903,10 +949,11 @@ export class UI {
     const coop = mode !== 'zombie' && mode !== 'bossrush' && !!this.deploy.coop;
     const mutators = mode === 'zombie' || coop ? [] : this.activeMutators();
     const role = ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE;
-    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop, mutators, role });
+    const weather = WEATHERS[this.deploy.weather] ? this.deploy.weather : 'clear';
+    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode, coop, mutators, role, weather });
     this.app.audio.ensure();
     this.app.audio.uiClick();
-    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode, coop, mutators, role });
+    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode, coop, mutators, role, weather });
   }
 
   // ================= Touch controls =================
@@ -1220,6 +1267,7 @@ export class UI {
     if (squadEyebrow) squadEyebrow.textContent = isZombie ? 'SURVIVORS' : 'SQUAD';
     this._orderSig = null;
     this._bountySig = null;
+    this._weatherSig = null;
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
       ? 'B · Evolution upgrades'
@@ -1365,6 +1413,7 @@ export class UI {
     this.updateBountyHud(game);
     this.updateMutatorHud(game);
     this.updateRoleHud(game);
+    this.updateWeatherHud(game);
     if (game.mode === 'zombie') {
       this.updateHudZombie(game);
       return;
@@ -1766,6 +1815,18 @@ export class UI {
       el.title = `${def.name} role — ${def.desc}`;
       el.className = `hud-role-chip role-${roleId}`;
     }
+  }
+
+  updateWeatherHud(game) {
+    const el = $id('hud-weather');
+    if (!el) return;
+    const id = game.weatherId && WEATHERS[game.weatherId] ? game.weatherId : 'clear';
+    if (this._weatherSig === id) return;
+    this._weatherSig = id;
+    const def = WEATHERS[id] || WEATHERS.clear;
+    el.classList.remove('hidden');
+    el.className = `hud-weather weather-${id}`;
+    el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${id === 'clear' ? '' : `<span class="hw-effect"> · ${esc(def.effect)}</span>`}</span>`;
   }
 
   updateMutatorHud(game) {
@@ -3356,11 +3417,15 @@ export class UI {
         mutHtml = `<div class="record-line mutator-line"${titleAttr}><span>Mutators</span><span>${esc(bits.join(' · ') || 'Recorded')}</span></div>`;
       }
     }
+    const rememberedWx = WEATHERS[p.mapWeather?.[m.id]] ? p.mapWeather[m.id] : 'clear';
+    const rememberedWxDef = WEATHERS[rememberedWx] || WEATHERS.clear;
+    const weatherRecordHtml = `<div class="record-line record-weather-line" title="${esc(rememberedWxDef.effectDesc)}"><span>Weather</span><span>${esc(rememberedWxDef.name)}</span></div>`;
     return `<div class="records-map-card ${detailed ? 'detailed' : ''}">
       <div class="records-map-head">
         <div><div class="records-map-name">${esc(m.name)}</div><div class="records-map-sub">${esc(m.subtitle)}</div></div>
         <span class="threat">${'☠'.repeat(m.threat)}</span>
       </div>
+      ${weatherRecordHtml}
       ${survHtml}
       ${endlessHtml}
       ${bossRushHtml}
@@ -3541,6 +3606,17 @@ export class UI {
       } else {
         roleBadge.classList.add('hidden');
         roleBadge.innerHTML = '';
+      }
+    }
+    const weatherBadge = $id('result-weather');
+    if (weatherBadge) {
+      const wDef = result.weather && WEATHERS[result.weather] ? WEATHERS[result.weather] : null;
+      if (wDef) {
+        weatherBadge.classList.remove('hidden');
+        weatherBadge.innerHTML = `<span class="result-weather-tag">Weather · ${esc(wDef.name)}</span><small>${esc(wDef.desc)} — ${esc(wDef.effectDesc)}</small>`;
+      } else {
+        weatherBadge.classList.add('hidden');
+        weatherBadge.innerHTML = '';
       }
     }
     const dailyEl = $id('result-daily');

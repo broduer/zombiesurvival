@@ -42,6 +42,7 @@ import {
   MUTATOR_ORDER,
   mutatorXpMultiplier,
   ROLES,
+  WEATHERS,
   getPerkEffects,
 } from './config.js';
 import {
@@ -119,7 +120,7 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, dailyDate, dailyCondition }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, weather, dailyDate, dailyCondition }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
@@ -149,6 +150,8 @@ export class Game {
     this.settings = { ...profile.settings };
     this.hooks = hooks || {};
     this.map = getMap(mapId);
+    this.weatherId = WEATHERS[weather] ? weather : 'clear';
+    this.weather = WEATHERS[this.weatherId];
     this.usedServiceRoom = false;
     const trainDef = this.map.train;
     this.train = trainDef
@@ -181,6 +184,11 @@ export class Game {
     this.realTime = 0;
     this.lastTs = 0;
     this.raf = 0;
+    this.lightningTimer = this.weather.lightning ? rand(1.2, 3.4) : 0;
+    this.lightningFlash = 0;
+    this.lightningBolt = null;
+    this.lightningStrikes = 0;
+    this.audio.setWeather?.(this.weatherId);
     this.hudAccum = 0;
     this.paused = false;
     this.destroyed = false;
@@ -1253,6 +1261,23 @@ export class Game {
     return this.wave > 0 && this.wave % 2 === 0;
   }
 
+  updateWeather(dt) {
+    const storm = !!(this.weather && this.weather.lightning);
+    if (this.lightningFlash > 0) {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * (storm ? 2.1 : 3.2));
+      if (this.lightningFlash <= 0) this.lightningBolt = null;
+    }
+    if (!storm || this.roundOver) return;
+    this.lightningTimer -= dt;
+    if (this.lightningTimer <= 0) {
+      this.lightningTimer = rand(4.2, 9.2);
+      this.lightningFlash = 1;
+      this.lightningStrikes++;
+      this.lightningBolt = { seed: Math.floor(rand(0, 100000)), x: rand(0.18, 0.82) };
+      this.audio.thunder?.(rand(0.25, 0.85));
+    }
+  }
+
   // ---------- Survivor role passives ----------
   updateRolePassives(dt) {
     if (this.mode !== 'survivor' || !this.role || this.roundOver) return;
@@ -1368,6 +1393,7 @@ export class Game {
   update(rawDt) {
     const dt = rawDt;
     this.time += dt;
+    this.updateWeather(dt);
     this.spawnTimer -= dt;
     for (const pl of this.players) pl.grenadeCd = Math.max(0, pl.grenadeCd - dt);
     this.turretSoundCd -= dt;
@@ -2306,7 +2332,7 @@ export class Game {
       return;
     }
     p.reloading = true;
-    p.reloadTotal = def.reload * p.mult.reloadMul;
+    p.reloadTotal = def.reload * p.mult.reloadMul * (this.weather?.reloadMul || 1);
     p.reloadTimer = p.reloadTotal;
     this.audio.reload();
   }
@@ -3854,6 +3880,8 @@ export class Game {
       if (z.slowTimer > 0) speed *= 0.6;
 
       const directLOS = targetD < 280 && this.hasLineOfSight(z.x, z.y, target.x, target.y);
+      const masked = this.weather?.maskedFootsteps || 0;
+      if (masked && !directLOS && targetD > 180) speed *= 1 - masked;
       let blockedSlot = null;
 
       if (directLOS && targetD > reach * 0.75) {
@@ -5002,6 +5030,9 @@ export class Game {
         mapName: this.map.name,
         difficulty: this.difficultyId,
         difficultyName: this.difficulty.name,
+        weather: this.weatherId,
+        weatherName: this.weather.name,
+        weatherEffect: this.weather.effectDesc,
         roundsCleared,
         roundsTotal: BOSS_RUSH_ROUNDS.length,
         rounds,
@@ -5051,6 +5082,9 @@ export class Game {
         mapName: this.map.name,
         difficulty: this.difficultyId,
         difficultyName: this.difficulty.name,
+        weather: this.weatherId,
+        weatherName: this.weather.name,
+        weatherEffect: this.weather.effectDesc,
         waveReached: this.wave,
         wavesSurvived: s.wavesSurvived,
         kills: s.kills,
@@ -5091,6 +5125,9 @@ export class Game {
         mapName: this.map.name,
         difficulty: this.difficultyId,
         difficultyName: this.difficulty.name,
+        weather: this.weatherId,
+        weatherName: this.weather.name,
+        weatherEffect: this.weather.effectDesc,
         waveReached: this.wave,
         wavesSurvived: s.wavesSurvived,
         survivorsInfected: infected,
@@ -5137,6 +5174,9 @@ export class Game {
       mapName: this.map.name,
       difficulty: this.difficultyId,
       difficultyName: this.difficulty.name,
+      weather: this.weatherId,
+      weatherName: this.weather.name,
+      weatherEffect: this.weather.effectDesc,
       waveReached: this.wave,
       wavesSurvived: s.wavesSurvived,
       kills: s.kills,

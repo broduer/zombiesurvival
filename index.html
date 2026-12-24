@@ -16,7 +16,10 @@
   <div id="game-layer" class="hidden" aria-hidden="true">
     <div id="hud-top">
       <div id="wave-hud" class="hud-card">
-        <div id="wave-state" class="eyebrow">PREPARATION</div>
+        <div class="wave-head">
+          <div id="wave-state" class="eyebrow">PREPARATION</div>
+          <div id="hud-weather" class="hud-weather hidden" aria-label="Weather"></div>
+        </div>
         <div id="wave-title" class="wave-title">Wave 0 / 6</div>
         <div class="timer-track"><div id="wave-timer-fill"></div></div>
         <div class="wave-meta">
@@ -231,6 +234,9 @@
           <div id="map-cards" class="map-cards"></div>
           <div class="section-label">DIFFICULTY</div>
           <div id="difficulty-picker" class="segmented"></div>
+          <div class="section-label">WEATHER <span class="muted">— pick the conditions for this map</span></div>
+          <div id="weather-picker" class="segmented weather-picker"></div>
+          <div id="weather-note" class="weather-note"></div>
           <div class="section-label">GAME MODE <span class="muted">— choose how you play</span></div>
           <div id="mode-picker" class="segmented mode-picker"></div>
           <div class="section-label">SURVIVOR ROLE <span class="muted">— solo Survivor / Endless / Boss Rush class</span></div>
@@ -309,6 +315,7 @@
             <li><b>Survivor roles:</b> pick a solo Survivor or Endless role before deploying — Assault (+25% weapon damage, extra starting ammo), Engineer (stronger boards, faster repairs, cheaper turrets, extra boards and turret kit), Medic (stronger heals, squad regeneration, extra medical charge) or Scout (+15% speed, shorter dash cooldown, extra ration). Your active role shows beside the squad HUD and on the result screen, and never changes Zombie mode or overwrites your unlocks.</li>
             <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completed days are stamped gold and today's result appears in the Records summary.</li>
             <li><b>Profile perks:</b> open PROFILE PERKS from the title screen to spend one perk point earned per profile level on permanent passive nodes across three branches — Survival (max health, damage resistance), Combat (weapon damage, reload speed) and Scavenging (starting points, scrap gain, XP gain). Each node has multiple ranks and later nodes unlock through prerequisites; active perks apply to Survivor, Endless, Zombie and Daily runs without changing loadout unlocks.</li>
+            <li><b>Weather variants:</b> each map has a selectable weather on the deployment screen — Clear, Rain, Fog, Ash and Storm — changing the lighting, fog density, rain or ash streaks, wet-floor sheen, lightning flashes and ambient sound. Each variant has a light gameplay effect: Rain masks footsteps, Fog shrinks the lamp radius, Ash slows reloads and Storm lightning briefly reveals the map. Your chosen weather is shown on the map card, in the deployment brief and HUD, and remembered per map in your profile for Records and result summaries.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -555,7 +562,7 @@
           </div>
         </div>
         <div id="records-view-records" class="records-view hidden">
-          <div class="section-label">PER-MAP RECORDS <span class="muted">— Survivor bests, Endless waves/time and Boss Rush clears by difficulty</span></div>
+          <div class="section-label">PER-MAP RECORDS <span class="muted">— Survivor bests, Endless waves/time, Boss Rush clears and remembered weather by difficulty</span></div>
           <div id="records-map-grid" class="records-map-grid"></div>
           <div class="records-note-card hud-card" id="records-zombie-mini"></div>
         </div>
@@ -583,6 +590,7 @@
         <h2 id="result-title" class="result-title">SURVIVORS WIN</h2>
         <p id="result-sub" class="result-sub"></p>
         <div id="result-role" class="result-role hidden"></div>
+        <div id="result-weather" class="result-weather hidden"></div>
         <div id="result-record" class="result-record hidden"></div>
         <div class="result-grid">
           <div class="hud-card result-stats" id="result-stats"></div>

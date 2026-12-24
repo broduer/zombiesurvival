@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
 import { MAP_LIST } from './maps.js';
-import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, getPerkEffects } from './config.js';
+import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
 
 class App {
@@ -71,7 +71,7 @@ class App {
     requestAnimationFrame(loop);
   }
 
-  startRun({ mapId, difficultyId, items, mode, coop, mutators, role, dailyDate }) {
+  startRun({ mapId, difficultyId, items, mode, coop, mutators, role, weather, dailyDate }) {
     const dailyKey = isDateKey(dailyDate) ? dailyDate : null;
     const daily = dailyKey ? getDailyChallenge(dailyKey) : null;
     if (daily) {
@@ -85,6 +85,8 @@ class App {
     }
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
+    const savedWeather = this.profile.mapWeather?.[mapId];
+    const cleanWeather = WEATHERS[weather] ? weather : WEATHERS[savedWeather] ? savedWeather : 'clear';
     const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : mode === 'bossrush' ? 'bossrush' : 'survivor';
     const cleanItems = Array.isArray(items) ? [...items] : [];
     const cleanCoop = cleanMode !== 'zombie' && cleanMode !== 'bossrush' && !!coop;
@@ -92,10 +94,10 @@ class App {
     const selectedRole = ROLES[role] ? role : null;
     const cleanRole = cleanMode !== 'zombie' && !cleanCoop ? selectedRole : null;
     if (!daily) {
-      this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole };
+      this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole, weather: cleanWeather };
       saveLoadout(this.loadout);
     }
-    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: cleanRole };
+    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: cleanRole, weather: cleanWeather };
     if (this.game) {
       this.game.destroy();
       this.game = null;
@@ -111,6 +113,7 @@ class App {
       mode: cleanMode === 'zombie' ? 'zombie' : 'survivor',
       endless: cleanMode === 'endless',
       bossRush: cleanMode === 'bossrush',
+      weather: cleanWeather,
       coop: cleanCoop,
       mutators: cleanMutators,
       role: cleanRole,
@@ -153,14 +156,16 @@ class App {
     if (run) {
       const mode =
         run.mode === 'zombie' ? 'zombie' : run.mode === 'endless' ? 'endless' : run.mode === 'bossrush' ? 'bossrush' : 'survivor';
+      const mapId = run.mapId || 'oldhouse';
       this.ui.deploy = {
-        mapId: run.mapId || 'oldhouse',
+        mapId,
         difficultyId: run.difficultyId || 'standard',
         mode,
         items: Array.isArray(run.items) ? [...run.items] : [],
         coop: mode !== 'zombie' && mode !== 'bossrush' && !!run.coop,
         mutators: Array.isArray(run.mutators) ? [...run.mutators] : [],
         role: ROLES[run.role] ? run.role : null,
+        weather: WEATHERS[run.weather] ? run.weather : this.ui.weatherForMap(mapId),
       };
     }
     this.ui.openDeploy();
@@ -171,6 +176,7 @@ class App {
       this.game.destroy();
       this.game = null;
     }
+    this.audio.setWeather?.('clear');
     this.input.setEnabled(false);
     this.input.endFrame();
     this.audio.setIntensity(0);
@@ -184,7 +190,10 @@ class App {
       this.game = null;
     }
     this.input.setEnabled(false);
+    this.audio.setWeather?.('clear');
     const profile = this.profile;
+    profile.mapWeather = profile.mapWeather || {};
+    if (result.weather && WEATHERS[result.weather]) profile.mapWeather[result.mapId] = result.weather;
     let dailyInfo = null;
     let dailyBonusXp = 0;
     if (isDateKey(result.dailyDate)) {
