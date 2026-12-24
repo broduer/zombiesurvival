@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
 import { MAP_LIST } from './maps.js';
-import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS } from './config.js';
+import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
 
 class App {
@@ -217,6 +217,8 @@ class App {
         bestStreak: streakInfo.bestStreak,
       };
     }
+    const perkFx = getPerkEffects(profile);
+    if (perkFx.xpMul !== 1) result.xp = Math.round(result.xp * perkFx.xpMul);
     result.daily = dailyInfo;
     result.xp += dailyBonusXp;
     const xpInfo = addXP(profile, result.xp);

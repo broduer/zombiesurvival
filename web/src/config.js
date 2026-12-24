@@ -1538,6 +1538,164 @@ export const ROLES = {
 };
 export const ROLE_ORDER = ['assault', 'engineer', 'medic', 'scout'];
 
+// ---------- Profile perk tree (permanent, account-wide passives) ----------
+export const PERK_BRANCHES = [
+  {
+    id: 'survival',
+    name: 'Survival',
+    desc: 'Tougher body, harder to put down.',
+    nodes: ['survival_vigor', 'survival_resilience'],
+  },
+  {
+    id: 'combat',
+    name: 'Combat',
+    desc: 'Hit harder and reload faster.',
+    nodes: ['combat_marksman', 'combat_quickhands'],
+  },
+  {
+    id: 'scavenging',
+    name: 'Scavenging',
+    desc: 'Start richer, salvage more, learn faster.',
+    nodes: ['scavenging_stash', 'scavenging_scrapper', 'scavenging_scholar'],
+  },
+];
+
+export const PERK_NODES = {
+  survival_vigor: {
+    id: 'survival_vigor',
+    branch: 'survival',
+    name: 'Vigor',
+    icon: 'heart',
+    desc: 'Harden your body against the night. Each rank raises your maximum health.',
+    maxRank: 3,
+    requires: null,
+    perRank: { maxHp: 10 },
+    effectText: (rank) => (rank > 0 ? `+${rank * 10} max health` : 'No bonus yet'),
+    nextText: (rank) => `+10 max health (total +${(rank + 1) * 10})`,
+  },
+  survival_resilience: {
+    id: 'survival_resilience',
+    branch: 'survival',
+    name: 'Resilience',
+    icon: 'shield',
+    desc: 'Shrug off blows that would drop anyone else.',
+    maxRank: 3,
+    requires: { id: 'survival_vigor', rank: 2 },
+    perRank: { dmgTaken: 0.06 },
+    effectText: (rank) => (rank > 0 ? `${Math.round(rank * 6)}% less damage taken` : 'No bonus yet'),
+    nextText: (rank) => `6% less damage taken (total ${(rank + 1) * 6}%)`,
+  },
+  combat_marksman: {
+    id: 'combat_marksman',
+    branch: 'combat',
+    name: 'Marksman',
+    icon: 'target',
+    desc: 'Every shot and swing lands with extra force.',
+    maxRank: 3,
+    requires: null,
+    perRank: { dmg: 0.06 },
+    effectText: (rank) => (rank > 0 ? `+${rank * 6}% weapon damage` : 'No bonus yet'),
+    nextText: (rank) => `+6% weapon damage (total +${(rank + 1) * 6}%)`,
+  },
+  combat_quickhands: {
+    id: 'combat_quickhands',
+    branch: 'combat',
+    name: 'Quick Hands',
+    icon: 'reload',
+    desc: 'Reload magazines faster between volleys.',
+    maxRank: 3,
+    requires: { id: 'combat_marksman', rank: 2 },
+    perRank: { reload: 0.1 },
+    effectText: (rank) => (rank > 0 ? `Reload ${rank * 10}% faster` : 'No bonus yet'),
+    nextText: (rank) => `Reload 10% faster (total ${(rank + 1) * 10}%)`,
+  },
+  scavenging_stash: {
+    id: 'scavenging_stash',
+    branch: 'scavenging',
+    name: 'Field Stash',
+    icon: 'coins',
+    desc: 'Stash extra points to spend before the first wave.',
+    maxRank: 3,
+    requires: null,
+    perRank: { startPoints: 30 },
+    effectText: (rank) => (rank > 0 ? `+${rank * 30} starting points` : 'No bonus yet'),
+    nextText: (rank) => `+30 starting points (total +${(rank + 1) * 30})`,
+  },
+  scavenging_scrapper: {
+    id: 'scavenging_scrapper',
+    branch: 'scavenging',
+    name: 'Scrapper',
+    icon: 'scrap',
+    desc: 'Squeeze more usable scrap out of everything you salvage.',
+    maxRank: 3,
+    requires: null,
+    perRank: { scrap: 0.15 },
+    effectText: (rank) => (rank > 0 ? `+${rank * 15}% scrap gain` : 'No bonus yet'),
+    nextText: (rank) => `+15% scrap gain (total +${(rank + 1) * 15}%)`,
+  },
+  scavenging_scholar: {
+    id: 'scavenging_scholar',
+    branch: 'scavenging',
+    name: 'Fast Learner',
+    icon: 'spark',
+    desc: 'Turn every hard-won lesson into more profile XP.',
+    maxRank: 3,
+    requires: { id: 'scavenging_scrapper', rank: 2 },
+    perRank: { xp: 0.05 },
+    effectText: (rank) => (rank > 0 ? `+${rank * 5}% XP gain` : 'No bonus yet'),
+    nextText: (rank) => `+5% XP gain (total +${(rank + 1) * 5}%)`,
+  },
+};
+
+export const PERK_NODE_ORDER = PERK_BRANCHES.flatMap((b) => b.nodes);
+
+export function perkRank(profile, nodeId) {
+  const node = PERK_NODES[nodeId];
+  if (!node) return 0;
+  const raw = profile?.perks?.[nodeId];
+  const rank = Number.isFinite(raw) ? Math.floor(raw) : 0;
+  return Math.max(0, Math.min(node.maxRank, rank));
+}
+
+export function perkPointsEarned(profile) {
+  return Math.max(0, Math.floor(Number(profile?.level) || 0));
+}
+
+export function perkPointsSpent(profile) {
+  return PERK_NODE_ORDER.reduce((sum, id) => sum + perkRank(profile, id), 0);
+}
+
+export function perkPointsAvailable(profile) {
+  return Math.max(0, perkPointsEarned(profile) - perkPointsSpent(profile));
+}
+
+export function perkPrereqMet(profile, nodeId) {
+  const node = PERK_NODES[nodeId];
+  if (!node) return false;
+  if (!node.requires) return true;
+  return perkRank(profile, node.requires.id) >= (node.requires.rank || 1);
+}
+
+export function getPerkEffects(profile) {
+  const fx = { maxHp: 0, dmgTakenMul: 1, dmgMul: 1, reloadMul: 1, startPoints: 0, scrapMul: 1, xpMul: 1 };
+  for (const id of PERK_NODE_ORDER) {
+    const node = PERK_NODES[id];
+    const rank = perkRank(profile, id);
+    if (!rank) continue;
+    const per = node.perRank || {};
+    if (per.maxHp) fx.maxHp += per.maxHp * rank;
+    if (per.dmgTaken) fx.dmgTakenMul *= Math.max(0.2, 1 - per.dmgTaken * rank);
+    if (per.dmg) fx.dmgMul *= 1 + per.dmg * rank;
+    if (per.reload) fx.reloadMul *= Math.max(0.2, 1 - per.reload * rank);
+    if (per.startPoints) fx.startPoints += per.startPoints * rank;
+    if (per.scrap) fx.scrapMul *= 1 + per.scrap * rank;
+    if (per.xp) fx.xpMul *= 1 + per.xp * rank;
+  }
+  fx.maxHp = Math.round(fx.maxHp);
+  fx.startPoints = Math.round(fx.startPoints);
+  return fx;
+}
+
 export const TIPS = [
   'Wooden boards buy time, not immortality. Layer a doorway before a wave starts.',
   'Zombies that cannot path around a barricade will tear it down. Watch for splinters.',

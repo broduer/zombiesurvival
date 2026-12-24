@@ -99,6 +99,7 @@ export function defaultProfile() {
     mutatorBest: {},
     medals: {},
     craftedVariants: {},
+    perks: {},
     daily: { days: {}, streak: 0, bestStreak: 0 },
     settings: {
       sfx: 0.75,
@@ -130,6 +131,7 @@ export function loadProfile() {
       mutatorBest: { ...(data.mutatorBest || {}) },
       medals: { ...(data.medals || {}) },
       craftedVariants: { ...(data.craftedVariants || {}) },
+      perks: { ...(data.perks || {}) },
       daily: {
         ...base.daily,
         ...dailyData,

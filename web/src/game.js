@@ -42,6 +42,7 @@ import {
   MUTATOR_ORDER,
   mutatorXpMultiplier,
   ROLES,
+  getPerkEffects,
 } from './config.js';
 import {
   clamp,
@@ -144,6 +145,7 @@ export class Game {
     this.difficulty = DIFFICULTIES[this.difficultyId];
     this.loadout = loadout;
     this.profile = profile;
+    this.perks = getPerkEffects(this.profile);
     this.settings = { ...profile.settings };
     this.hooks = hooks || {};
     this.map = getMap(mapId);
@@ -204,7 +206,7 @@ export class Game {
     this.bossRushSupportTimer = 0;
     this.bossRushTotalRounds = BOSS_RUSH_ROUNDS.length;
 
-    this.points = 0;
+    this.points = Math.max(0, Math.round(this.perks.startPoints || 0));
     this.pointsRemainder = 0;
     this.stats = {
       kills: 0,
@@ -568,6 +570,11 @@ export class Game {
     applyEffects(tool.effects);
     for (const tr of p.trinkets) applyEffects(TRINKETS[tr]?.effects);
     if (p.survivorRole) applyEffects(ROLES[p.survivorRole]?.effects);
+    const perks = this.perks || {};
+    if (perks.maxHp) mult.maxHp += perks.maxHp;
+    if (perks.dmgTakenMul && perks.dmgTakenMul !== 1) mult.dmgTakenMul *= perks.dmgTakenMul;
+    if (perks.dmgMul && perks.dmgMul !== 1) mult.dmgMul *= perks.dmgMul;
+    if (perks.reloadMul && perks.reloadMul !== 1) mult.reloadMul *= perks.reloadMul;
     const oldMax = p.hpMax;
     p.hpMax = 100 + mult.maxHp + (this.endless ? this.getEndlessHpBonus() : 0);
     p.mult = mult;
@@ -642,9 +649,10 @@ export class Game {
     const pd = this.getPlayableDef(classId);
     if (!pd) return null;
     const up = this.zombieUpgrades || {};
-    const hp = Math.max(1, Math.round(pd.def.hp + (up.toughness || 0) * 30));
+    const perkFx = this.perks || {};
+    const hp = Math.max(1, Math.round(pd.def.hp + (up.toughness || 0) * 30 + (perkFx.maxHp || 0)));
     const speed = pd.def.speed * (1 + (up.swiftness || 0) * 0.1);
-    const dmgMul = 1.4 * (1 + (up.ferocity || 0) * 0.2);
+    const dmgMul = 1.4 * (1 + (up.ferocity || 0) * 0.2) * (perkFx.dmgMul || 1);
     const cdMul = Math.max(0.4, 1 - (up.focus || 0) * 0.18);
     const pointsMul = 1 + (up.virulence || 0) * 0.25;
     const abilityCd = pd.ability ? pd.ability.cooldown * cdMul : 0;
@@ -2636,7 +2644,7 @@ export class Game {
     b.progress = b.target;
     this.stats.bountiesCompleted = (this.stats.bountiesCompleted || 0) + 1;
     const reward = b.reward || { points: 0, scrap: 0 };
-    const scrapMul = this.getMutatorScarcityMul();
+    const scrapMul = this.getMutatorScarcityMul() * (this.perks?.scrapMul || 1);
     if (reward.scrap) reward.scrap = Math.max(1, Math.round(reward.scrap * scrapMul));
     if (reward.points) this.addPoints(reward.points, undefined, undefined, true);
     if (reward.scrap) {
@@ -3175,6 +3183,7 @@ export class Game {
     if (this.roundOver) return;
     const survivorHit = opts.source === 'player' || opts.source === 'bot' || opts.source === 'turret';
     if (survivorHit && this.hasMutator('glass_cannon')) dmg *= this.getMutatorDamageMul();
+    if (survivorHit && z.isPlayerZombie && this.perks?.dmgTakenMul && this.perks.dmgTakenMul !== 1) dmg *= this.perks.dmgTakenMul;
     if (this.endless && (opts.source === 'player' || opts.source === 'bot' || opts.source === 'turret')) {
       dmg *= this.getEndlessDamageMul();
     }
@@ -3347,7 +3356,7 @@ export class Game {
   getScrapValue(def) {
     if (!def) return 0;
     const base = def.isVariant ? Math.max(6, Math.round((def.price || 40) / 4)) : Math.max(3, Math.round((def.price || def.worth || 15) / 5));
-    const mul = this.getMutatorScarcityMul();
+    const mul = this.getMutatorScarcityMul() * (this.perks?.scrapMul || 1);
     return mul === 1 ? base : Math.max(1, Math.round(base * mul));
   }
 

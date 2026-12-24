@@ -39,6 +39,14 @@ import {
   DEFAULT_ROLE,
   BOSS_RUSH_ROUNDS,
   BOSS_RUSH_MODIFIERS,
+  PERK_BRANCHES,
+  PERK_NODES,
+  PERK_NODE_ORDER,
+  perkRank,
+  perkPointsEarned,
+  perkPointsSpent,
+  perkPointsAvailable,
+  perkPrereqMet,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -143,6 +151,16 @@ function iconSvg(name) {
       return base + '<path d="M3 6h18v4H3zm2 6h5v7H5zm7 0h7v2h-7zm0 4h7v2h-7z"/></svg>';
     case 'scrap':
       return base + '<path d="M4 6l5 2-2 5 5-2 1 5 4-5 3 2-6 8-2-4-5 2 1-5-5 1z"/></svg>';
+    case 'heart':
+      return base + '<path d="M12 21s-7-4.6-9.2-8.8C1 8.7 3 5 6.6 5c2 0 3.4 1 4.4 2.4l1 1.4 1-1.4C14 6 15.4 5 17.4 5 21 5 23 8.7 21.2 12.2 19 16.4 12 21 12 21z"/></svg>';
+    case 'target':
+      return base + '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM11 0h2v5h-2zm0 19h2v5h-2zM0 11h5v2H0zm19 0h5v2h-5zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
+    case 'reload':
+      return base + '<path d="M12 4a8 8 0 1 0 7.5 5.2h-2.4A5.8 5.8 0 1 1 12 6.2V9l4.5-3.6L12 1.8z"/></svg>';
+    case 'coins':
+      return base + '<path d="M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zm-8 5.5C4 10.2 7.6 11.5 12 11.5s8-1.3 8-3V11c0 1.7-3.6 3-8 3s-8-1.3-8-3zm0 4C4 14.2 7.6 15.5 12 15.5s8-1.3 8-3V15c0 1.7-3.6 3-8 3s-8-1.3-8-3z"/></svg>';
+    case 'spark':
+      return base + '<path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>';
     case 'none':
       return base + '<path d="M5 12h14v2H5z"/></svg>';
     default:
@@ -215,6 +233,7 @@ export class UI {
     this._perkPadPrev = {};
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
+    this.perksFocus = null;
     this.squadRows = [];
     this.shopToastTimer = null;
     this.bannerTimer = null;
@@ -246,6 +265,7 @@ export class UI {
     this.initResult();
     this.initRecords();
     this.initDaily();
+    this.initProfilePerks();
     this.initTouch();
     this.initKeyboard();
     this.renderProfile();
@@ -3025,6 +3045,155 @@ export class UI {
       startBtn.innerHTML = 'START CHALLENGE <span class="arrow">→</span>';
       note.textContent = "One attempt only · all modifiers and rewards are fixed for today's seed.";
     }
+  }
+
+  // ================= Profile Perks =================
+  initProfilePerks() {
+    $id('btn-perks').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openPerks();
+    });
+    $id('perks-back').addEventListener('click', () => this.closePerks());
+  }
+
+  openPerks() {
+    this.perksFocus =
+      PERK_NODE_ORDER.find((id) => perkPrereqMet(this.profile, id) && perkRank(this.profile, id) < PERK_NODES[id].maxRank) ||
+      PERK_NODE_ORDER[0];
+    this.renderPerks();
+    this.showScreen('perks');
+    const el = $id('screen-perks');
+    if (el) el.scrollTop = 0;
+  }
+
+  closePerks() {
+    this.app.audio.uiClick();
+    this.showScreen('title');
+  }
+
+  renderPerks() {
+    const p = this.profile;
+    const earned = perkPointsEarned(p);
+    const spent = perkPointsSpent(p);
+    const points = perkPointsAvailable(p);
+    if (!PERK_NODES[this.perksFocus]) this.perksFocus = PERK_NODE_ORDER[0];
+
+    $id('perks-level').textContent = p.level;
+    $id('perks-level-title').textContent = levelTitle(p.level);
+    $id('perks-points').textContent = points;
+    $id('perks-points-sub').textContent = `${earned} earned · ${spent} spent · 1 point per profile level`;
+
+    const treeEl = $id('perks-tree');
+    treeEl.innerHTML = PERK_BRANCHES.map((branch) => {
+      const nodes = branch.nodes.map((id) => PERK_NODES[id]).filter(Boolean);
+      const parts = [];
+      nodes.forEach((node, idx) => {
+        const rank = perkRank(p, node.id);
+        const maxed = rank >= node.maxRank;
+        const unlocked = perkPrereqMet(p, node.id);
+        const focused = this.perksFocus === node.id;
+        const cls = [
+          'perk-node',
+          unlocked ? (maxed ? 'maxed' : 'unlocked') : 'locked',
+          focused ? 'focused' : '',
+          unlocked && !maxed && points > 0 ? 'can-buy' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const pips = Array.from({ length: node.maxRank }, (_, i) => `<span class="perk-pip ${i < rank ? 'on' : ''}"></span>`).join('');
+        parts.push(`<button class="${cls}" data-perk="${node.id}" type="button" aria-pressed="${focused ? 'true' : 'false'}">
+          <span class="perk-node-circle">${iconSvg(node.icon)}</span>
+          <span class="perk-node-name">${esc(node.name)}</span>
+          <span class="perk-node-pips" aria-label="Rank ${rank} of ${node.maxRank}">${pips}</span>
+          <span class="perk-node-effect">${esc(node.effectText(rank))}</span>
+        </button>`);
+        if (idx < nodes.length - 1) {
+          const next = nodes[idx + 1];
+          const gold = rank > 0 && perkPrereqMet(p, next.id);
+          parts.push(`<span class="perk-connector ${gold ? 'gold' : 'steel'}" aria-hidden="true"></span>`);
+        }
+      });
+      const spentBranch = nodes.reduce((sum, n) => sum + perkRank(p, n.id), 0);
+      const maxBranch = nodes.reduce((sum, n) => sum + n.maxRank, 0);
+      return `<div class="perk-branch perk-branch-${branch.id}">
+        <div class="perk-branch-head">
+          <div class="perk-branch-name">${esc(branch.name)}</div>
+          <div class="perk-branch-desc">${esc(branch.desc)}</div>
+          <div class="perk-branch-meta">${spentBranch} / ${maxBranch} ranks</div>
+        </div>
+        <div class="perk-branch-track">${parts.join('')}</div>
+      </div>`;
+    }).join('');
+    treeEl.querySelectorAll('.perk-node').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.perksFocus = btn.dataset.perk;
+        this.app.audio.uiClick();
+        this.renderPerks();
+      });
+    });
+
+    const node = PERK_NODES[this.perksFocus];
+    const branch = PERK_BRANCHES.find((b) => b.id === node.branch);
+    const rank = perkRank(p, node.id);
+    const maxed = rank >= node.maxRank;
+    const reqMet = perkPrereqMet(p, node.id);
+    const req = node.requires;
+    const reqNode = req ? PERK_NODES[req.id] : null;
+    const canBuy = !maxed && reqMet && points > 0;
+    let reqText = 'None';
+    if (reqNode) {
+      reqText = reqMet
+        ? `${reqNode.name} rank ${req.rank} — met`
+        : `${reqNode.name} rank ${req.rank} (currently ${perkRank(p, req.id)})`;
+    }
+    let btnLabel = 'SPEND 1 POINT';
+    if (maxed) btnLabel = 'MAX RANK REACHED';
+    else if (!reqMet) btnLabel = `LOCKED · NEEDS ${reqNode ? reqNode.name.toUpperCase() : 'PREREQUISITE'} RANK ${req.rank}`;
+    else if (points <= 0) btnLabel = 'NO PERK POINTS AVAILABLE';
+    const note = maxed
+      ? 'Fully ranked. This bonus is permanently active.'
+      : !reqMet
+        ? `Invest in ${reqNode?.name || 'the previous node'} to unlock this rank.`
+        : points > 0
+          ? 'Perks apply to every run — Survivor, Endless, Zombie and Daily.'
+          : 'Earn XP to reach your next profile level and gain another perk point.';
+    const detailEl = $id('perks-detail');
+    detailEl.className = `perks-detail hud-card perk-branch-${node.branch}`;
+    detailEl.innerHTML = `<div class="perk-detail-head">
+        <span class="perk-detail-icon">${iconSvg(node.icon)}</span>
+        <div class="perk-detail-title">
+          <div class="perk-detail-branch">${esc(branch?.name || node.branch)}</div>
+          <div class="perk-detail-name">${esc(node.name)}</div>
+          <div class="perk-detail-rank">Rank ${rank} / ${node.maxRank}</div>
+        </div>
+      </div>
+      <p class="perk-detail-desc">${esc(node.desc)}</p>
+      <div class="perk-detail-rows">
+        <div class="perk-detail-row"><span>Current effect</span><b>${esc(node.effectText(rank))}</b></div>
+        <div class="perk-detail-row"><span>Next rank</span><b>${esc(maxed ? 'Maximum rank reached' : node.nextText(rank))}</b></div>
+        <div class="perk-detail-row"><span>Prerequisite</span><b>${esc(reqText)}</b></div>
+        <div class="perk-detail-row"><span>Cost</span><b>${maxed ? '—' : '1 perk point'}</b></div>
+      </div>
+      <button id="perk-confirm" class="btn primary perk-confirm" type="button" ${canBuy ? '' : 'disabled'}>${esc(btnLabel)}</button>
+      <div class="perk-detail-note">${esc(note)}</div>`;
+    $id('perk-confirm').addEventListener('click', () => this.spendPerk(node.id));
+  }
+
+  spendPerk(nodeId) {
+    const p = this.profile;
+    const node = PERK_NODES[nodeId];
+    if (!node) return;
+    if (!perkPrereqMet(p, nodeId) || perkRank(p, nodeId) >= node.maxRank || perkPointsAvailable(p) <= 0) {
+      this.app.audio.deny?.();
+      return;
+    }
+    p.perks = { ...(p.perks || {}) };
+    p.perks[nodeId] = perkRank(p, nodeId) + 1;
+    saveProfile(p);
+    this.app.audio.buy?.();
+    this.renderPerks();
+    this.renderProfile();
   }
 
   // ================= Records & Medal Cabinet =================

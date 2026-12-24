@@ -188,6 +188,7 @@
         <div class="title-actions">
           <button id="btn-play" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
           <button id="btn-daily" class="btn ghost daily-btn" type="button">DAILY CHALLENGE</button>
+          <button id="btn-perks" class="btn ghost perks-btn" type="button">PROFILE PERKS</button>
           <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
           <button id="btn-records" class="btn ghost" type="button">RECORDS &amp; MEDALS</button>
           <button id="btn-settings" class="btn ghost" type="button">SETTINGS</button>
@@ -307,6 +308,7 @@
             <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points) and Scarce Supplies (half the scrap and pickups). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
             <li><b>Survivor roles:</b> pick a solo Survivor or Endless role before deploying — Assault (+25% weapon damage, extra starting ammo), Engineer (stronger boards, faster repairs, cheaper turrets, extra boards and turret kit), Medic (stronger heals, squad regeneration, extra medical charge) or Scout (+15% speed, shorter dash cooldown, extra ration). Your active role shows beside the squad HUD and on the result screen, and never changes Zombie mode or overwrites your unlocks.</li>
             <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completed days are stamped gold and today's result appears in the Records summary.</li>
+            <li><b>Profile perks:</b> open PROFILE PERKS from the title screen to spend one perk point earned per profile level on permanent passive nodes across three branches — Survival (max health, damage resistance), Combat (weapon damage, reload speed) and Scavenging (starting points, scrap gain, XP gain). Each node has multiple ranks and later nodes unlock through prerequisites; active perks apply to Survivor, Endless, Zombie and Daily runs without changing loadout unlocks.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -429,6 +431,36 @@
           <button id="btn-settings-done" class="btn primary" type="button">Done</button>
           <button id="btn-settings-reset" class="btn ghost danger" type="button">Reset all progress</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Daily Challenge -->
+    <!-- Profile Perks -->
+    <section id="screen-perks" class="screen">
+      <header class="screen-head">
+        <button id="perks-back" class="btn text back-btn" type="button">← BACK</button>
+        <div>
+          <div class="kicker">SURVIVOR PROFILE</div>
+          <h2>Profile Perks</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="perks-wrap">
+        <div class="perks-head-row">
+          <div class="perks-head-level">
+            <span class="perks-level-badge"><span>LV</span><b id="perks-level">1</b></span>
+            <div>
+              <div class="perks-head-title" id="perks-level-title">Novice</div>
+              <div class="perks-head-sub" id="perks-points-sub">1 earned · 0 spent · 1 point per profile level</div>
+            </div>
+          </div>
+          <div class="perks-head-points">
+            <span class="perks-points-label">Perk points available</span>
+            <span class="perks-points-value" id="perks-points">0</span>
+          </div>
+        </div>
+        <div class="perks-tree" id="perks-tree"></div>
+        <aside class="perks-detail hud-card" id="perks-detail"></aside>
       </div>
     </section>
 
