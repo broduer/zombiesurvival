@@ -73,7 +73,7 @@ class App {
   startRun({ mapId, difficultyId, items, mode }) {
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
-    const cleanMode = mode === 'zombie' ? 'zombie' : 'survivor';
+    const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : 'survivor';
     const cleanItems = Array.isArray(items) ? [...items] : [];
     this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode };
     saveLoadout(this.loadout);
@@ -90,7 +90,8 @@ class App {
       audio: this.audio,
       mapId,
       difficultyId,
-      mode: cleanMode,
+      mode: cleanMode === 'zombie' ? 'zombie' : 'survivor',
+      endless: cleanMode === 'endless',
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {
@@ -135,7 +136,7 @@ class App {
       this.ui.deploy = {
         mapId: run.mapId || 'oldhouse',
         difficultyId: run.difficultyId || 'standard',
-        mode: run.mode === 'zombie' ? 'zombie' : 'survivor',
+        mode: run.mode === 'zombie' ? 'zombie' : run.mode === 'endless' ? 'endless' : 'survivor',
         items: Array.isArray(run.items) ? [...run.items] : [],
       };
     }
@@ -167,7 +168,19 @@ class App {
     profile.totalKills = (profile.totalKills || 0) + (result.kills || 0);
     profile.totalPoints = (profile.totalPoints || 0) + result.pointsEarned;
     profile.bestWave = profile.bestWave || {};
-    if (result.mode !== 'zombie') {
+    if (result.mode === 'endless') {
+      profile.endlessBest = profile.endlessBest || {};
+      profile.endlessBest[result.mapId] = profile.endlessBest[result.mapId] || {};
+      const prev = profile.endlessBest[result.mapId][result.difficulty] || null;
+      const waves = result.wavesSurvived || 0;
+      const time = Math.round((result.time || 0) * 10) / 10;
+      const isRecord = !prev || waves > (prev.waves || 0) || (waves === (prev.waves || 0) && time > (prev.time || 0));
+      if (isRecord) {
+        profile.endlessBest[result.mapId][result.difficulty] = { waves, time };
+      }
+      const best = profile.endlessBest[result.mapId][result.difficulty];
+      result.endlessRecord = { newRecord: isRecord, best: { ...best }, previous: prev ? { ...prev } : null };
+    } else if (result.mode !== 'zombie') {
       const rec = profile.bestWave[result.mapId];
       const diffOrder = { standard: 1, hard: 2, nightmare: 3 };
       const better =

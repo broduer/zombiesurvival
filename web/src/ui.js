@@ -22,6 +22,9 @@ import {
   ZOMBIE_DEFAULT_CLASS,
   EVOLUTIONS,
   EVOLUTION_ORDER,
+  ENDLESS_PERKS,
+  ENDLESS_PERK_ORDER,
+  ENDLESS_PERK_INTERVAL,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -138,7 +141,7 @@ export class UI {
     this.deploy = {
       mapId: app.loadout.map || 'oldhouse',
       difficultyId: app.loadout.difficulty || app.profile.settings.difficulty || 'standard',
-      mode: app.loadout.mode === 'zombie' ? 'zombie' : 'survivor',
+      mode: app.loadout.mode === 'zombie' ? 'zombie' : app.loadout.mode === 'endless' ? 'endless' : 'survivor',
       items: Array.isArray(app.loadout.items) ? [...app.loadout.items] : ['crowbar', 'battleaxe_pistol', 'tool_barricade'],
     };
     if (!DIFFICULTIES[this.deploy.difficultyId]) this.deploy.difficultyId = 'standard';
@@ -374,8 +377,14 @@ export class UI {
     // Map cards
     const mapCards = $id('map-cards');
     mapCards.innerHTML = MAP_LIST.map((m) => {
-      const rec = this.profile.bestWave?.[m.id];
-      const bestTxt = rec ? (rec.victory ? 'SURVIVED' : `WAVE ${rec.wave}`) : 'NO RECORD';
+      let bestTxt;
+      if (this.deploy.mode === 'endless') {
+        const er = this.profile.endlessBest?.[m.id]?.[this.deploy.difficultyId];
+        bestTxt = er ? `W${er.waves} · ${formatTime(er.time)}` : 'NO RECORD';
+      } else {
+        const rec = this.profile.bestWave?.[m.id];
+        bestTxt = rec ? (rec.victory ? 'SURVIVED' : `WAVE ${rec.wave}`) : 'NO RECORD';
+      }
       const stars = '☠'.repeat(m.threat);
       return `<button class="map-card ${this.deploy.mapId === m.id ? 'selected' : ''}" data-map="${m.id}" type="button">
         <div class="map-name">${esc(m.name)}</div>
@@ -406,7 +415,8 @@ export class UI {
     // side / mode picker
     const modePicker = $id('mode-picker');
     const modes = [
-      { id: 'survivor', name: 'Survivor', blurb: 'Hold out for six waves with your squad.' },
+      { id: 'survivor', name: 'Survivor', blurb: 'Survive six waves with your squad.' },
+      { id: 'endless', name: 'Endless', blurb: 'No wave cap. Bosses rotate, perks every 3 waves.' },
       { id: 'zombie', name: 'Zombie', blurb: 'Lead the horde and turn all three survivors.' },
     ];
     modePicker.innerHTML = modes
@@ -426,6 +436,8 @@ export class UI {
     const spawnCount = mapDef.spawns.length;
     if (this.deploy.mode === 'zombie') {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.`;
+    } else if (this.deploy.mode === 'endless') {
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and the whole squad earns a stacking survivor perk every ${ENDLESS_PERK_INTERVAL} waves. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.`;
     } else {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.`;
     }
@@ -452,7 +464,8 @@ export class UI {
       btn.innerHTML = 'DEPLOY AS ZOMBIE <span class="arrow">→</span>';
       return;
     }
-    btn.innerHTML = 'DEPLOY <span class="arrow">→</span>';
+    const isEndless = this.deploy.mode === 'endless';
+    btn.innerHTML = isEndless ? 'DEPLOY ENDLESS <span class="arrow">→</span>' : 'DEPLOY <span class="arrow">→</span>';
     const items = this.deploy.items;
     const budget = startingWorth(this.profile.level);
     const used = items.reduce((sum, id) => sum + itemWorth(id), 0);
@@ -518,7 +531,10 @@ export class UI {
     // footer summary
     const mapName = MAP_LIST.find((m) => m.id === this.deploy.mapId)?.name || this.deploy.mapId;
     const diff = DIFFICULTIES[this.deploy.difficultyId];
-    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${NUMBER_OF_WAVES} waves · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
+    const modeLine = isEndless
+      ? `Endless Horde · no wave cap · perks every ${ENDLESS_PERK_INTERVAL} waves`
+      : `${NUMBER_OF_WAVES} waves`;
+    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
     $id('btn-deploy').disabled = false;
   }
 
@@ -553,7 +569,7 @@ export class UI {
     if (kind === 'tool' && id !== 'tool_none') items = items.filter((x) => x !== 'tool_none');
     this.deploy.items = items;
     this.app.audio.uiClick();
-    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items });
+    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode: this.deploy.mode });
     this.renderLoadout();
   }
 
@@ -598,7 +614,7 @@ export class UI {
       if (valid) {
         this.deploy.items = valid;
         this.renderLoadout();
-        saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items: valid });
+        saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items: valid, mode: this.deploy.mode });
         return;
       }
     }
@@ -621,7 +637,7 @@ export class UI {
       this.toast('Loadout is over budget', 'bad');
       return;
     }
-    const mode = this.deploy.mode === 'zombie' ? 'zombie' : 'survivor';
+    const mode = this.deploy.mode === 'zombie' ? 'zombie' : this.deploy.mode === 'endless' ? 'endless' : 'survivor';
     saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode });
     this.app.audio.ensure();
     this.app.audio.uiClick();
@@ -862,6 +878,7 @@ export class UI {
     document.body.classList.remove('menu-open');
     const isZombie = game.mode === 'zombie';
     document.body.classList.toggle('mode-zombie', isZombie);
+    document.body.classList.toggle('endless-mode', !!game.endless);
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
     if (squadEyebrow) squadEyebrow.textContent = isZombie ? 'SURVIVORS' : 'SQUAD';
     $id('shop-hint').innerHTML = isZombie ? 'B · Evolution upgrades' : 'Arsenal Crate nearby — press <kbd>B</kbd>';
@@ -884,12 +901,14 @@ export class UI {
     this._useLabel = null;
     this._chipSig = null;
     this._zChipSig = null;
+    this._perkSig = null;
     this._shopHint = null;
     this.lastHpPct = null;
     this.lastHpText = null;
     $id('prompt').classList.add('hidden');
     $id('progress-channel').classList.add('hidden');
     $id('spectate-note').classList.add('hidden');
+    $id('perk-list').classList.add('hidden');
     this.buildSquad(game);
     this.buildChips();
     // touch button visibility
@@ -949,6 +968,7 @@ export class UI {
     $id('game-layer').setAttribute('aria-hidden', 'true');
     document.body.classList.remove('playing');
     document.body.classList.remove('mode-zombie');
+    document.body.classList.remove('endless-mode');
     document.body.classList.add('menu-open');
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
     if (squadEyebrow) squadEyebrow.textContent = 'SQUAD';
@@ -967,13 +987,14 @@ export class UI {
     const isWave = game.phase === 'wave';
     const isPrep = game.phase === 'prep';
     const isInter = game.phase === 'intermission';
-    let stateTxt = 'PREPARATION';
+    const isEndless = !!game.endless;
+    let stateTxt = isEndless ? 'ENDLESS HORDE' : 'PREPARATION';
     let titleTxt = 'Get ready';
     let totalT = PREP_TIME;
     let fillCls = 'prep';
     if (isWave) {
-      stateTxt = 'WAVE ACTIVE';
-      titleTxt = `Wave ${game.wave} / ${NUMBER_OF_WAVES}`;
+      stateTxt = isEndless ? 'ENDLESS · WAVE ACTIVE' : 'WAVE ACTIVE';
+      titleTxt = isEndless ? `Wave ${game.wave}` : `Wave ${game.wave} / ${NUMBER_OF_WAVES}`;
       totalT = game.waveDuration || WAVE_LENGTHS[game.wave - 1] || 60;
       fillCls = '';
     } else if (isInter) {
@@ -982,8 +1003,8 @@ export class UI {
       totalT = INTERMISSION_TIME;
       fillCls = 'inter';
     } else if (game.phase === 'victory' || game.phase === 'defeat') {
-      stateTxt = game.phase === 'victory' ? 'VICTORY' : 'OVERRUN';
-      titleTxt = game.phase === 'victory' ? 'Survivors win' : 'The horde prevails';
+      stateTxt = isEndless ? 'ENDLESS RUN ENDED' : game.phase === 'victory' ? 'VICTORY' : 'OVERRUN';
+      titleTxt = isEndless ? 'Horde overrun' : game.phase === 'victory' ? 'Survivors win' : 'The horde prevails';
       totalT = 1;
       fillCls = 'inter';
     }
@@ -1053,11 +1074,39 @@ export class UI {
     if (game.healChannel) chips.push(['HEALING', 'warn']);
     if (p.invuln > 0) chips.push(['GHOSTED', '']);
     if (p.mult.regen > 0 && p.hurtTimer > 4 && p.hp < p.hpMax) chips.push(['REGEN', '']);
+    if (isEndless && touch) {
+      for (const id of ENDLESS_PERK_ORDER) {
+        const stacks = game.endlessPerks?.[id] || 0;
+        if (stacks > 0) chips.push([`${ENDLESS_PERKS[id].name.toUpperCase()} ×${stacks}`, '']);
+      }
+    }
     const chipSig = chips.map((c) => c[0] + c[1]).join('|');
     if (chipSig !== this._chipSig) {
       this._chipSig = chipSig;
       $id('status-chips').innerHTML = chips.map(([label, cls]) => `<span class="status-chip ${cls}">${label}</span>`).join('');
     }
+    // Endless survivor perks (desktop/tablet: dedicated strip under the squad list)
+    const perkEl = $id('perk-list');
+    if (isEndless && !touch) {
+      const parts = [];
+      ENDLESS_PERK_ORDER.forEach((id) => {
+        const stacks = game.endlessPerks?.[id] || 0;
+        if (stacks > 0) parts.push(`<span class="perk-chip"><b>${esc(ENDLESS_PERKS[id].name)}</b> ×${stacks}</span>`);
+      });
+      if (!game.roundOver) {
+        const nextWave = (Math.floor(game.wave / ENDLESS_PERK_INTERVAL) + 1) * ENDLESS_PERK_INTERVAL;
+        parts.push(`<span class="perk-next">Next perk: wave ${nextWave}</span>`);
+      }
+      const sig = parts.join('|');
+      if (sig !== this._perkSig) {
+        this._perkSig = sig;
+        perkEl.innerHTML = parts.join('');
+      }
+      perkEl.classList.toggle('hidden', parts.length === 0);
+    } else {
+      perkEl.classList.add('hidden');
+    }
+
     // inventory chips values
     const invVals = {
       boards: p.boards,
@@ -1862,8 +1911,38 @@ export class UI {
     this.unbindGame();
     this.showScreen('result');
     const title = $id('result-title');
+    const recordEl = $id('result-record');
     let stats;
-    if (result.mode === 'zombie') {
+    if (result.mode === 'endless') {
+      const rec = result.endlessRecord || { newRecord: false, best: { waves: result.wavesSurvived, time: result.time }, previous: null };
+      title.textContent = rec.newRecord ? 'NEW ENDLESS RECORD' : 'ENDLESS HORDE OVERRUN';
+      title.classList.toggle('defeat', !rec.newRecord);
+      $id('result-kicker').textContent = 'AFTER ACTION REPORT · ENDLESS HORDE';
+      $id('result-sub').textContent = `The squad held ${result.mapName} (${result.difficultyName}) for ${formatTime(result.time)} and ${result.wavesSurvived} full wave${result.wavesSurvived === 1 ? '' : 's'} before being overrun on wave ${result.waveReached}.`;
+      recordEl.classList.remove('hidden');
+      recordEl.classList.toggle('new-record', !!rec.newRecord);
+      const prevTxt = rec.newRecord && rec.previous
+        ? `<div class="record-prev">Previous best: ${rec.previous.waves} waves survived · ${formatTime(rec.previous.time)}</div>`
+        : '';
+      recordEl.innerHTML = `<div class="record-head"><span class="record-tag ${rec.newRecord ? 'new' : ''}">${rec.newRecord ? 'NEW RECORD' : 'PERSONAL BEST'}</span><span>${esc(result.mapName)} · ${esc(result.difficultyName)}</span></div>
+        <div class="record-main">${rec.best.waves} waves survived <span>·</span> ${formatTime(rec.best.time)}</div>${prevTxt}`;
+      const perkSummary = ENDLESS_PERK_ORDER.filter((id) => (result.perks?.[id] || 0) > 0)
+        .map((id) => `${ENDLESS_PERKS[id].name} ×${result.perks[id]}`)
+        .join(', ') || 'None yet';
+      stats = [
+        ['Waves survived', result.wavesSurvived],
+        ['Wave reached', result.waveReached],
+        ['Time survived', formatTime(result.time)],
+        ['Kills', result.kills],
+        ['Bosses slain', result.bossKills],
+        ['Points earned', result.pointsEarned],
+        ['Damage dealt', Math.round(result.damageDealt).toLocaleString('en-US')],
+        ['Accuracy', `${Math.round(result.accuracy * 100)}%`],
+        ['Boards built', result.boardsBuilt],
+        ['Perks earned', perkSummary],
+      ];
+    } else if (result.mode === 'zombie') {
+      recordEl.classList.add('hidden');
       title.textContent = result.victory ? 'OUTBREAK COMPLETE' : 'SURVIVORS HOLD';
       title.classList.toggle('defeat', !result.victory);
       $id('result-kicker').textContent = result.victory
@@ -1883,6 +1962,7 @@ export class UI {
         ['Time elapsed', formatTime(result.time)],
       ];
     } else {
+      recordEl.classList.add('hidden');
       title.textContent = result.victory ? 'SURVIVORS WIN' : 'OVERRUN';
       title.classList.toggle('defeat', !result.victory);
       $id('result-kicker').textContent = result.victory ? 'AFTER ACTION REPORT · EXTRACTION COMPLETE' : 'AFTER ACTION REPORT · SIGNAL LOST';

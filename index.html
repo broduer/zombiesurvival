@@ -34,6 +34,7 @@
     <div id="squad-panel" class="hud-card">
       <div class="eyebrow">SQUAD</div>
       <div id="squad-list"></div>
+      <div id="perk-list" class="perk-list hidden"></div>
     </div>
 
     <div id="minimap-wrap" class="hud-card">
@@ -173,7 +174,7 @@
           <div id="map-cards" class="map-cards"></div>
           <div class="section-label">DIFFICULTY</div>
           <div id="difficulty-picker" class="segmented"></div>
-          <div class="section-label">SIDE <span class="muted">— hold the line or lead the horde</span></div>
+          <div class="section-label">GAME MODE <span class="muted">— choose how you play</span></div>
           <div id="mode-picker" class="segmented mode-picker"></div>
           <div id="map-brief" class="map-brief"></div>
         </div>
@@ -231,6 +232,7 @@
             <li><b>Waves:</b> zombies spawn from the edges and inside far rooms, drawn to the nearest human by scent. Boarded doorways slow them down — or make them tear at your boards.</li>
             <li><b>Turning:</b> a downed survivor rises as a zombie. Fallen squadmates rejoin at the next intermission, and so do you if anyone is left.</li>
             <li><b>Bosses:</b> wave 3, 5 and 6 bring The Butcher, Nightmare and Bonemesh.</li>
+            <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, and the squad stacks a new survivor perk every three waves. Records are tracked separately per map and difficulty.</li>
           </ul>
         </article>
         <article class="hud-card help-card">
@@ -356,6 +358,7 @@
         <div id="result-kicker" class="kicker">AFTER ACTION REPORT</div>
         <h2 id="result-title" class="result-title">SURVIVORS WIN</h2>
         <p id="result-sub" class="result-sub"></p>
+        <div id="result-record" class="result-record hidden"></div>
         <div class="result-grid">
           <div class="hud-card result-stats" id="result-stats"></div>
           <div class="hud-card result-medals">

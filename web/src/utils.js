@@ -93,6 +93,7 @@ export function defaultProfile() {
     totalKills: 0,
     totalPoints: 0,
     bestWave: {},
+    endlessBest: {},
     settings: {
       sfx: 0.75,
       music: 0.45,
@@ -116,6 +117,7 @@ export function loadProfile() {
       ...base,
       ...data,
       bestWave: { ...(data.bestWave || {}) },
+      endlessBest: { ...(data.endlessBest || {}) },
       settings: { ...base.settings, ...(data.settings || {}) },
     };
   } catch (err) {

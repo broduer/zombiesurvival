@@ -29,6 +29,9 @@ import {
   ZOMBIE_INFECT_POINTS,
   ZOMBIE_RESPAWN_TIME,
   EVOLUTIONS,
+  ENDLESS_PERK_INTERVAL,
+  ENDLESS_PERKS,
+  ENDLESS_PERK_ORDER,
 } from './config.js';
 import {
   clamp,
@@ -97,12 +100,15 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
     this.mapId = mapId;
     this.mode = mode === 'zombie' ? 'zombie' : 'survivor';
+    this.endless = this.mode === 'survivor' && !!endless;
+    this.endlessPerks = { fury: 0, fortitude: 0, swift: 0, scavenger: 0 };
+    this.endlessPerkCycleIndex = 0;
     this.difficultyId = difficultyId in DIFFICULTIES ? difficultyId : 'standard';
     this.difficulty = DIFFICULTIES[this.difficultyId];
     this.loadout = loadout;
@@ -325,6 +331,7 @@ export class Game {
         jacketColor: bd.jacketColor,
         hairColor: bd.hairColor,
         role: bd.role,
+        baseHp: botHp,
         weaponVisual: roleWeapon,
         botWeapon: roleWeapon,
         attackDelay: roleWeapon.class === 'melee' ? 0.72 : roleWeapon.delay,
@@ -422,7 +429,7 @@ export class Game {
     applyEffects(tool.effects);
     for (const tr of p.trinkets) applyEffects(TRINKETS[tr]?.effects);
     const oldMax = p.hpMax;
-    p.hpMax = 100 + mult.maxHp;
+    p.hpMax = 100 + mult.maxHp + (this.endless ? this.getEndlessHpBonus() : 0);
     p.mult = mult;
     if (initial) {
       p.hp = p.hpMax;
@@ -961,6 +968,64 @@ export class Game {
     }
   }
 
+  // ---------- Endless Horde helpers ----------
+  getWavePressure(wave) {
+    if (wave <= WAVE_PRESSURE.length) return WAVE_PRESSURE[wave - 1];
+    const last = WAVE_PRESSURE[WAVE_PRESSURE.length - 1];
+    const extra = wave - WAVE_PRESSURE.length;
+    return { budget: last.budget + extra * 1.15, cap: Math.min(66, last.cap + extra * 4) };
+  }
+
+  getWaveLength(wave) {
+    if (wave <= WAVE_LENGTHS.length) return WAVE_LENGTHS[wave - 1];
+    return WAVE_LENGTHS[WAVE_LENGTHS.length - 1];
+  }
+
+  getBossForWave(wave) {
+    if (!this.endless) return WAVE_BOSSES[wave] || null;
+    if (wave <= NUMBER_OF_WAVES) return WAVE_BOSSES[wave] || null;
+    const extra = wave - NUMBER_OF_WAVES - 1;
+    if (extra % 2 !== 0) return null;
+    const cycle = ['butcher', 'nightmare', 'bonemesh'];
+    return cycle[(extra / 2) % cycle.length];
+  }
+
+  getEndlessDamageMul() {
+    return 1 + (this.endlessPerks?.fury || 0) * 0.12;
+  }
+
+  getEndlessSpeedMul() {
+    return 1 + (this.endlessPerks?.swift || 0) * 0.08;
+  }
+
+  getEndlessPointsMul() {
+    return 1 + (this.endlessPerks?.scavenger || 0) * 0.15;
+  }
+
+  getEndlessHpBonus() {
+    return (this.endlessPerks?.fortitude || 0) * 20;
+  }
+
+  grantEndlessPerk() {
+    if (!this.endless) return null;
+    const key = ENDLESS_PERK_ORDER[this.endlessPerkCycleIndex % ENDLESS_PERK_ORDER.length];
+    this.endlessPerkCycleIndex++;
+    this.endlessPerks[key] = (this.endlessPerks[key] || 0) + 1;
+    const def = ENDLESS_PERKS[key];
+    if (key === 'fortitude') {
+      this.recomputeMultipliers(false);
+      for (const h of this.humans) {
+        if (h.isPlayer) continue;
+        const base = h.baseHp || h.hpMax;
+        const newMax = Math.round(base * (1 + (this.endlessPerks.fortitude || 0) * 0.15));
+        const delta = newMax - h.hpMax;
+        h.hpMax = newMax;
+        if (h.alive && delta > 0) h.hp = Math.min(h.hpMax, h.hp + delta);
+      }
+    }
+    return { key, name: def.name, desc: def.desc, stacks: this.endlessPerks[key] };
+  }
+
   // ---------- Main loop ----------
   start() {
     this.lastTs = 0;
@@ -1141,14 +1206,14 @@ export class Game {
     this.phaseTime -= dt;
 
     // Boss trigger around the halfway point of boss waves
-    const bossId = WAVE_BOSSES[this.wave];
+    const bossId = this.getBossForWave(this.wave);
     if (this.mode === 'survivor' && bossId && !this.bossSpawned && this.phaseTime <= this.waveDuration * 0.7 && this.getAliveHumans().length > 0) {
       this.bossSpawned = true;
       this.spawnBoss(bossId);
     }
 
     // Horde spawner
-    const pressure = WAVE_PRESSURE[this.wave - 1] || WAVE_PRESSURE[WAVE_PRESSURE.length - 1];
+    const pressure = this.getWavePressure(this.wave);
     const cap = Math.round(pressure.cap * (this.mode === 'zombie' ? 1 : this.difficulty.cap));
     const budget = pressure.budget * (this.mode === 'zombie' ? 1 : this.difficulty.spawn);
     this.spawnCredit = Math.min(budget * 2.2, this.spawnCredit + budget * dt);
@@ -1183,10 +1248,10 @@ export class Game {
   }
 
   startWave(waveNum) {
-    if (waveNum > NUMBER_OF_WAVES) return;
+    if (waveNum > NUMBER_OF_WAVES && !this.endless) return;
     this.wave = waveNum;
     this.phase = 'wave';
-    this.waveDuration = WAVE_LENGTHS[waveNum - 1] || 60;
+    this.waveDuration = this.getWaveLength(waveNum);
     this.phaseTime = this.waveDuration;
     this.spawnCredit = 4 + waveNum * 1.4;
     this.spawnTimer = 0.4;
@@ -1210,15 +1275,22 @@ export class Game {
       .filter((z) => z.minWave === waveNum)
       .map((z) => z.name);
     let sub = '';
-    if (waveNum === 1) {
+    let title = `WAVE ${waveNum} / ${NUMBER_OF_WAVES}`;
+    if (this.endless) {
+      title = `ENDLESS WAVE ${waveNum}`;
+      sub = `Hold out for ${this.waveDuration}s · Escalating pressure`;
+      if (waveNum === 1) sub += ` · Survivor perk every ${ENDLESS_PERK_INTERVAL} waves`;
+      if (newThreats.length) sub += ` · New threats: ${newThreats.join(', ')}`;
+      if (this.getBossForWave(waveNum)) sub += ' · Boss detected';
+    } else if (waveNum === 1) {
       sub = `Hold out for ${this.waveDuration}s · New threats: ${newThreats.join(', ')}`;
     } else if (newThreats.length) {
       sub = `Hold out for ${this.waveDuration}s · New threats: ${newThreats.join(', ')}`;
     } else {
       sub = `Hold out for ${this.waveDuration}s`;
     }
-    if (WAVE_BOSSES[waveNum]) sub += ' · Boss detected';
-    this.hooks.banner?.(`WAVE ${waveNum} / ${NUMBER_OF_WAVES}`, sub, 'wave');
+    if (!this.endless && WAVE_BOSSES[waveNum]) sub += ' · Boss detected';
+    this.hooks.banner?.(title, sub, 'wave');
     this.hooks.notify?.(`Wave ${waveNum} has begun!`, 'red');
   }
 
@@ -1264,8 +1336,12 @@ export class Game {
     const bonus = 8 + (this.wave - 1) * 2;
     this.addPoints(bonus, this.player.x, this.player.y - 20, true);
     this.audio.waveCleared();
+    let perkInfo = null;
+    if (this.endless && this.wave % ENDLESS_PERK_INTERVAL === 0) {
+      perkInfo = this.grantEndlessPerk();
+    }
 
-    if (this.wave >= NUMBER_OF_WAVES) {
+    if (!this.endless && this.wave >= NUMBER_OF_WAVES) {
       const alive = this.getAliveHumans();
       this.endRound(alive.length > 0);
       return;
@@ -1275,12 +1351,29 @@ export class Game {
     this.audio.setIntensity(0.22);
     this.reviveSquad();
     this.flowDirty = true;
-    this.hooks.banner?.(
-      `WAVE ${this.wave} SURVIVED`,
-      `+${bonus} bonus points · Catch your breath, re-arm, and repair`,
-      'clear'
-    );
-    this.hooks.notify?.(`Wave ${this.wave} cleared! +${bonus} points`, 'gold');
+    if (this.endless) {
+      const perkText = perkInfo
+        ? ` · Perk earned: ${perkInfo.name} ×${perkInfo.stacks} (${perkInfo.desc})`
+        : ` · Endless continues — next perk after wave ${Math.ceil((this.wave + 1) / ENDLESS_PERK_INTERVAL) * ENDLESS_PERK_INTERVAL}`;
+      this.hooks.banner?.(
+        `ENDLESS WAVE ${this.wave} SURVIVED`,
+        `+${bonus} bonus points${perkText}`,
+        'clear'
+      );
+      this.hooks.notify?.(
+        perkInfo
+          ? `Wave ${this.wave} cleared! +${bonus} points · ${perkInfo.name} perk earned (×${perkInfo.stacks})`
+          : `Wave ${this.wave} cleared! +${bonus} points`,
+        'gold'
+      );
+    } else {
+      this.hooks.banner?.(
+        `WAVE ${this.wave} SURVIVED`,
+        `+${bonus} bonus points · Catch your breath, re-arm, and repair`,
+        'clear'
+      );
+      this.hooks.notify?.(`Wave ${this.wave} cleared! +${bonus} points`, 'gold');
+    }
   }
 
   skipPhase() {
@@ -1558,7 +1651,7 @@ export class Game {
     // Movement
     const move = input.getMoveVector();
     p.moving = move.len > 0.08;
-    let speed = HUMAN_SPEED * p.mult.speedMul;
+    let speed = HUMAN_SPEED * p.mult.speedMul * (this.endless ? this.getEndlessSpeedMul() : 1);
     if (p.slowTimer > 0) speed *= 0.7;
     if (this.healChannel) speed *= 0.55;
     if (this.boardChannel) speed *= 0.4;
@@ -2075,6 +2168,7 @@ export class Game {
   }
 
   updateBot(bot, dt) {
+    const endlessSpd = this.endless ? this.getEndlessSpeedMul() : 1;
     if (!bot.alive) {
       if (bot.status === 'down') {
         bot.turnTimer -= dt;
@@ -2127,7 +2221,7 @@ export class Game {
         } else if (d > 44 && d < 150) {
           const homeDist = Math.hypot(bot.x - bot.homeX, bot.y - bot.homeY);
           if (homeDist < 95) {
-            const speed = 138;
+            const speed = 138 * endlessSpd;
             const dx = Math.cos(bot.aimAngle) * speed * dt;
             const dy = Math.sin(bot.aimAngle) * speed * dt;
             this.moveCircle(bot, dx, dy, bot.radius);
@@ -2136,7 +2230,7 @@ export class Game {
             const hx = bot.homeX - bot.x;
             const hy = bot.homeY - bot.y;
             const hd = Math.hypot(hx, hy) || 1;
-            this.moveCircle(bot, (hx / hd) * 130 * dt, (hy / hd) * 130 * dt, bot.radius);
+            this.moveCircle(bot, (hx / hd) * 130 * endlessSpd * dt, (hy / hd) * 130 * endlessSpd * dt, bot.radius);
             moving = true;
           }
         }
@@ -2152,7 +2246,7 @@ export class Game {
           const dy = py - bot.y;
           const distP = Math.hypot(dx, dy);
           if (distP > 4) {
-            const speed = 128;
+            const speed = 128 * endlessSpd;
             this.moveCircle(bot, (dx / distP) * speed * dt, (dy / distP) * speed * dt, bot.radius);
             moving = true;
           }
@@ -2197,7 +2291,7 @@ export class Game {
       const d = Math.hypot(dx, dy);
       if (d > 18) {
         const ang = Math.atan2(dy, dx);
-        const speed = 118;
+        const speed = 118 * endlessSpd;
         this.moveCircle(bot, Math.cos(ang) * speed * dt, Math.sin(ang) * speed * dt, bot.radius);
         bot.aimAngle = approachAngle(bot.aimAngle, ang, dt * 8);
         moving = true;
@@ -2324,6 +2418,9 @@ export class Game {
   damageZombie(z, dmg, opts = {}) {
     if (!z || z.dead) return;
     if (this.roundOver) return;
+    if (this.endless && (opts.source === 'player' || opts.source === 'bot' || opts.source === 'turret')) {
+      dmg *= this.getEndlessDamageMul();
+    }
     z.hp -= dmg;
     z.hitFlash = 0.1;
     if (z.isPlayerZombie) {
@@ -2475,7 +2572,8 @@ export class Game {
 
   // ---------- Points / shop ----------
   addPoints(amount, x, y, silent = false) {
-    const whole = Math.max(0, Math.round(amount));
+    const scaled = this.endless ? amount * this.getEndlessPointsMul() : amount;
+    const whole = Math.max(0, Math.round(scaled));
     if (whole <= 0) return;
     this.points += whole;
     this.stats.pointsEarned += whole;
@@ -3765,6 +3863,47 @@ export class Game {
   buildResult() {
     const victory = this.endVictory;
     const s = this.stats;
+    if (this.endless) {
+      const accuracy = s.bulletsFired > 0 ? Math.min(1, s.bulletsHit / s.bulletsFired) : 0;
+      const medals = [];
+      if (s.kills >= 25) medals.push({ id: 'butcher', ...MEDALS.butcher });
+      if (s.boardsBuilt + s.repairs >= 10) medals.push({ id: 'architect', ...MEDALS.architect });
+      if (s.bossKills >= 1) medals.push({ id: 'boss_slayer', ...MEDALS.boss_slayer });
+      if (accuracy >= 0.45 && s.bulletsFired >= 30) medals.push({ id: 'sharpshooter', ...MEDALS.sharpshooter });
+      if (s.wavesSurvived >= 10) medals.push({ id: 'outlast', ...MEDALS.outlast });
+      const baseXP =
+        s.kills * 2 +
+        s.wavesSurvived * 26 +
+        s.bossKills * 45 +
+        Math.floor(s.pointsEarned * 0.12);
+      const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp));
+      return {
+        mode: 'endless',
+        victory: false,
+        mapId: this.map.id,
+        mapName: this.map.name,
+        difficulty: this.difficultyId,
+        difficultyName: this.difficulty.name,
+        waveReached: this.wave,
+        wavesSurvived: s.wavesSurvived,
+        kills: s.kills,
+        bossKills: s.bossKills,
+        damageDealt: Math.round(s.damageDealt),
+        pointsEarned: s.pointsEarned,
+        pointsSpent: s.pointsSpent,
+        boardsBuilt: s.boardsBuilt,
+        repairs: s.repairs,
+        accuracy,
+        bulletsFired: s.bulletsFired,
+        bulletsHit: s.bulletsHit,
+        timesTurned: s.timesTurned,
+        botsTurned: s.botsTurned,
+        time: this.time,
+        perks: { ...this.endlessPerks },
+        medals,
+        xp,
+      };
+    }
     if (this.mode === 'zombie') {
       const infected = s.survivorsInfected || 0;
       const medals = [];

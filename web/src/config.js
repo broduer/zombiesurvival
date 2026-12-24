@@ -928,7 +928,34 @@ export const MEDALS = {
   outbreak: { name: 'Outbreak', desc: 'Turned every AI survivor before wave six ended.' },
   predator: { name: 'Predator', desc: 'Personally infected all three survivors in a single run.' },
   relentless: { name: 'Relentless', desc: 'Won as the horde without your zombie being destroyed.' },
+  outlast: { name: 'Outlast', desc: 'Survived ten or more waves in Endless Horde.' },
 };
+
+// ---------- Endless Horde mode ----------
+export const ENDLESS_PERK_INTERVAL = 3;
+export const ENDLESS_PERKS = {
+  fury: {
+    id: 'fury',
+    name: 'Fury',
+    desc: '+12% weapon and melee damage for the whole squad per stack.',
+  },
+  fortitude: {
+    id: 'fortitude',
+    name: 'Fortitude',
+    desc: '+20 maximum health for you and +15% maximum health for the squad per stack.',
+  },
+  swift: {
+    id: 'swift',
+    name: 'Swift',
+    desc: '+8% movement speed for you and the squad per stack.',
+  },
+  scavenger: {
+    id: 'scavenger',
+    name: 'Scavenger',
+    desc: '+15% points earned per stack.',
+  },
+};
+export const ENDLESS_PERK_ORDER = ['fury', 'fortitude', 'swift', 'scavenger'];
 
 // ---------- Playable Zombie Mode ----------
 export const ZOMBIE_POINTS_PER_DAMAGE = 1 / 4;
