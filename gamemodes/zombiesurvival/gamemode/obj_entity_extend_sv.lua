@@ -7,8 +7,21 @@ function meta:SetCollisionGroup(g)
 	o(self, g)
 end]]
 
+--[[
+	From the Garry's Mod Wiki (https://wiki.facepunch.com/gmod/Entity:GetSaveTable):
+
+	It is highly recommended to use Entity:GetInternalVariable for retrieving a single
+	key of the save table for performance reasons.
+--]]
+
 function meta:IsDoorLocked()
-	return self:GetSaveTable().m_bLocked
+	return self:GetInternalVariable("m_bLocked")
+end
+
+-- Figured "Natively" is a must when just about everything in this gamemode is destructible
+-- but through self-implemented means (not mechanics "native" to the game engine)
+function meta:IsDoorNativelyBreakable()
+	return self:GetInternalVariable("m_bBreakable") -- This can also change through entity I/O
 end
 
 function meta:HealPlayer(pl, amount, pointmul, nobymsg, poisononly)
@@ -219,7 +232,14 @@ end
 
 function meta:AddOnOutput(key, value)
 	self[key] = self[key] or {}
-	local tab = string.Explode(",", value)
+
+	-- Newer Source Engine games use this symbol as a delimiter
+	local tab = string.Explode("\x1B", value)
+	-- Fall back to comma-delimited array when necessary
+	if (#tab < 2) then
+		tab = string.Explode(",", value)
+	end
+
 	table.insert(self[key], {entityname=tab[1], input=tab[2], args=tab[3], delay=tab[4], reps=tab[5]})
 end
 
