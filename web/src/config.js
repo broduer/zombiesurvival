@@ -1166,21 +1166,29 @@ export const ENDLESS_PERKS = {
   fury: {
     id: 'fury',
     name: 'Fury',
+    icon: 'flame',
+    color: '#ff6a4f',
     desc: '+12% weapon and melee damage for the whole squad per stack.',
   },
   fortitude: {
     id: 'fortitude',
     name: 'Fortitude',
+    icon: 'shield',
+    color: '#62d68f',
     desc: '+20 maximum health for you and +15% maximum health for the squad per stack.',
   },
   swift: {
     id: 'swift',
     name: 'Swift',
+    icon: 'boot',
+    color: '#5ad2d8',
     desc: '+8% movement speed for you and the squad per stack.',
   },
   scavenger: {
     id: 'scavenger',
     name: 'Scavenger',
+    icon: 'magnet',
+    color: '#f0b541',
     desc: '+15% points earned per stack.',
   },
 };

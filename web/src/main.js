@@ -103,6 +103,7 @@ class App {
         openShop: (g, idx) => this.ui.openShop(g, idx),
         openEvolve: (g) => this.ui.openEvolve(g),
         openClassPicker: (g) => this.ui.openClassPicker(g),
+        openPerkDraft: (g) => this.ui.openPerkDraft(g),
         onEnd: (result) => this.onGameEnd(result),
       },
     });

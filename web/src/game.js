@@ -117,6 +117,7 @@ export class Game {
     this.renderer.setCoopMode(this.coop);
     this.endlessPerks = { fury: 0, fortitude: 0, swift: 0, scavenger: 0 };
     this.endlessPerkCycleIndex = 0;
+    this.perkDraft = null;
     this.difficultyId = difficultyId in DIFFICULTIES ? difficultyId : 'standard';
     this.difficulty = DIFFICULTIES[this.difficultyId];
     this.loadout = loadout;
@@ -1079,13 +1080,13 @@ export class Game {
     return (this.endlessPerks?.fortitude || 0) * 20;
   }
 
-  grantEndlessPerk() {
+  grantEndlessPerk(key = null) {
     if (!this.endless) return null;
-    const key = ENDLESS_PERK_ORDER[this.endlessPerkCycleIndex % ENDLESS_PERK_ORDER.length];
+    const chosen = key && ENDLESS_PERKS[key] ? key : ENDLESS_PERK_ORDER[this.endlessPerkCycleIndex % ENDLESS_PERK_ORDER.length];
     this.endlessPerkCycleIndex++;
-    this.endlessPerks[key] = (this.endlessPerks[key] || 0) + 1;
-    const def = ENDLESS_PERKS[key];
-    if (key === 'fortitude') {
+    this.endlessPerks[chosen] = (this.endlessPerks[chosen] || 0) + 1;
+    const def = ENDLESS_PERKS[chosen];
+    if (chosen === 'fortitude') {
       for (const pl of this.players) this.recomputeMultipliers(false, pl);
       for (const h of this.humans) {
         if (h.isPlayer) continue;
@@ -1096,7 +1097,32 @@ export class Game {
         if (h.alive && delta > 0) h.hp = Math.min(h.hpMax, h.hp + delta);
       }
     }
-    return { key, name: def.name, desc: def.desc, stacks: this.endlessPerks[key] };
+    return { key: chosen, name: def.name, desc: def.desc, stacks: this.endlessPerks[chosen] };
+  }
+
+  rollEndlessPerkDraft() {
+    if (!this.endless) return null;
+    const pool = [...ENDLESS_PERK_ORDER];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const options = pool.slice(0, Math.min(3, pool.length));
+    this.perkDraft = { wave: this.wave, options };
+    return this.perkDraft;
+  }
+
+  resolveEndlessPerkDraft(key) {
+    const draft = this.perkDraft;
+    if (!draft) return { ok: false, skipped: false, key: null, info: null };
+    this.perkDraft = null;
+    if (!key || !draft.options.includes(key)) {
+      this.hooks.notify?.('Perk draft skipped — no perk chosen.', 'gold');
+      return { ok: true, skipped: true, key: null, info: null };
+    }
+    const info = this.grantEndlessPerk(key);
+    this.hooks.notify?.(`Perk drafted: ${info.name} ×${info.stacks} — ${info.desc}`, 'gold');
+    return { ok: true, skipped: false, key, info };
   }
 
   // ---------- Main loop ----------
@@ -1357,7 +1383,7 @@ export class Game {
     if (this.endless) {
       title = `ENDLESS WAVE ${waveNum}`;
       sub = `Hold out for ${this.waveDuration}s · Escalating pressure`;
-      if (waveNum === 1) sub += ` · Survivor perk every ${ENDLESS_PERK_INTERVAL} waves`;
+      if (waveNum === 1) sub += ` · Perk draft every ${ENDLESS_PERK_INTERVAL} waves`;
       if (newThreats.length) sub += ` · New threats: ${newThreats.join(', ')}`;
       if (this.getBossForWave(waveNum)) sub += ' · Boss detected';
     } else if (waveNum === 1) {
@@ -1414,9 +1440,9 @@ export class Game {
     const bonus = 8 + (this.wave - 1) * 2;
     this.addPoints(bonus, this.player.x, this.player.y - 20, true);
     this.audio.waveCleared();
-    let perkInfo = null;
+    let perkDraft = null;
     if (this.endless && this.wave % ENDLESS_PERK_INTERVAL === 0) {
-      perkInfo = this.grantEndlessPerk();
+      perkDraft = this.rollEndlessPerkDraft();
     }
 
     if (!this.endless && this.wave >= NUMBER_OF_WAVES) {
@@ -1430,20 +1456,24 @@ export class Game {
     this.reviveSquad();
     this.flowDirty = true;
     if (this.endless) {
-      const perkText = perkInfo
-        ? ` · Perk earned: ${perkInfo.name} ×${perkInfo.stacks} (${perkInfo.desc})`
-        : ` · Endless continues — next perk after wave ${Math.ceil((this.wave + 1) / ENDLESS_PERK_INTERVAL) * ENDLESS_PERK_INTERVAL}`;
+      const perkText = perkDraft
+        ? ` · Perk draft ready — choose your reward`
+        : ` · Endless continues — next perk draft after wave ${Math.ceil((this.wave + 1) / ENDLESS_PERK_INTERVAL) * ENDLESS_PERK_INTERVAL}`;
       this.hooks.banner?.(
         `ENDLESS WAVE ${this.wave} SURVIVED`,
         `+${bonus} bonus points${perkText}`,
         'clear'
       );
       this.hooks.notify?.(
-        perkInfo
-          ? `Wave ${this.wave} cleared! +${bonus} points · ${perkInfo.name} perk earned (×${perkInfo.stacks})`
+        perkDraft
+          ? `Wave ${this.wave} cleared! +${bonus} points · Choose one of three survivor perks`
           : `Wave ${this.wave} cleared! +${bonus} points`,
         'gold'
       );
+      if (perkDraft) {
+        if (this.hooks.openPerkDraft) this.hooks.openPerkDraft(this);
+        else this.resolveEndlessPerkDraft(perkDraft.options[0]);
+      }
     } else {
       this.hooks.banner?.(
         `WAVE ${this.wave} SURVIVED`,

@@ -1426,3 +1426,199 @@ body.touch-mode.coop-mode .squad-track { height: 3px; }
   #screen-deploy .deploy-footer { position: static; }
   #screen-deploy .deploy-footer .deploy-summary { pointer-events: auto; }
 }
+
+/* ============ Endless perk drafting ============ */
+.perk-window {
+  width: min(960px, 96vw);
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px 16px;
+  background: linear-gradient(180deg, rgba(20, 23, 30, 0.98), rgba(10, 12, 16, 0.99));
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 24px 90px rgba(0, 0, 0, 0.78);
+  overflow-y: auto;
+  animation: shopIn 0.2s ease both;
+}
+.perk-head { text-align: center; flex: 0 0 auto; }
+.perk-head .kicker { color: var(--teal); }
+.perk-head h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(34px, 5vw, 56px);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  margin: 5px 0 6px;
+  color: #ffe1a2;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.55), 0 0 30px rgba(240, 181, 65, 0.25);
+  text-transform: uppercase;
+}
+.perk-sub { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.perk-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  flex: 1 1 auto;
+  align-items: stretch;
+  min-height: 0;
+}
+.perk-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 0 16px 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(12, 14, 19, 0.95));
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  overflow: hidden;
+  min-height: 280px;
+  transition: border-color 0.14s, transform 0.14s, box-shadow 0.14s, background 0.14s;
+  touch-action: manipulation;
+  font-family: var(--body);
+}
+.perk-card:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(12, 14, 19, 0.96)); }
+.perk-card.focused {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, rgba(240, 181, 65, 0.13), rgba(15, 16, 20, 0.97));
+  box-shadow: 0 0 0 1px rgba(240, 181, 65, 0.65), 0 0 36px rgba(240, 181, 65, 0.42), 0 14px 34px rgba(0, 0, 0, 0.55);
+  transform: translateY(-4px);
+}
+.perk-card-band {
+  width: calc(100% + 32px);
+  margin: 0 -16px 4px;
+  height: 8px;
+  flex: 0 0 auto;
+  background: var(--perk-accent, var(--gold));
+  box-shadow: 0 0 20px var(--perk-accent, var(--gold));
+}
+.perk-card-icon {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  margin-top: 6px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--perk-accent, var(--gold));
+  background: rgba(0, 0, 0, 0.38);
+  color: var(--perk-accent, var(--gold));
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.55), 0 0 20px rgba(240, 181, 65, 0.12);
+}
+.perk-card-icon svg { width: 36px; height: 36px; fill: currentColor; }
+.perk-card-eyebrow { font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+.perk-card-name {
+  font-family: var(--display);
+  font-size: 32px;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: #f3ecdd;
+  text-transform: uppercase;
+}
+.perk-card-stacks {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--gold-soft);
+  background: rgba(240, 181, 65, 0.1);
+  border: 1px solid rgba(240, 181, 65, 0.32);
+  border-radius: 4px;
+  padding: 3px 9px;
+}
+.perk-card-desc { font-size: 12.5px; line-height: 1.5; color: #d0c9bb; flex: 1; }
+.perk-card-hint {
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.perk-card.focused .perk-card-hint {
+  color: #1b1305;
+  background: linear-gradient(180deg, #ffd578, #dfa136);
+  border-top: none;
+  border-radius: 4px;
+  padding: 7px 0;
+}
+.perk-draft-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.perk-draft-hints { display: flex; flex-wrap: wrap; gap: 10px 14px; font-size: 11px; color: var(--muted); }
+.perk-key-hints { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.perk-draft-hints kbd {
+  font-family: var(--mono);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 10px;
+  color: var(--text);
+}
+.perk-draft-actions { display: flex; gap: 8px; margin-left: auto; }
+.perk-touch-hint { display: none; }
+body.touch-mode .perk-key-hints { display: none; }
+body.touch-mode .perk-touch-hint { display: inline; font-size: 11px; color: var(--muted); }
+
+@media (orientation: portrait), (max-width: 720px) {
+  .perk-window { padding: 14px 12px 12px; gap: 10px; }
+  .perk-head h2 { font-size: clamp(28px, 9vw, 40px); }
+  .perk-sub { font-size: 11.5px; }
+  .perk-cards { grid-template-columns: 1fr; gap: 10px; }
+  .perk-card {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 50px 1fr;
+    grid-template-areas:
+      'band band'
+      'icon name'
+      'icon stacks'
+      'desc desc'
+      'hint hint';
+    text-align: left;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 4px;
+    padding: 0 12px 10px;
+  }
+  .perk-card-band { grid-area: band; width: calc(100% + 24px); margin: 0 -12px 2px; height: 6px; }
+  .perk-card-icon { grid-area: icon; width: 46px; height: 46px; margin-top: 0; }
+  .perk-card-icon svg { width: 26px; height: 26px; }
+  .perk-card-eyebrow { display: none; }
+  .perk-card-name { grid-area: name; font-size: 24px; text-align: left; }
+  .perk-card-stacks { grid-area: stacks; justify-self: start; text-align: left; font-size: 10px; }
+  .perk-card-desc { grid-area: desc; font-size: 11.5px; }
+  .perk-card-hint { grid-area: hint; margin-top: 2px; padding-top: 5px; font-size: 9px; }
+  .perk-card.focused { transform: none; }
+  .perk-draft-actions { width: 100%; }
+  .perk-draft-actions .btn { flex: 1; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .perk-window { padding: 10px 14px 10px; gap: 8px; }
+  .perk-head h2 { font-size: 30px; margin: 2px 0 3px; }
+  .perk-sub { font-size: 11px; }
+  .perk-card { min-height: 0; padding: 0 10px 10px; gap: 4px; }
+  .perk-card-band { width: calc(100% + 20px); margin: 0 -10px 2px; height: 6px; }
+  .perk-card-icon { width: 42px; height: 42px; margin-top: 2px; }
+  .perk-card-icon svg { width: 24px; height: 24px; }
+  .perk-card-eyebrow { display: none; }
+  .perk-card-name { font-size: 22px; }
+  .perk-card-desc { font-size: 10.5px; line-height: 1.4; }
+  .perk-card-hint { padding-top: 5px; font-size: 9px; }
+  .perk-draft-footer { padding-top: 7px; }
+  .perk-draft-hints { font-size: 10px; }
+}

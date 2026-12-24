@@ -108,6 +108,14 @@ function iconSvg(name) {
       return base + '<path d="M12 2l2.2 3.1 3.6-1.2 1 3.7 3.7 1-1.2 3.6L22 12l-3.1 2.2 1.2 3.6-3.7 1-1 3.7-3.6-1.2L12 22l-2.2-3.1-3.6 1.2-1-3.7-3.7-1 1.2-3.6L2 12l3.1-2.2-1.2-3.6 3.7-1 1-3.7 3.6 1.2zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>';
     case 'energy':
       return base + '<path d="M12 2l6 6-6 14L6 8zm0 4.5L8.7 9.8 12 17.5l3.3-7.7z"/></svg>';
+    case 'flame':
+      return base + '<path d="M12 2c2 4 5 6 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-5 .5 1.5 1.2 2.4 2 3 .2-3 .7-5.5 1-8z"/></svg>';
+    case 'shield':
+      return base + '<path d="M12 2l8 3v6c0 5-3.4 8.6-8 11-4.6-2.4-8-6-8-11V5z"/></svg>';
+    case 'boot':
+      return base + '<path d="M5 4h5v7l6 2 3 3v3H5z"/></svg>';
+    case 'magnet':
+      return base + '<path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0z"/></svg>';
     case 'propane':
       return base + '<path d="M9 4h6v2h-6zm-2 3h10v13H7zm3 3v7h4v-7zm1-7h2V1h-2z"/></svg>';
     case 'workbench':
@@ -169,6 +177,11 @@ export class UI {
     this.classOpen = false;
     this.evolveOpen = false;
     this.modalHelpOpen = false;
+    this.perkDraftOpen = false;
+    this.perkDraftFocus = 0;
+    this.perkDraftOptions = [];
+    this._perkPadRaf = 0;
+    this._perkPadPrev = {};
     this.squadRows = [];
     this.shopToastTimer = null;
     this.bannerTimer = null;
@@ -195,6 +208,7 @@ export class UI {
     this.initDeployScreen();
     this.initShop();
     this.initZombieOverlays();
+    this.initPerkDraft();
     this.initPause();
     this.initResult();
     this.initTouch();
@@ -495,7 +509,7 @@ export class UI {
     if (this.deploy.mode === 'zombie') {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.${subwayLine}`;
     } else if (this.deploy.mode === 'endless') {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and the whole squad earns a stacking survivor perk every ${ENDLESS_PERK_INTERVAL} waves. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${coopLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${coopLine}`;
     } else {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${subwayLine}${coopLine}`;
     }
@@ -590,7 +604,7 @@ export class UI {
     const mapName = MAP_LIST.find((m) => m.id === this.deploy.mapId)?.name || this.deploy.mapId;
     const diff = DIFFICULTIES[this.deploy.difficultyId];
     const modeLine = isEndless
-      ? `Endless Horde · no wave cap · perks every ${ENDLESS_PERK_INTERVAL} waves`
+      ? `Endless Horde · no wave cap · perk draft every ${ENDLESS_PERK_INTERVAL} waves`
       : `${NUMBER_OF_WAVES} waves`;
     const coopTag = this.deploy.coop ? ' · <b style="color:var(--teal)">2-player co-op</b>' : '';
     $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
@@ -913,6 +927,22 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (this.perkDraftOpen) {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          e.preventDefault();
+          this.movePerkFocus(-1);
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          e.preventDefault();
+          this.movePerkFocus(1);
+        } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' || e.code === 'KeyE' || e.code === 'Slash') {
+          e.preventDefault();
+          if (!e.repeat) this.confirmPerkDraft();
+        } else if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyQ' || e.code === 'Period') {
+          e.preventDefault();
+          if (!e.repeat) this.cancelPerkDraft();
+        }
+        return;
+      }
       if (this.modalHelpOpen) {
         if (e.code === 'Escape' || e.code === 'Enter') {
           e.preventDefault();
@@ -964,8 +994,11 @@ export class UI {
     this.pauseOpen = false;
     this.classOpen = false;
     this.evolveOpen = false;
+    this.perkDraftOpen = false;
     this.modalHelpOpen = false;
+    this.stopPerkDraftGamepad();
     $id('shop-overlay').classList.add('hidden');
+    $id('perk-overlay').classList.add('hidden');
     $id('pause-overlay').classList.add('hidden');
     $id('class-overlay').classList.add('hidden');
     $id('evolve-overlay').classList.add('hidden');
@@ -1091,8 +1124,11 @@ export class UI {
     this.pauseOpen = false;
     this.classOpen = false;
     this.evolveOpen = false;
+    this.perkDraftOpen = false;
+    this.stopPerkDraftGamepad();
     $id('class-overlay').classList.add('hidden');
     $id('evolve-overlay').classList.add('hidden');
+    $id('perk-overlay').classList.add('hidden');
     $id('game-layer').classList.add('hidden');
     $id('game-layer').setAttribute('aria-hidden', 'true');
     document.body.classList.remove('playing');
@@ -1232,7 +1268,7 @@ export class UI {
       });
       if (!game.roundOver) {
         const nextWave = (Math.floor(game.wave / ENDLESS_PERK_INTERVAL) + 1) * ENDLESS_PERK_INTERVAL;
-        parts.push(`<span class="perk-next">Next perk: wave ${nextWave}</span>`);
+        parts.push(`<span class="perk-next">Next perk draft: wave ${nextWave}</span>`);
       }
       const sig = parts.join('|');
       if (sig !== this._perkSig) {
@@ -1718,6 +1754,168 @@ export class UI {
     setTimeout(() => el.remove(), 1800);
   }
 
+  // ================= Endless perk drafting =================
+  initPerkDraft() {
+    $id('perk-draft-confirm').addEventListener('click', () => this.confirmPerkDraft());
+    $id('perk-draft-cancel').addEventListener('click', () => this.cancelPerkDraft());
+  }
+
+  openPerkDraft(game) {
+    if (!game || !game.endless || !game.perkDraft || game.roundOver) return;
+    if (this.activeGame && this.activeGame !== game) return;
+    if (this.perkDraftOpen || this.shopOpen || this.pauseOpen || this.classOpen || this.evolveOpen) return;
+    this.perkDraftOpen = true;
+    this.perkDraftFocus = 0;
+    this.perkDraftOptions = [...game.perkDraft.options];
+    game.setPaused(true);
+    this.renderPerkDraft();
+    $id('perk-overlay').classList.remove('hidden');
+    this.startPerkDraftGamepad();
+    this.app.audio.uiClick();
+  }
+
+  renderPerkDraft() {
+    const game = this.activeGame;
+    if (!game || !this.perkDraftOptions.length) return;
+    if (this.perkDraftFocus < 0 || this.perkDraftFocus >= this.perkDraftOptions.length) this.perkDraftFocus = 0;
+    $id('perk-draft-kicker').textContent = `ENDLESS HORDE · WAVE ${game.wave} CLEARED`;
+    $id('perk-draft-sub').textContent = game.coop
+      ? 'The squad earned a survivor perk. Either player can pick — it applies to everyone immediately.'
+      : 'The squad earned a survivor perk. Pick one — it applies to everyone immediately.';
+    const grid = $id('perk-draft-cards');
+    grid.innerHTML = this.perkDraftOptions
+      .map((id, idx) => {
+        const def = ENDLESS_PERKS[id];
+        if (!def) return '';
+        const stacks = game.endlessPerks?.[id] || 0;
+        const focused = idx === this.perkDraftFocus;
+        return `<button class="perk-card ${focused ? 'focused' : ''}" data-perk="${esc(id)}" data-idx="${idx}" type="button" style="--perk-accent:${esc(def.color || '#f0b541')}" aria-pressed="${focused ? 'true' : 'false'}">
+          <span class="perk-card-band"></span>
+          <span class="perk-card-icon">${iconSvg(def.icon || 'trinket')}</span>
+          <span class="perk-card-eyebrow">ENDLESS PERK</span>
+          <span class="perk-card-name">${esc(def.name)}</span>
+          <span class="perk-card-stacks">Current stacks ×${stacks}</span>
+          <span class="perk-card-desc">${esc(def.desc)}</span>
+          <span class="perk-card-hint">${focused ? 'CONFIRM PERK' : 'SELECT'}</span>
+        </button>`;
+      })
+      .join('');
+    grid.querySelectorAll('.perk-card').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        e.preventDefault();
+        const idx = Number(card.dataset.idx);
+        if (idx !== this.perkDraftFocus) {
+          this.perkDraftFocus = idx;
+          this.app.audio.uiClick();
+          this.renderPerkDraft();
+        } else {
+          this.confirmPerkDraft();
+        }
+        card.blur && card.blur();
+      });
+    });
+  }
+
+  movePerkFocus(delta) {
+    if (!this.perkDraftOpen) return;
+    const n = this.perkDraftOptions.length;
+    if (!n) return;
+    this.perkDraftFocus = (this.perkDraftFocus + delta + n) % n;
+    this.app.audio.uiClick();
+    this.renderPerkDraft();
+  }
+
+  confirmPerkDraft() {
+    if (!this.perkDraftOpen || !this.activeGame) return;
+    const key = this.perkDraftOptions[this.perkDraftFocus];
+    if (!key) return;
+    this.activeGame.resolveEndlessPerkDraft(key);
+    this.closePerkDraft();
+  }
+
+  cancelPerkDraft() {
+    if (!this.perkDraftOpen || !this.activeGame) return;
+    this.activeGame.resolveEndlessPerkDraft(null);
+    this.closePerkDraft();
+  }
+
+  closePerkDraft() {
+    if (!this.perkDraftOpen) return;
+    this.perkDraftOpen = false;
+    this.stopPerkDraftGamepad();
+    $id('perk-overlay').classList.add('hidden');
+    if (this.activeGame) {
+      this.activeGame.setPaused(false);
+      this.updateHud(this.activeGame);
+    }
+    this.app.audio.uiClick();
+  }
+
+  startPerkDraftGamepad() {
+    this.stopPerkDraftGamepad();
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
+    const loop = () => {
+      if (!this.perkDraftOpen) {
+        this._perkPadRaf = 0;
+        return;
+      }
+      this._perkPadRaf = requestAnimationFrame(loop);
+      let pads;
+      try {
+        pads = navigator.getGamepads() || [];
+      } catch (err) {
+        return;
+      }
+      for (const pad of pads) {
+        if (!pad || pad.connected === false) continue;
+        const idx = typeof pad.index === 'number' ? pad.index : 0;
+        const press = (i) => {
+          const b = pad.buttons && pad.buttons[i];
+          return !!(b && (b.pressed || (b.value || 0) > 0.5));
+        };
+        const ax = pad.axes ? pad.axes[0] || 0 : 0;
+        const ay = pad.axes ? pad.axes[1] || 0 : 0;
+        const left = ax < -0.6 || press(14);
+        const right = ax > 0.6 || press(15);
+        const up = ay < -0.6;
+        const down = ay > 0.6;
+        const a = press(0);
+        const b = press(1);
+        const prev = this._perkPadPrev[idx];
+        if (!prev) {
+          this._perkPadPrev[idx] = { left, right, up, down, a, b };
+          continue;
+        }
+        if ((left && !prev.left) || (up && !prev.up)) this.movePerkFocus(-1);
+        else if ((right && !prev.right) || (down && !prev.down)) this.movePerkFocus(1);
+        if (a && !prev.a) {
+          this.confirmPerkDraft();
+          return;
+        }
+        if (b && !prev.b) {
+          this.cancelPerkDraft();
+          return;
+        }
+        prev.left = left;
+        prev.right = right;
+        prev.up = up;
+        prev.down = down;
+        prev.a = a;
+        prev.b = b;
+      }
+    };
+    this._perkPadPrev = {};
+    this._perkPadRaf = requestAnimationFrame(loop);
+  }
+
+  stopPerkDraftGamepad() {
+    if (this._perkPadRaf) {
+      cancelAnimationFrame(this._perkPadRaf);
+      this._perkPadRaf = 0;
+    }
+    this._perkPadPrev = {};
+  }
+
   // ================= Zombie overlays =================
   initZombieOverlays() {
     $id('class-close').addEventListener('click', () => this.closeClassPicker());
@@ -1732,7 +1930,7 @@ export class UI {
 
   openClassPicker(game) {
     if (!game || game.mode !== 'zombie' || game.roundOver) return;
-    if (this.classOpen || this.evolveOpen || this.shopOpen || this.pauseOpen) return;
+    if (this.classOpen || this.evolveOpen || this.shopOpen || this.pauseOpen || this.perkDraftOpen) return;
     this.classOpen = true;
     game.setPaused(true);
     this.renderClassPicker();
@@ -1812,7 +2010,7 @@ export class UI {
 
   openEvolve(game) {
     if (!game || game.mode !== 'zombie' || game.roundOver) return;
-    if (this.classOpen || this.evolveOpen || this.shopOpen || this.pauseOpen) return;
+    if (this.classOpen || this.evolveOpen || this.shopOpen || this.pauseOpen || this.perkDraftOpen) return;
     this.evolveOpen = true;
     game.setPaused(true);
     this.renderEvolve();
@@ -1913,7 +2111,7 @@ export class UI {
   }
 
   togglePause() {
-    if (!this.activeGame || this.activeGame.roundOver || this.shopOpen) return;
+    if (!this.activeGame || this.activeGame.roundOver || this.shopOpen || this.perkDraftOpen) return;
     if (this.pauseOpen) this.closePause();
     else this.openPause();
   }
@@ -1969,7 +2167,7 @@ export class UI {
   }
 
   openShop(game, playerIndex = 0) {
-    if (!game || game.roundOver) return;
+    if (!game || game.roundOver || this.perkDraftOpen) return;
     let idx = playerIndex === 1 ? 1 : 0;
     if (!game.canOpenShopFor(idx)) {
       const other = idx === 0 ? 1 : 0;

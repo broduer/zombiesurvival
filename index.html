@@ -277,7 +277,7 @@
             <li><b>Waves:</b> zombies spawn from the edges and inside far rooms, drawn to the nearest human by scent. Boarded doorways slow them down — or make them tear at your boards.</li>
             <li><b>Turning:</b> a downed survivor rises as a zombie. Fallen squadmates rejoin at the next intermission, and so do you if anyone is left.</li>
             <li><b>Bosses:</b> wave 3, 5 and 6 bring The Butcher, Nightmare and Bonemesh.</li>
-            <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, and the squad stacks a new survivor perk every three waves. Records are tracked separately per map and difficulty.</li>
+            <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, and every three waves the squad drafts a new survivor perk from three random choices. Records are tracked separately per map and difficulty.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
           </ul>
         </article>
@@ -492,6 +492,32 @@
           <div id="evolve-current"></div>
           <div class="shop-note">Evolutions last for the whole run and apply to every zombie class you pick. The game is paused while you browse.</div>
         </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Endless perk draft ================= -->
+  <div id="perk-overlay" class="overlay-screen hidden">
+    <div class="perk-window" role="dialog" aria-modal="true" aria-labelledby="perk-draft-title">
+      <header class="perk-head">
+        <div class="kicker" id="perk-draft-kicker">ENDLESS HORDE</div>
+        <h2 id="perk-draft-title">CHOOSE A PERK</h2>
+        <p class="perk-sub" id="perk-draft-sub">The squad earned a survivor perk. Pick one — it applies to everyone immediately.</p>
+      </header>
+      <div id="perk-draft-cards" class="perk-cards"></div>
+      <div class="perk-draft-footer">
+        <div class="perk-draft-hints">
+          <div class="perk-key-hints">
+            <span><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> Select</span>
+            <span><kbd>Enter</kbd> / <kbd>Space</kbd> / <kbd>A</kbd> Confirm</span>
+            <span><kbd>Esc</kbd> / <kbd>B</kbd> Cancel &amp; skip</span>
+          </div>
+          <span class="perk-touch-hint">Tap a card to focus it, tap it again or press Confirm to take it.</span>
+        </div>
+        <div class="perk-draft-actions">
+          <button id="perk-draft-cancel" class="btn ghost" type="button">CANCEL</button>
+          <button id="perk-draft-confirm" class="btn primary" type="button">CONFIRM PERK</button>
+        </div>
       </div>
     </div>
   </div>
