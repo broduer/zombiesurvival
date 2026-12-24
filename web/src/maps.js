@@ -589,12 +589,154 @@ function buildSubway() {
   };
 }
 
+const harborTheme = {
+  style: 'harbor',
+  darkness: 0.74,
+  darkColor: [7, 12, 20],
+  weather: 'fog',
+  floorIndoor: '#2d3134',
+  floorIndoorAlt: '#272b2e',
+  floorOutdoor: '#232b30',
+  floorOutdoorAlt: '#1e252a',
+  wall: '#414d55',
+  wallTop: '#63727c',
+  wallSide: '#232b31',
+  accent: '#ffb347',
+  accent2: '#e2533c',
+  minimapWall: '#647580',
+  minimapFloor: '#20282e',
+  ambient: 'rgba(6, 11, 18, 0.8)',
+};
+
+const HARBOR_BLURB =
+  'A container port at dusk: stacked shipping containers make a maze of chokepoints, a long pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. Mind the crane.';
+
+function buildHarbor() {
+  const b = makeGrid();
+  // Dockside concrete apron across the whole port
+  b.fill(1, 1, 40, 26, ',');
+  // Open water along the south quay (solid tiles, painted as sea by the harbor theme)
+  b.fill(0, 24, 42, 4, '#');
+  // Warehouse shell (upper west) with its concrete interior
+  b.fill(2, 3, 14, 8, '#');
+  b.fill(3, 4, 12, 6, '.');
+  // Warehouse doors: two loading-bay doors east, one south onto the lane, one west
+  b.marker(15, 5, 'D');
+  b.marker(15, 8, 'D');
+  b.marker(8, 10, 'D');
+  b.marker(2, 6, 'D');
+  // Player spawn and Arsenal Crate inside the warehouse
+  b.marker(6, 6, 'B');
+  b.marker(9, 6, 'C');
+  // Spawns: quay corners, the container yard and the far end of the pier
+  [
+    [1, 1],
+    [40, 1],
+    [1, 23],
+    [40, 23],
+    [23, 1],
+    [40, 11],
+    [16, 11],
+    [25, 23],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  return {
+    id: 'harbor',
+    name: 'Harbor Docks',
+    subtitle: 'zs_harbor_v1',
+    blurb: HARBOR_BLURB,
+    threat: 4,
+    theme: harborTheme,
+    grid: b,
+    water: { x: 0, y: 24, w: 42, h: 4 },
+    pier: { x: 1, y: 21, w: 40, h: 3 },
+    lane: { x: 1, y: 12, w: 40, h: 3 },
+    trawler: { x: 23, y: 24, w: 9, h: 3 },
+    // Gantry crane: a hanging container swings north-south across the central lane.
+    crane: {
+      x: 22,
+      w: 4,
+      h: 2,
+      startY: 8,
+      endY: 16,
+      pivotX: 24,
+      pivotY: 2.5,
+      interval: 24,
+      warn: 3.2,
+      swing: 2.4,
+      damage: 55,
+    },
+    props: [
+      { x: 23, y: 2, w: 2, h: 1, type: 'crane' },
+      // Container yard, west stacks
+      { x: 16, y: 3, w: 4, h: 1, type: 'container', color: '#8a4b3a', stack: 2 },
+      { x: 18, y: 6, w: 4, h: 2, type: 'container', color: '#3f6b7d', stack: 2 },
+      { x: 16, y: 9, w: 4, h: 2, type: 'container', color: '#b07a2e', stack: 1 },
+      // Container yard, east stacks
+      { x: 26, y: 3, w: 4, h: 1, type: 'container', color: '#4d5c6b', stack: 1 },
+      { x: 32, y: 3, w: 4, h: 1, type: 'container', color: '#7a3d4a', stack: 2 },
+      { x: 38, y: 3, w: 3, h: 1, type: 'container', color: '#5d7042', stack: 1 },
+      { x: 28, y: 6, w: 4, h: 2, type: 'container', color: '#8b4a42', stack: 2 },
+      { x: 35, y: 6, w: 4, h: 2, type: 'container', color: '#355a70', stack: 1 },
+      { x: 26, y: 9, w: 4, h: 2, type: 'container', color: '#b07a2e', stack: 1 },
+      { x: 32, y: 9, w: 4, h: 2, type: 'container', color: '#4d5c6b', stack: 2 },
+      { x: 38, y: 9, w: 3, h: 2, type: 'container', color: '#7a3d4a', stack: 1 },
+      // Quay apron stacks either side of the crane bay
+      { x: 5, y: 17, w: 4, h: 1, type: 'container', color: '#5d7042', stack: 1 },
+      { x: 5, y: 18, w: 4, h: 1, type: 'container', color: '#3f6b7d', stack: 1 },
+      { x: 32, y: 17, w: 4, h: 2, type: 'container', color: '#8a4b3a', stack: 2 },
+      // Pier bollards
+      { x: 6, y: 23, w: 1, h: 1, type: 'bollard' },
+      { x: 14, y: 23, w: 1, h: 1, type: 'bollard' },
+      { x: 21, y: 23, w: 1, h: 1, type: 'bollard' },
+      { x: 32, y: 23, w: 1, h: 1, type: 'bollard' },
+      { x: 39, y: 23, w: 1, h: 1, type: 'bollard' },
+      // Warehouse shelving
+      { x: 3, y: 4, w: 1, h: 1, type: 'shelf' },
+      { x: 14, y: 4, w: 1, h: 1, type: 'shelf' },
+      { x: 3, y: 9, w: 1, h: 1, type: 'shelf' },
+      { x: 14, y: 9, w: 1, h: 1, type: 'shelf' },
+    ],
+    supplies: [
+      { x: 5, y: 5, type: 'boards' },
+      { x: 12, y: 8, type: 'med' },
+      { x: 30, y: 8, type: 'ammo' },
+      { x: 34, y: 16, type: 'boards' },
+      { x: 39, y: 22, type: 'food' },
+    ],
+    lamps: [
+      { x: 6, y: 5.4, r: 190, color: '#ffd08a' },
+      { x: 11.5, y: 5.4, r: 190, color: '#ffd08a' },
+      { x: 8.5, y: 8.2, r: 170, color: '#ffc77a' },
+      { x: 19.5, y: 4.2, r: 210, color: '#ffd18a' },
+      { x: 30, y: 4.2, r: 215, color: '#ffd18a' },
+      { x: 19.5, y: 8.4, r: 175, color: '#ffc478' },
+      { x: 36, y: 8.4, r: 180, color: '#ffc478' },
+      { x: 20, y: 10.8, r: 170, color: '#ffc478' },
+      { x: 7, y: 13.5, r: 195, color: '#ffbe6b' },
+      { x: 15, y: 13.5, r: 175, color: '#ffbe6b' },
+      { x: 33, y: 13.5, r: 195, color: '#ffbe6b' },
+      { x: 24, y: 11.6, r: 185, color: '#ffb35e', flicker: true },
+      { x: 8, y: 16.6, r: 165, color: '#ffc97a' },
+      { x: 34, y: 20.2, r: 165, color: '#ffc97a' },
+      { x: 6, y: 22.2, r: 175, color: '#8fe3ef', flicker: true },
+      { x: 19, y: 22.2, r: 175, color: '#8fe3ef', flicker: true },
+      { x: 34, y: 22.2, r: 175, color: '#8fe3ef', flicker: true },
+      { x: 26.5, y: 25.4, r: 220, color: '#6fd0e8' },
+      { x: 30, y: 25.6, r: 120, color: '#ffd08a' },
+      { x: 2, y: 2, r: 110, color: '#ff9d5a', flicker: true },
+      { x: 39, y: 2, r: 110, color: '#ff9d5a', flicker: true },
+      { x: 2, y: 20.5, r: 110, color: '#ff9d5a', flicker: true },
+    ],
+  };
+}
+
 const BUILDERS = {
   oldhouse: buildOldHouse,
   deadmall: buildMall,
   asylum: buildAsylum,
   ravenholm: buildRavenholm,
   subway: buildSubway,
+  harbor: buildHarbor,
 };
 
 export const MAP_LIST = [
@@ -603,6 +745,7 @@ export const MAP_LIST = [
   { id: 'asylum', name: 'Asylum', subtitle: 'zs_asylum_v6', threat: 3, blurb: 'A maze of wards around a barricaded nurse station. The dead start inside with you. Board the hub doors.' },
   { id: 'ravenholm', name: 'Ravenholm', subtitle: 'zs_ravenholm_v3', threat: 3, blurb: 'Rain-slick streets and three houses around a fortified warehouse. The horde has eight spawns and nowhere to be.' },
   { id: 'subway', name: 'Subway Station', subtitle: 'zs_subway_v1', threat: 3, blurb: 'A derelict underground station: platform halls either side of the tracks, maintenance tunnels, ticket-gate chokepoints and a central service room holding the Arsenal Crate. Mind the express.' },
+  { id: 'harbor', name: 'Harbor Docks', subtitle: 'zs_harbor_v1', threat: 4, blurb: HARBOR_BLURB },
 ];
 
 const cache = new Map();
