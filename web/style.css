@@ -2587,3 +2587,41 @@ body.touch-mode .hud-weather-chip .hw-effect { display: none; }
 @media (orientation: portrait), (max-width: 760px) {
   .weather-picker { grid-template-columns: repeat(2, 1fr) !important; }
 }
+
+/* ============ Co-op downed bleed-out ============ */
+#bleedout-hud {
+  position: absolute;
+  top: calc(clamp(130px, 19vh, 192px) + 118px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 78vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 4;
+}
+.bleedout-row {
+  background: rgba(30, 8, 10, 0.9);
+  border: 1px solid rgba(226, 67, 56, 0.65);
+  border-radius: 5px;
+  padding: 8px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.bleedout-head { display: flex; align-items: center; gap: 8px; }
+.bleedout-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #ffd7c8;
+}
+.bleedout-time { font-family: var(--mono); font-size: 13px; font-weight: 700; color: #ff9c85; }
+.bleedout-track { height: 7px; background: rgba(255, 255, 255, 0.1); border-radius: 8px; overflow: hidden; margin-top: 6px; }
+.bleedout-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #e24338, #ffb070); border-radius: inherit; transition: width 0.12s linear; }
+.bleedout-sub { font-size: 9.5px; letter-spacing: 0.04em; color: #e6b8ad; margin-top: 4px; }
+@media (max-width: 760px) {
+  #bleedout-hud { top: calc(clamp(130px, 19vh, 192px) + 96px); width: min(300px, 80vw); }
+}

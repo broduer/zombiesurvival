@@ -1576,13 +1576,16 @@ export class Renderer {
     };
     for (const z0 of game.zombies) drawShadow(z0.x, z0.y, z0.radius * 1.18, z0.radius * 0.78);
     for (const human of game.humans) {
-      if (human.alive) drawShadow(human.x, human.y, 14, 9);
+      if (human.alive || human.status === 'bleeding') drawShadow(human.x, human.y, 14, 9);
     }
     for (const t of game.turrets) drawShadow(t.x, t.y, 12, 8);
 
     // Sort entities by y for a hint of depth
     const drawables = [];
-    for (const hmn of game.humans) if (hmn.alive) drawables.push({ y: hmn.y, fn: () => this.drawHuman(ctx, hmn, game) });
+    for (const hmn of game.humans) {
+      if (hmn.alive) drawables.push({ y: hmn.y, fn: () => this.drawHuman(ctx, hmn, game) });
+      else if (hmn.status === 'bleeding') drawables.push({ y: hmn.y, fn: () => this.drawDownedHuman(ctx, hmn, game) });
+    }
     for (const z0 of game.zombies) {
       if (z0.x < view.x0 - 80 || z0.x > view.x1 + 80 || z0.y < view.y0 - 80 || z0.y > view.y1 + 80) continue;
       drawables.push({ y: z0.y, fn: () => this.drawZombie(ctx, z0, game) });
@@ -1614,6 +1617,7 @@ export class Renderer {
     this.drawWeather(ctx, game, dt);
     this.drawLowHealth(ctx, game);
     this.drawScreenEffects(ctx, game);
+    this.drawReviveMarkers(ctx, game, camX, camY, sx, sy);
     this.drawReticle(ctx, game, camX, camY, sx, sy);
     this.drawBossArrow(ctx, game, camX, camY);
   }
@@ -1678,7 +1682,10 @@ export class Renderer {
     // Players & survivors
     const focus = game.getCameraTarget();
     for (const hmn of game.humans) {
-      if (!hmn.alive) continue;
+      if (!hmn.alive) {
+        if (hmn.status === 'bleeding') cutLight(hmn.x, hmn.y, 135, 0.55);
+        continue;
+      }
       if (hmn.isPlayer) {
         cutLight(hmn.x, hmn.y, 265, 1);
         // flashlight cone cut
@@ -3275,6 +3282,103 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawDownedHuman(ctx, h, game) {
+    const jacket = h.jacketColor || '#c9913f';
+    const accent = h.playerIndex === 1 ? '#7fe3f5' : '#ffcf6b';
+    const pulse = 0.5 + 0.5 * Math.sin(game.time * 5 + h.playerIndex);
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(0.55);
+    // blood pool
+    ctx.fillStyle = `rgba(110, 14, 20, ${0.45 + pulse * 0.14})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 20, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // legs
+    ctx.fillStyle = '#1b2129';
+    this.roundRect(ctx, -21, -5, 15, 10, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // torso
+    ctx.fillStyle = jacket;
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, 12, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    this.roundRect(ctx, -8, -1.5, 12, 3, 1.4);
+    ctx.fill();
+    // head
+    ctx.fillStyle = '#e6bc94';
+    ctx.beginPath();
+    ctx.arc(13, -1, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = h.hairColor || '#3b2c20';
+    ctx.beginPath();
+    ctx.arc(13.8, -3, 4.8, Math.PI * 0.9, Math.PI * 1.9);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawReviveMarkers(ctx, game, camX, camY, sx, sy) {
+    if (!game.coop || game.mode !== 'survivor') return;
+    const w = this.cssW;
+    const h = this.cssH;
+    const z = this.zoom;
+    const t = game.time;
+    for (const p of game.players || []) {
+      if (!p || p.alive || p.status !== 'bleeding') continue;
+      const px = (p.x - camX) * z + w / 2;
+      const py = (p.y - camY) * z + h / 2;
+      if (px < -80 || px > w + 80 || py < -80 || py > h + 80) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 5.5 + p.playerIndex);
+      const frac = clamp(p.bleedTimer / Math.max(0.1, p.bleedMax || 1), 0, 1);
+      const accent = p.playerIndex === 1 ? '#7fe3f5' : '#ffcf6b';
+      ctx.save();
+      // pulsing ground ring
+      ctx.strokeStyle = `rgba(255, 96, 78, ${0.55 + pulse * 0.4})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 25 + pulse * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 80, 60, ${0.08 + pulse * 0.06})`;
+      ctx.fill();
+      // bleed-out timer arc
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+      ctx.stroke();
+      // medical cross marker above the downed player
+      const my = py - 52 - pulse * 3;
+      ctx.fillStyle = 'rgba(30, 8, 10, 0.9)';
+      this.roundRect(ctx, px - 11, my - 11, 22, 22, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 120, 100, 0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#ff8f84';
+      ctx.fillRect(px - 2, my - 7, 4, 14);
+      ctx.fillRect(px - 7, my - 2, 14, 4);
+      // label + countdown
+      const label = p.playerIndex === 1 ? 'P2' : 'P1';
+      const text = `${label} DOWN · ${Math.ceil(p.bleedTimer)}s`;
+      ctx.font = '700 12px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.strokeText(text, px, my - 16);
+      ctx.fillStyle = '#ffe0d2';
+      ctx.fillText(text, px, my - 16);
+      ctx.restore();
+    }
+  }
+
   drawHuman(ctx, h, game) {
     const t = game.time;
     const p = h.isPlayer;
@@ -4804,6 +4908,20 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc((hmn.x / TILE) * sx, (hmn.y / TILE) * sy, rr, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // downed co-op players bleeding out
+    for (const hmn of game.humans) {
+      if (hmn.alive || hmn.status !== 'bleeding') continue;
+      const mx = (hmn.x / TILE) * sx;
+      const my = (hmn.y / TILE) * sy;
+      const blink = 0.55 + 0.45 * Math.abs(Math.sin(game.time * 8));
+      ctx.fillStyle = `rgba(255, 170, 90, ${blink})`;
+      ctx.strokeStyle = '#ff6a55';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(mx, my, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     if (game.mode === 'zombie' && game.zombiePlayer && !game.zombiePlayer.dead) {
       const pz = game.zombiePlayer;

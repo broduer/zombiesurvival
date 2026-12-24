@@ -1268,6 +1268,8 @@ export class UI {
     this._orderSig = null;
     this._bountySig = null;
     this._weatherSig = null;
+    this._bleedSig = null;
+    this._hpState = null;
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
       ? 'B · Evolution upgrades'
@@ -1317,6 +1319,8 @@ export class UI {
     $id('legend-p2').classList.toggle('hidden', !game.coop);
     $id('legend-p2-label').classList.toggle('hidden', !game.coop);
     $id('spectate-note').classList.add('hidden');
+    $id('bleedout-hud').classList.add('hidden');
+    document.body.classList.remove('has-bleedout');
     $id('perk-list').classList.add('hidden');
     this.buildSquad(game);
     this.buildChips();
@@ -1397,10 +1401,13 @@ export class UI {
     $id('squad-order-chip').classList.add('hidden');
     $id('squad-order-chip').classList.remove('no-doorway');
     this._orderSig = null;
+    this._bleedSig = null;
     this.app.input.setCoop(false);
     $id('prompt2').classList.add('hidden');
     $id('progress-channel2').classList.add('hidden');
     $id('p2-panel').classList.add('hidden');
+    $id('bleedout-hud').classList.add('hidden');
+    document.body.classList.remove('has-bleedout');
     $id('legend-p2').classList.add('hidden');
     $id('legend-p2-label').classList.add('hidden');
     $id('shop-player-switch').classList.add('hidden');
@@ -1531,15 +1538,22 @@ export class UI {
       r.fill.style.width = `${clamp(h.hp / h.hpMax, 0, 1) * 100}%`;
       r.row.classList.toggle('down', !h.alive);
       if (h.alive) r.status.textContent = r.roleTxt;
+      else if (h.status === 'bleeding') r.status.textContent = `DOWN ${Math.ceil(h.bleedTimer)}s`;
       else if (h.status === 'down') r.status.textContent = 'DOWN';
       else r.status.textContent = 'TURNED';
     }
 
     // Vitals
-    if (this.lastHpPct !== Math.round((p.hp / p.hpMax) * 100) || this.lastHpText !== `${Math.ceil(p.hp)} / ${p.hpMax}`) {
+    const hpState = p.alive ? 'alive' : p.status || 'turned';
+    if (
+      this.lastHpPct !== Math.round((p.hp / p.hpMax) * 100) ||
+      this.lastHpText !== `${Math.ceil(p.hp)} / ${p.hpMax}` ||
+      this._hpState !== hpState
+    ) {
       this.lastHpPct = Math.round((p.hp / p.hpMax) * 100);
       this.lastHpText = `${Math.ceil(p.hp)} / ${p.hpMax}`;
-      $id('hp-numbers').textContent = p.alive ? this.lastHpText : 'TURNED';
+      this._hpState = hpState;
+      $id('hp-numbers').textContent = p.alive ? this.lastHpText : p.status === 'bleeding' ? 'BLEEDING' : 'TURNED';
       const hpFill = $id('hp-fill');
       hpFill.style.width = `${clamp(p.hp / p.hpMax, 0, 1) * 100}%`;
       hpFill.classList.toggle('low', this.lastHpPct <= 30);
@@ -1547,7 +1561,7 @@ export class UI {
     }
     // status chips signature
     const chips = [];
-    if (!p.alive) chips.push(['TURNED', 'bad']);
+    if (!p.alive) chips.push([p.status === 'bleeding' ? `BLEEDING ${Math.ceil(p.bleedTimer)}s` : 'TURNED', p.status === 'bleeding' ? 'warn' : 'bad']);
     if (p.slowTimer > 0) chips.push(['SLOWED', 'bad']);
     if (game.healChannel) chips.push(['HEALING', 'warn']);
     if (p.invuln > 0) chips.push(['GHOSTED', '']);
@@ -1677,9 +1691,12 @@ export class UI {
     if (game.coop && game.player2) this.updatePromptFor(game, game.player2, 1, touch);
     else this.updatePromptFor(game, null, 1, touch);
 
+    // Co-op bleed-out timer HUD
+    this.updateBleedoutHud(game);
+
     // Spectate note
     const spec = $id('spectate-note');
-    if (!p.alive && !game.roundOver) {
+    if (!p.alive && p.status !== 'bleeding' && !game.roundOver) {
       spec.classList.remove('hidden');
       const tag = spec.querySelector('.tag');
       if (tag) tag.textContent = 'TURNED';
@@ -1719,6 +1736,7 @@ export class UI {
     if (prompt.text === 'Search supply cache') return 'SEARCH';
     if (prompt.text.startsWith('Board')) return 'BOARD';
     if (prompt.text.startsWith('Repair')) return 'REPAIR';
+    if (prompt.text.startsWith('Revive')) return 'REVIVE';
     if (prompt.text === 'Arsenal Crate') return 'SHOP';
     return 'USE';
   }
@@ -1796,6 +1814,42 @@ export class UI {
     } else {
       pc.classList.add('hidden');
     }
+  }
+
+  updateBleedoutHud(game) {
+    const el = $id('bleedout-hud');
+    if (!el) return;
+    const bleeding = (game.players || []).filter((pl) => !pl.alive && pl.status === 'bleeding');
+    if (!bleeding.length) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      if (this._bleedSig) el.innerHTML = '';
+      this._bleedSig = '';
+      document.body.classList.remove('has-bleedout');
+      return;
+    }
+    el.classList.remove('hidden');
+    document.body.classList.add('has-bleedout');
+    const sig = bleeding
+      .map((pl) => {
+        const other = (game.players || []).find((q) => q !== pl);
+        return `${pl.playerIndex}:${Math.ceil(pl.bleedTimer * 10)}:${other && other.alive ? 1 : 0}`;
+      })
+      .join('|');
+    if (sig === this._bleedSig) return;
+    this._bleedSig = sig;
+    el.innerHTML = bleeding
+      .map((pl) => {
+        const pct = clamp(pl.bleedTimer / Math.max(0.1, pl.bleedMax || 1), 0, 1);
+        const label = pl.playerIndex === 1 ? 'Player 2' : 'Player 1';
+        const other = (game.players || []).find((q) => q !== pl);
+        const canRevive = !!(other && other.alive);
+        return `<div class="bleedout-row" data-player="${pl.playerIndex}">
+          <div class="bleedout-head"><span class="tag">DOWN</span><span class="bleedout-name">${esc(label)} bleeding out</span><span class="bleedout-time">${pl.bleedTimer.toFixed(1)}s</span></div>
+          <div class="bleedout-track"><div class="bleedout-fill" style="width:${Math.round(pct * 100)}%"></div></div>
+          <div class="bleedout-sub">${canRevive ? 'Hold interact nearby to revive' : 'No one left to revive — turning soon'}</div>
+        </div>`;
+      })
+      .join('');
   }
 
   updateRoleHud(game) {
@@ -1894,11 +1948,12 @@ export class UI {
     const p = game.player2;
     const pct = Math.round((p.hp / p.hpMax) * 100);
     const txt = `${Math.ceil(p.hp)} / ${p.hpMax}`;
-    if (this._p2HpPct !== pct || this._p2HpText !== txt || this._p2Alive !== p.alive) {
+    const stateTxt = p.alive ? txt : p.status === 'bleeding' ? `BLEEDING ${Math.ceil(p.bleedTimer)}s` : 'TURNED';
+    if (this._p2HpPct !== pct || this._p2HpText !== stateTxt || this._p2Alive !== p.alive) {
       this._p2HpPct = pct;
-      this._p2HpText = txt;
+      this._p2HpText = stateTxt;
       this._p2Alive = p.alive;
-      $id('p2-hp-numbers').textContent = p.alive ? txt : 'TURNED';
+      $id('p2-hp-numbers').textContent = stateTxt;
       const fill = $id('p2-hp-fill');
       fill.style.width = `${clamp(p.hp / p.hpMax, 0, 1) * 100}%`;
       fill.classList.toggle('low', pct <= 30);
@@ -1907,7 +1962,7 @@ export class UI {
     let wName = p.melee?.name || 'Bare Fists';
     let ammo = '—';
     if (!p.alive) {
-      wName = 'Down';
+      wName = p.status === 'bleeding' ? 'Bleeding out' : 'Down';
     } else if (p.activeSlot === 'gun' && p.gun) {
       wName = p.gun.def.name;
       ammo = `${p.gun.clip} / ${p.ammoReserves[p.gun.def.ammo] || 0}`;
@@ -1921,7 +1976,7 @@ export class UI {
       $id('p2-ammo').textContent = ammo;
     }
     const chips = [];
-    if (!p.alive) chips.push(['TURNED', 'bad']);
+    if (!p.alive) chips.push([p.status === 'bleeding' ? `BLEEDING ${Math.ceil(p.bleedTimer)}s` : 'TURNED', p.status === 'bleeding' ? 'warn' : 'bad']);
     if (p.slowTimer > 0) chips.push(['SLOWED', 'bad']);
     if (p.healChannel) chips.push(['HEALING', 'warn']);
     if (p.invuln > 0) chips.push(['GHOSTED', '']);

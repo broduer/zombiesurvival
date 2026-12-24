@@ -73,6 +73,11 @@ const TRAIN_INTERVAL_FALLBACK = 24;
 const CRANE_WARN_FALLBACK = 3.2;
 const CRANE_SWING_FALLBACK = 2.4;
 const CRANE_INTERVAL_FALLBACK = 24;
+const COOP_BLEEDOUT_TIME = 12;
+const COOP_REVIVE_TIME = 2.0;
+const COOP_REVIVE_RADIUS = 82;
+const COOP_REVIVE_HP = 0.5;
+const COOP_REVIVE_INVULN = 2.5;
 const MAX_PARTICLES = 520;
 const MAX_FLOATING = 48;
 
@@ -388,6 +393,9 @@ export class Game {
       nearSupply: null,
       healChannel: null,
       boardChannel: null,
+      reviveChannel: null,
+      bleedTimer: 0,
+      bleedMax: 0,
       progressUI: null,
       aimTarget: null,
       reticleHot: false,
@@ -1394,6 +1402,7 @@ export class Game {
     const dt = rawDt;
     this.time += dt;
     this.updateWeather(dt);
+    this.updateCoopBleedOut(dt);
     this.spawnTimer -= dt;
     for (const pl of this.players) pl.grenadeCd = Math.max(0, pl.grenadeCd - dt);
     this.turretSoundCd -= dt;
@@ -1809,6 +1818,13 @@ export class Game {
 
   reviveSquad() {
     const hardcore = this.hasMutator('hardcore');
+    for (const pl of this.players) pl.reviveChannel = null;
+    for (const h of this.humans) {
+      if (h.bleedTimer || h.bleedMax) {
+        h.bleedTimer = 0;
+        h.bleedMax = 0;
+      }
+    }
     const wasDead = [];
     for (const h of this.humans) {
       const wasDown = !h.alive;
@@ -1851,6 +1867,88 @@ export class Game {
         'teal'
       );
     }
+  }
+
+  // ---------- Co-op bleed-out & revive ----------
+  playerLabel(p) {
+    if (!p) return 'Player';
+    return p.playerIndex === 1 ? 'Player 2' : 'Player 1';
+  }
+
+  getBleedingTeammate(p) {
+    if (!this.coop || this.mode !== 'survivor') return null;
+    for (const pl of this.players) {
+      if (pl !== p && !pl.alive && pl.status === 'bleeding') return pl;
+    }
+    return null;
+  }
+
+  beginCoopBleedOut(h) {
+    h.status = 'bleeding';
+    h.bleedMax = COOP_BLEEDOUT_TIME;
+    h.bleedTimer = COOP_BLEEDOUT_TIME;
+    h.reviveChannel = null;
+    h.slowTimer = 0;
+    h.hurtTimer = 0;
+    this.audio.hurt?.();
+    this.shake = Math.min(18, this.shake + 8);
+    const label = this.playerLabel(h);
+    const other = this.players.find((pl) => pl !== h);
+    const otherLabel = this.playerLabel(other);
+    this.hooks.banner?.(`${label.toUpperCase()} DOWN`, `Bleed-out — revive within ${COOP_BLEEDOUT_TIME}s`, 'defeat');
+    this.hooks.notify?.(`${label} is down! ${otherLabel}: hold interact nearby to revive (${COOP_BLEEDOUT_TIME}s).`, 'red');
+  }
+
+  updateCoopBleedOut(dt) {
+    if (!this.coop || this.mode !== 'survivor') return;
+    for (const h of this.humans) {
+      if (!h.isPlayer || h.alive || h.status !== 'bleeding') continue;
+      h.bleedTimer = Math.max(0, h.bleedTimer - dt);
+      if (h.bleedTimer <= 0) this.finishCoopBleedOut(h);
+    }
+  }
+
+  finishCoopBleedOut(h) {
+    if (!h || h.alive || h.status !== 'bleeding') return;
+    h.status = 'turned';
+    h.bleedTimer = 0;
+    h.bleedMax = 0;
+    h.reviveChannel = null;
+    for (const pl of this.players) {
+      if (pl.reviveChannel && pl.reviveChannel.target === h) pl.reviveChannel = null;
+    }
+    this.audio.zombieDie('classic');
+    const msg = h.playerIndex === 1 ? 'Player 2 was turned! Your squad fights on.' : 'You were turned! Spectating your squad...';
+    this.hooks.notify?.(msg, 'red');
+    this.spawnTurnedHumanZombie(h);
+    this.shake = Math.min(18, this.shake + 9);
+  }
+
+  completeCoopRevive(reviver, target) {
+    if (!target || target.alive || target.status !== 'bleeding') return false;
+    target.alive = true;
+    target.status = 'alive';
+    target.bleedTimer = 0;
+    target.bleedMax = 0;
+    target.hp = Math.max(1, Math.round(target.hpMax * COOP_REVIVE_HP));
+    target.invuln = COOP_REVIVE_INVULN;
+    target.slowTimer = 0;
+    target.hurtTimer = 99;
+    target.attackCd = 0.4;
+    target.healChannel = null;
+    target.boardChannel = null;
+    target.reviveChannel = null;
+    target.prompt = null;
+    target.highlightSlot = null;
+    target.nearSupply = null;
+    target.progressUI = null;
+    this.audio.heal?.();
+    this.spawnHealSparkles(target.x, target.y);
+    this.addFloating(target.x, target.y - 26, 'REVIVED', '#6de39c', true);
+    const targetLabel = this.playerLabel(target);
+    this.hooks.banner?.('REVIVED', `${targetLabel} is back on their feet`, 'clear');
+    this.hooks.notify?.(`${this.playerLabel(reviver)} revived ${targetLabel}!`, 'teal');
+    return true;
   }
 
   // ---------- Aim & prompt ----------
@@ -1985,6 +2083,23 @@ export class Game {
     p.nearSupply = null;
     if (this.roundOver || !p.alive) return;
 
+    // 0. Co-op downed teammate revive (highest priority)
+    if (this.coop && this.mode === 'survivor') {
+      const mate = this.getBleedingTeammate(p);
+      if (mate && dist2(p.x, p.y, mate.x, mate.y) <= COOP_REVIVE_RADIUS * COOP_REVIVE_RADIUS) {
+        const holdKey = this.input.usesGamepad?.(i) ? 'HOLD A' : i === 0 ? 'HOLD E' : 'HOLD /';
+        const ch = p.reviveChannel && p.reviveChannel.target === mate ? p.reviveChannel : null;
+        p.prompt = {
+          key: holdKey,
+          text: `Revive ${this.playerLabel(mate)}`,
+          sub: `${Math.ceil(mate.bleedTimer)}s left · hold to revive`,
+          tone: 'red',
+          progress: ch ? clamp(1 - ch.timeLeft / ch.total, 0, 1) : 0,
+        };
+        return;
+      }
+    }
+
     // 1. Crate
     const crate = this.map.crate;
     if (dist2(p.x, p.y, crate.x, crate.y) <= SHOP_RADIUS * SHOP_RADIUS) {
@@ -2084,6 +2199,13 @@ export class Game {
         const c = p.boardChannel;
         p.progressUI = { label: 'Boarding up doorway...', progress: clamp(1 - c.timeLeft / c.total, 0, 1) };
       }
+      if (p.reviveChannel) {
+        const c = p.reviveChannel;
+        p.progressUI = {
+          label: `Reviving ${this.playerLabel(c.target)}...`,
+          progress: clamp(1 - c.timeLeft / c.total, 0, 1),
+        };
+      }
     }
     if (!this.players.length) {
       this._legacy.progressUI = null;
@@ -2101,6 +2223,7 @@ export class Game {
     if (!p.alive) {
       p.healChannel = null;
       p.boardChannel = null;
+      p.reviveChannel = null;
       return;
     }
 
@@ -2124,6 +2247,7 @@ export class Game {
     if (p.slowTimer > 0) speed *= 0.7;
     if (p.healChannel) speed *= 0.55;
     if (p.boardChannel) speed *= 0.4;
+    if (p.reviveChannel) speed *= 0.55;
     let mvx = move.x;
     let mvy = move.y;
 
@@ -2164,6 +2288,31 @@ export class Game {
     }
 
     this.scanInteractions(i);
+
+    // Co-op bleed-out revive channel
+    if (this.coop && this.mode === 'survivor') {
+      const mate = this.getBleedingTeammate(p);
+      const nearMate = !!mate && dist2(p.x, p.y, mate.x, mate.y) <= COOP_REVIVE_RADIUS * COOP_REVIVE_RADIUS;
+      if (p.reviveChannel && (!nearMate || p.reviveChannel.target !== mate)) p.reviveChannel = null;
+      if (p.reviveChannel) {
+        const ch = p.reviveChannel;
+        if (!input.isInteracting(i)) {
+          p.reviveChannel = null;
+        } else {
+          ch.timeLeft -= dt;
+          if (ch.timeLeft <= 0) {
+            this.completeCoopRevive(p, ch.target);
+            p.reviveChannel = null;
+          }
+        }
+      } else if (mate && nearMate && input.isInteracting(i) && !p.boardChannel) {
+        if (p.healChannel) p.healChannel = null;
+        p.reviveChannel = { target: mate, total: COOP_REVIVE_TIME, timeLeft: COOP_REVIVE_TIME };
+        this.audio.uiClick?.();
+      }
+    } else if (p.reviveChannel) {
+      p.reviveChannel = null;
+    }
 
     // Actions
     if (input.wasPressed('swap', i) || input.wasPressed('slot1', i) || input.wasPressed('slot2', i)) {
@@ -3173,21 +3322,28 @@ export class Game {
     this.spawnBlood(h.x, h.y, 14, Math.random() * Math.PI * 2);
     this.renderer.stampBlood(h.x, h.y, 16, '#7a121c');
     if (h.isPlayer) {
-      h.status = 'turned';
-      this.stats.timesTurned++;
       h.healChannel = null;
       h.boardChannel = null;
+      h.reviveChannel = null;
       h.prompt = null;
       h.highlightSlot = null;
       h.nearSupply = null;
       h.progressUI = null;
-      this.audio.zombieDie('classic');
+      this.stats.timesTurned++;
       if (this.hasMutator('hardcore')) {
+        h.status = 'turned';
+        this.audio.zombieDie('classic');
         this.hooks.notify?.('Hardcore — you were turned. The run is over.', 'red');
         this.shake = Math.min(18, this.shake + 9);
         this.endRound(false);
         return;
       }
+      if (this.coop && this.mode === 'survivor') {
+        this.beginCoopBleedOut(h);
+        return;
+      }
+      h.status = 'turned';
+      this.audio.zombieDie('classic');
       const msg = h.playerIndex === 1 ? 'Player 2 was turned! Your squad fights on.' : 'You were turned! Spectating your squad...';
       this.hooks.notify?.(msg, 'red');
       this.spawnTurnedHumanZombie(h);
@@ -4945,8 +5101,8 @@ export class Game {
   checkTeamWipe() {
     if (this.roundOver) return;
     if (this.phase === 'victory' || this.phase === 'defeat') return;
-    const alive = this.humans.some((h) => h.alive);
-    if (!alive) {
+    const standing = this.humans.some((h) => h.alive || h.status === 'bleeding');
+    if (!standing) {
       this.endRound(this.mode === 'zombie');
     }
   }
@@ -4963,6 +5119,7 @@ export class Game {
     for (const pl of this.players) {
       pl.boardChannel = null;
       pl.healChannel = null;
+      pl.reviveChannel = null;
       pl.prompt = null;
       pl.highlightSlot = null;
       pl.nearSupply = null;
