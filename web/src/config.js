@@ -925,7 +925,175 @@ export const MEDALS = {
   sharpshooter: { name: 'Sharpshooter', desc: 'Landed 45% or more of your shots in a run.' },
   untouchable: { name: 'Untouchable', desc: 'Finished a run without being turned.' },
   party_saver: { name: 'Team Player', desc: 'Kept every squadmate alive through a full run.' },
+  outbreak: { name: 'Outbreak', desc: 'Turned every AI survivor before wave six ended.' },
+  predator: { name: 'Predator', desc: 'Personally infected all three survivors in a single run.' },
+  relentless: { name: 'Relentless', desc: 'Won as the horde without your zombie being destroyed.' },
 };
+
+// ---------- Playable Zombie Mode ----------
+export const ZOMBIE_POINTS_PER_DAMAGE = 1 / 4;
+export const ZOMBIE_INFECT_POINTS = 30;
+export const ZOMBIE_RESPAWN_TIME = 3.5;
+export const ZOMBIE_DEFAULT_CLASS = 'classic';
+
+export const ZOMBIE_PLAYABLES = {
+  classic: {
+    id: 'classic',
+    source: 'zombie',
+    unlockWave: 1,
+    clawDelay: 0.55,
+    ability: null,
+    desc: 'The default zombie. Balanced health and speed with no active ability.',
+  },
+  fresh: {
+    id: 'fresh',
+    source: 'zombie',
+    unlockWave: 1,
+    clawDelay: 0.48,
+    ability: null,
+    desc: 'Quick and fragile. Swarm survivors before they can reload.',
+  },
+  headcrab: {
+    id: 'headcrab',
+    source: 'zombie',
+    unlockWave: 1,
+    clawDelay: 0.4,
+    ability: { type: 'pounce', name: 'Pounce', desc: 'Leap forward and bite a survivor in your path.', cooldown: 2.8, distance: 130, dmg: 12 },
+    desc: 'Tiny, fast and hard to hit. Great for slipping through barricades.',
+  },
+  ghoul: {
+    id: 'ghoul',
+    source: 'zombie',
+    unlockWave: 2,
+    clawDelay: 0.62,
+    ability: null,
+    desc: 'Toxic claws slow survivors you strike. Durable and relentless.',
+  },
+  fast: {
+    id: 'fast',
+    source: 'zombie',
+    unlockWave: 2,
+    clawDelay: 0.4,
+    ability: { type: 'pounce', name: 'Pounce', desc: 'Leap across open ground and tear into a survivor.', cooldown: 3.0, distance: 175, dmg: 14 },
+    desc: 'A bony sprinter built for chasing down wounded survivors.',
+  },
+  bloated: {
+    id: 'bloated',
+    source: 'zombie',
+    unlockWave: 2,
+    clawDelay: 0.85,
+    ability: { type: 'detonate', name: 'Detonate', desc: 'Burst into toxic bile, hurting nearby survivors and barricades. Destroys your current body.', cooldown: 7, radius: 105, dmg: 28, boardDmg: 80 },
+    desc: 'A walking bomb. Slow, but its explosion can break a fortified room wide open.',
+  },
+  poison: {
+    id: 'poison',
+    source: 'zombie',
+    unlockWave: 3,
+    clawDelay: 0.7,
+    ability: { type: 'spit', name: 'Toxic Spit', desc: 'Lob a toxic glob that damages and slows survivors.', cooldown: 2.6, dmg: 15 },
+    desc: 'A durable ranged zombie that chokes survivors out of cover.',
+  },
+  lurker: {
+    id: 'lurker',
+    source: 'zombie',
+    unlockWave: 4,
+    clawDelay: 0.45,
+    ability: null,
+    desc: 'Fast and vicious. Closes distance before survivors can react.',
+  },
+  lacerator: {
+    id: 'lacerator',
+    source: 'zombie',
+    unlockWave: 5,
+    clawDelay: 0.38,
+    ability: null,
+    desc: 'A blur of claws. Spawns a headcrab when destroyed.',
+  },
+  butcher: {
+    id: 'butcher',
+    source: 'boss',
+    unlockWave: 3,
+    clawDelay: 0.75,
+    ability: { type: 'slam', name: 'Cleave Slam', desc: 'Smash the ground around you, badly hurting survivors and barricades.', cooldown: 5, radius: 108, dmg: 32, boardDmg: 95 },
+    desc: 'Boss class. A hulking butcher with crushing melee and a barricade-shattering slam.',
+  },
+  nightmare: {
+    id: 'nightmare',
+    source: 'boss',
+    unlockWave: 5,
+    clawDelay: 0.65,
+    ability: { type: 'blink', name: 'Shadow Blink', desc: 'Teleport toward your aim and strike everything at the destination.', cooldown: 5, distance: 210, dmg: 26, radius: 70 },
+    desc: 'Boss class. Blinks through the dark to punish survivors who keep their distance.',
+  },
+  bonemesh: {
+    id: 'bonemesh',
+    source: 'boss',
+    unlockWave: 6,
+    clawDelay: 0.85,
+    ability: { type: 'bones', name: 'Bone Volley', desc: 'Fire a fan of bone shards and call two horde zombies to your side.', cooldown: 6.5, dmg: 13, summon: 2 },
+    desc: 'Final boss class. A towering ossuary horror that rains bone shards and commands the horde.',
+  },
+};
+
+export const ZOMBIE_CLASS_ORDER = [
+  'classic',
+  'fresh',
+  'headcrab',
+  'ghoul',
+  'fast',
+  'bloated',
+  'poison',
+  'lurker',
+  'lacerator',
+  'butcher',
+  'nightmare',
+  'bonemesh',
+];
+
+export const EVOLUTIONS = {
+  toughness: {
+    id: 'toughness',
+    name: 'Toughness',
+    icon: 'medical',
+    desc: '+30 maximum health for your zombie forms.',
+    maxLevel: 3,
+    costs: [30, 50, 75],
+  },
+  ferocity: {
+    id: 'ferocity',
+    name: 'Ferocity',
+    icon: 'claw',
+    desc: '+20% damage for claws and special abilities.',
+    maxLevel: 3,
+    costs: [30, 50, 75],
+  },
+  swiftness: {
+    id: 'swiftness',
+    name: 'Swiftness',
+    icon: 'trinket',
+    desc: '+10% movement speed.',
+    maxLevel: 2,
+    costs: [35, 60],
+  },
+  focus: {
+    id: 'focus',
+    name: 'Focus',
+    icon: 'evolution',
+    desc: '-18% ability cooldown.',
+    maxLevel: 2,
+    costs: [35, 60],
+  },
+  virulence: {
+    id: 'virulence',
+    name: 'Virulence',
+    icon: 'grenade',
+    desc: '+25% points earned from damaging and infecting survivors.',
+    maxLevel: 2,
+    costs: [25, 45],
+  },
+};
+
+export const EVOLUTION_ORDER = ['toughness', 'ferocity', 'swiftness', 'focus', 'virulence'];
 
 export const TIPS = [
   'Wooden boards buy time, not immortality. Layer a doorway before a wave starts.',

@@ -804,6 +804,24 @@ export class Renderer {
         cutLight(hmn.x, hmn.y, 130, 0.55);
       }
     }
+    const pz = game.zombiePlayer;
+    if (pz && !pz.dead) {
+      cutLight(pz.x, pz.y, 265, 1);
+      const p = toScreen(pz.x, pz.y);
+      const r = 520 * z;
+      const ang = pz.angle || 0;
+      const spread = 0.42;
+      const grad = lc.createRadialGradient(p.x, p.y, 20 * z, p.x, p.y, r);
+      grad.addColorStop(0, 'rgba(0,0,0,0.85)');
+      grad.addColorStop(0.6, 'rgba(0,0,0,0.4)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      lc.fillStyle = grad;
+      lc.beginPath();
+      lc.moveTo(p.x, p.y);
+      lc.arc(p.x, p.y, r, ang - spread, ang + spread);
+      lc.closePath();
+      lc.fill();
+    }
     // Turret small light
     for (const t of game.turrets) cutLight(t.x, t.y, 90, 0.4);
     // Crate glow
@@ -862,9 +880,10 @@ export class Renderer {
 
     // Player flashlight subtle additive cone
     const target = game.getCameraTarget();
-    if (target && target.alive) {
+    const isZombieMode = game.mode === 'zombie';
+    if (target && (isZombieMode ? target.isPlayerZombie && !target.dead : target.alive)) {
       const p = toScreen(target.x, target.y);
-      const ang = target.aimAngle;
+      const ang = isZombieMode ? target.angle || 0 : target.aimAngle;
       const r = 430 * z;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -936,8 +955,10 @@ export class Renderer {
   }
 
   drawLowHealth(ctx, game) {
-    const p = game.player;
-    if (!p || !p.alive) return;
+    const isZombieMode = game.mode === 'zombie';
+    const p = isZombieMode ? game.zombiePlayer : game.player;
+    if (!p) return;
+    if (isZombieMode ? p.dead : !p.alive) return;
     const ratio = p.hp / p.hpMax;
     if (ratio > 0.36) return;
     const pulse = 0.55 + Math.sin(game.time * 5) * 0.18;
@@ -968,12 +989,15 @@ export class Renderer {
   drawReticle(ctx, game, camX, camY, sx, sy) {
     if (game.input.touchMode) {
       // Touch aim reticle at aim target or ahead of player
-      const p = game.player;
-      if (!p || !p.alive) return;
+      const isZombieMode = game.mode === 'zombie';
+      const p = isZombieMode ? game.zombiePlayer : game.player;
+      if (!p) return;
+      if (isZombieMode ? p.dead : !p.alive) return;
       const z = this.zoom;
       const px = (p.x - camX) * z + this.cssW / 2;
       const py = (p.y - camY) * z + this.cssH / 2;
       const t = game.aimTarget;
+      const aimAngle = isZombieMode ? p.angle || 0 : p.aimAngle;
       let rx;
       let ry;
       if (t) {
@@ -981,8 +1005,8 @@ export class Renderer {
         ry = (t.y - camY) * z + this.cssH / 2;
       } else {
         const d = 130 * z;
-        rx = px + Math.cos(p.aimAngle) * d;
-        ry = py + Math.sin(p.aimAngle) * d;
+        rx = px + Math.cos(aimAngle) * d;
+        ry = py + Math.sin(aimAngle) * d;
       }
       ctx.save();
       ctx.strokeStyle = t ? 'rgba(255,95,80,0.9)' : 'rgba(255,255,255,0.45)';
@@ -1649,6 +1673,17 @@ export class Renderer {
     }
     ctx.restore();
 
+    if (z.isPlayerZombie) {
+      const tt = game.time;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,205,110,${0.48 + Math.sin(tt * 4) * 0.16})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // hp bar for damaged / elite zombies
     if (z.hp < z.hpMax || z.isBoss || def.radius > 15) {
       const bw = z.isBoss ? 58 : r * 2.5;
@@ -1867,6 +1902,16 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc((hmn.x / TILE) * sx, (hmn.y / TILE) * sy, rr, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (game.mode === 'zombie' && game.zombiePlayer && !game.zombiePlayer.dead) {
+      const pz = game.zombiePlayer;
+      ctx.fillStyle = '#ffd678';
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc((pz.x / TILE) * sx, (pz.y / TILE) * sy, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     // viewport box
     const viewW = (this.cssW / this.zoom / TILE) * sx;

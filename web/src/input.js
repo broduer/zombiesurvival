@@ -10,6 +10,7 @@ const KEY_ACTIONS = {
   KeyV: 'turret',
   KeyT: 'turret',
   KeyB: 'shop',
+  KeyC: 'classPicker',
   Enter: 'startWave',
   NumpadEnter: 'startWave',
   Digit1: 'slot1',

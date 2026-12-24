@@ -70,13 +70,14 @@ class App {
     requestAnimationFrame(loop);
   }
 
-  startRun({ mapId, difficultyId, items }) {
+  startRun({ mapId, difficultyId, items, mode }) {
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
+    const cleanMode = mode === 'zombie' ? 'zombie' : 'survivor';
     const cleanItems = Array.isArray(items) ? [...items] : [];
-    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems };
+    this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode };
     saveLoadout(this.loadout);
-    this.lastRun = { mapId, difficultyId, items: cleanItems };
+    this.lastRun = { mapId, difficultyId, items: cleanItems, mode: cleanMode };
     if (this.game) {
       this.game.destroy();
       this.game = null;
@@ -89,6 +90,7 @@ class App {
       audio: this.audio,
       mapId,
       difficultyId,
+      mode: cleanMode,
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {
@@ -96,6 +98,8 @@ class App {
         notify: (text, tone) => this.ui.notify(text, tone),
         banner: (title, sub, tone) => this.ui.showBanner(title, sub, tone),
         openShop: (g) => this.ui.openShop(g),
+        openEvolve: (g) => this.ui.openEvolve(g),
+        openClassPicker: (g) => this.ui.openClassPicker(g),
         onEnd: (result) => this.onGameEnd(result),
       },
     });
@@ -131,6 +135,7 @@ class App {
       this.ui.deploy = {
         mapId: run.mapId || 'oldhouse',
         difficultyId: run.difficultyId || 'standard',
+        mode: run.mode === 'zombie' ? 'zombie' : 'survivor',
         items: Array.isArray(run.items) ? [...run.items] : [],
       };
     }
@@ -159,22 +164,24 @@ class App {
     const xpInfo = addXP(profile, result.xp);
     profile.runs = (profile.runs || 0) + 1;
     if (result.victory) profile.wins = (profile.wins || 0) + 1;
-    profile.totalKills = (profile.totalKills || 0) + result.kills;
+    profile.totalKills = (profile.totalKills || 0) + (result.kills || 0);
     profile.totalPoints = (profile.totalPoints || 0) + result.pointsEarned;
     profile.bestWave = profile.bestWave || {};
-    const rec = profile.bestWave[result.mapId];
-    const diffOrder = { standard: 1, hard: 2, nightmare: 3 };
-    const better =
-      !rec ||
-      (result.victory && !rec.victory) ||
-      (result.victory === !!rec.victory && result.waveReached > (rec.wave || 0)) ||
-      (result.victory && rec.victory && (diffOrder[result.difficulty] || 0) > (diffOrder[rec.difficulty] || 0));
-    if (better) {
-      profile.bestWave[result.mapId] = {
-        wave: result.waveReached,
-        victory: result.victory,
-        difficulty: result.difficulty,
-      };
+    if (result.mode !== 'zombie') {
+      const rec = profile.bestWave[result.mapId];
+      const diffOrder = { standard: 1, hard: 2, nightmare: 3 };
+      const better =
+        !rec ||
+        (result.victory && !rec.victory) ||
+        (result.victory === !!rec.victory && result.waveReached > (rec.wave || 0)) ||
+        (result.victory && rec.victory && (diffOrder[result.difficulty] || 0) > (diffOrder[rec.difficulty] || 0));
+      if (better) {
+        profile.bestWave[result.mapId] = {
+          wave: result.waveReached,
+          victory: result.victory,
+          difficulty: result.difficulty,
+        };
+      }
     }
     saveProfile(profile);
     this.audio.setIntensity(0.1);

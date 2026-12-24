@@ -22,6 +22,13 @@ import {
   WAVE_PRESSURE,
   WAVE_BOSSES,
   MEDALS,
+  ZOMBIE_PLAYABLES,
+  ZOMBIE_CLASS_ORDER,
+  ZOMBIE_DEFAULT_CLASS,
+  ZOMBIE_POINTS_PER_DAMAGE,
+  ZOMBIE_INFECT_POINTS,
+  ZOMBIE_RESPAWN_TIME,
+  EVOLUTIONS,
 } from './config.js';
 import {
   clamp,
@@ -90,11 +97,12 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
     this.mapId = mapId;
+    this.mode = mode === 'zombie' ? 'zombie' : 'survivor';
     this.difficultyId = difficultyId in DIFFICULTIES ? difficultyId : 'standard';
     this.difficulty = DIFFICULTIES[this.difficultyId];
     this.loadout = loadout;
@@ -144,7 +152,25 @@ export class Game {
       timesTurned: 0,
       botsTurned: 0,
       wavesSurvived: 0,
+      survivorsInfected: 0,
+      playerInfections: 0,
+      damageToSurvivors: 0,
+      zombieDeaths: 0,
+      evolutionsBought: 0,
     };
+
+    // Zombie mode state (unused in survivor mode)
+    this.zombiePlayer = null;
+    this.zombieClassId = ZOMBIE_DEFAULT_CLASS;
+    this.zombieUpgrades = {};
+    this.playerZombieDead = false;
+    this.respawnTimer = 0;
+    this.abilityCd = 0;
+    this.abilityCdMax = 0;
+    this.zombiePointsRemainder = 0;
+    this.survivorHpMul = this.mode === 'zombie' ? 2.0 * this.difficulty.hp : 1;
+    this.survivorDmgMul = this.mode === 'zombie' ? 0.8 * this.difficulty.dmg : 1;
+    this.hordeDmgMul = 0.28;
 
     this.humans = [];
     this.zombies = [];
@@ -191,7 +217,14 @@ export class Game {
   // ---------- Setup ----------
   initHumans() {
     const spawn = this.map.playerSpawn;
-    const player = {
+    const botDefs = [
+      { id: 'mara', name: 'Mara', jacketColor: '#b94d45', hairColor: '#2a1d18', role: 'pistol', hp: 145 },
+      { id: 'rook', name: 'Rook', jacketColor: '#5a7d58', hairColor: '#1f1f1f', role: 'shotgun', hp: 150 },
+      { id: 'sledge', name: 'Sledge', jacketColor: '#4a6a91', hairColor: '#3c2b1e', role: 'melee', hp: 185 },
+    ];
+    let player = null;
+    if (this.mode === 'survivor') {
+      player = {
       id: 'player',
       isPlayer: true,
       name: 'You',
@@ -250,18 +283,18 @@ export class Game {
       regenAccum: 0,
       lastSlot: null,
       isPlayer: true,
-    };
-    this.player = player;
-    this.applyLoadoutToPlayer();
+      };
+      this.player = player;
+      this.applyLoadoutToPlayer();
+      this.humans.push(player);
+    } else {
+      this.player = null;
+      this.zombieClassId = ZOMBIE_DEFAULT_CLASS;
+    }
 
-    this.humans.push(player);
-
-    const botDefs = [
-      { id: 'mara', name: 'Mara', jacketColor: '#b94d45', hairColor: '#2a1d18', role: 'pistol', hp: 145 },
-      { id: 'rook', name: 'Rook', jacketColor: '#5a7d58', hairColor: '#1f1f1f', role: 'shotgun', hp: 150 },
-      { id: 'sledge', name: 'Sledge', jacketColor: '#4a6a91', hairColor: '#3c2b1e', role: 'melee', hp: 185 },
-    ];
-    const taken = [{ x: player.x, y: player.y }, { x: this.map.crate.x, y: this.map.crate.y }];
+    const taken = [];
+    if (player) taken.push({ x: player.x, y: player.y });
+    taken.push({ x: this.map.crate.x, y: this.map.crate.y });
     for (let i = 0; i < 3; i++) {
       const bd = botDefs[i];
       const spot = this.findSquadSpot(spawn.x, spawn.y, 12, taken) || { x: spawn.x, y: spawn.y };
@@ -272,6 +305,7 @@ export class Game {
           : bd.role === 'shotgun'
             ? { ...WEAPONS.blaster, dmg: 7, pellets: 5, spread: 7, delay: 0.92, range: 300, sfx: 'shotgun' }
             : WEAPONS.axe;
+      const botHp = Math.round(bd.hp * this.survivorHpMul);
       this.humans.push({
         id: bd.id,
         isPlayer: false,
@@ -281,8 +315,8 @@ export class Game {
         x: spot.x,
         y: spot.y,
         radius: 12,
-        hpMax: bd.hp,
-        hp: bd.hp,
+        hpMax: botHp,
+        hp: botHp,
         aimAngle: 0,
         moveAngle: 0,
         walkPhase: Math.random() * 6,
@@ -303,6 +337,13 @@ export class Game {
         turnTimer: 0,
         hurtTimer: 99,
       });
+    }
+    if (this.mode === 'zombie') {
+      this.spawnPlayerZombie(ZOMBIE_DEFAULT_CLASS);
+      if (this.zombiePlayer) {
+        this.camera.x = this.zombiePlayer.x;
+        this.camera.y = this.zombiePlayer.y;
+      }
     }
   }
 
@@ -397,7 +438,7 @@ export class Game {
   }
 
   maxReserve(ammoType) {
-    return Math.round((AMMO[ammoType]?.reserve || 0) * this.player.mult.reserveMul);
+    return Math.round((AMMO[ammoType]?.reserve || 0) * (this.player?.mult?.reserveMul || 1));
   }
 
   findSquadSpot(originX, originY, radius, taken) {
@@ -435,6 +476,489 @@ export class Game {
       return { x: nx, y: ny };
     }
     return null;
+  }
+
+  // ---------- Zombie mode helpers ----------
+  getEffectiveWave() {
+    return Math.max(1, this.wave);
+  }
+
+  getPlayableDef(classId) {
+    const pd = ZOMBIE_PLAYABLES[classId];
+    if (!pd) return null;
+    const def = pd.source === 'boss' ? BOSSES[classId] : ZOMBIES[classId];
+    if (!def) return null;
+    return { ...pd, def };
+  }
+
+  getZombieStats(classId) {
+    const pd = this.getPlayableDef(classId);
+    if (!pd) return null;
+    const up = this.zombieUpgrades || {};
+    const hp = Math.max(1, Math.round(pd.def.hp + (up.toughness || 0) * 30));
+    const speed = pd.def.speed * (1 + (up.swiftness || 0) * 0.1);
+    const dmgMul = 1.4 * (1 + (up.ferocity || 0) * 0.2);
+    const cdMul = Math.max(0.4, 1 - (up.focus || 0) * 0.18);
+    const pointsMul = 1 + (up.virulence || 0) * 0.25;
+    const abilityCd = pd.ability ? pd.ability.cooldown * cdMul : 0;
+    return { hp, speed, dmgMul, cdMul, pointsMul, abilityCd };
+  }
+
+  getUnlockedZombieClasses() {
+    const w = this.getEffectiveWave();
+    return ZOMBIE_CLASS_ORDER.filter((id) => ZOMBIE_PLAYABLES[id] && ZOMBIE_PLAYABLES[id].unlockWave <= w);
+  }
+
+  spawnPlayerZombie(classId, opts = {}) {
+    const pd = this.getPlayableDef(classId);
+    if (!pd) return null;
+    const old = this.zombiePlayer;
+    if (this.zombiePlayer) {
+      this.zombies = this.zombies.filter((z) => z !== this.zombiePlayer);
+      this.zombiePlayer = null;
+    }
+    const stats = this.getZombieStats(classId);
+    let sp = null;
+    if (opts.keepPosition && old && !old.dead && !this.circleHitsSolid(old.x, old.y, pd.def.radius)) {
+      sp = { x: old.x, y: old.y };
+    } else {
+      sp = this.pickSpawnPoint(true);
+    }
+    const z = this.createZombie(pd.def, sp.x, sp.y, stats.hp, { name: pd.def.name });
+    z.isPlayerZombie = true;
+    z.isBoss = pd.source === 'boss';
+    z.bossType = pd.source === 'boss' ? classId : null;
+    z.classId = classId;
+    z.speed = stats.speed;
+    z.hpMax = stats.hp;
+    z.hp = stats.hp;
+    if (opts.keepPosition && old && !old.dead) {
+      const ratio = clamp(old.hp / Math.max(1, old.hpMax), 0.15, 1);
+      z.hp = Math.max(1, Math.round(stats.hp * ratio));
+      z.angle = old.angle;
+      z.aimAngle = old.aimAngle;
+    }
+    z.radius = pd.def.radius;
+    z.playerDmgMul = stats.dmgMul;
+    z.playerCdMul = stats.cdMul;
+    z.playerPointsMul = stats.pointsMul;
+    z.playerAbility = pd.ability || null;
+    z.playerClawDelay = pd.clawDelay || 0.55;
+    z.playerPounceTime = 0;
+    z.playerPounceDirX = 0;
+    z.playerPounceDirY = 0;
+    z.playerPounceHit = false;
+    z.playerDetonated = false;
+    z.abilityCd = 0;
+    z.aimAngle = Math.PI;
+    z.angle = Math.PI;
+    z.attackCd = 0.2;
+    z.windup = 0;
+    z.telegraph = 0;
+    z.lungeTimer = 0;
+    z.lungeCd = 0;
+    z.specialCd = 0;
+    z.summonCd = 0;
+    z.hitFlash = 0;
+    z.knockVx = 0;
+    z.knockVy = 0;
+    this.zombies.push(z);
+    this.zombiePlayer = z;
+    this.zombieClassId = classId;
+    this.playerZombieDead = false;
+    this.respawnTimer = 0;
+    this.abilityCd = 0;
+    this.abilityCdMax = stats.abilityCd;
+    this.spawnMist(sp.x, sp.y, 16);
+    if (opts.snapCamera !== false) {
+      this.camera.x = z.x;
+      this.camera.y = z.y;
+    }
+    return z;
+  }
+
+  setZombieClass(classId) {
+    if (this.mode !== 'zombie' || this.roundOver) return false;
+    const pd = this.getPlayableDef(classId);
+    if (!pd) return false;
+    if (pd.unlockWave > this.getEffectiveWave()) return false;
+    const wasAlive = !!(this.zombiePlayer && !this.zombiePlayer.dead);
+    this.zombieClassId = classId;
+    this.abilityCd = 0;
+    this.spawnPlayerZombie(classId, { keepPosition: wasAlive, snapCamera: !wasAlive });
+    this.hooks.notify?.(`Now playing as ${pd.def.name}`, 'gold');
+    this.audio.zombieGroan(classId === 'butcher' || classId === 'nightmare' || classId === 'bonemesh' ? 'bloated' : classId, 0.9);
+    return true;
+  }
+
+  buyEvolution(id) {
+    if (this.mode !== 'zombie') return { ok: false, msg: 'Zombie mode only' };
+    const evo = EVOLUTIONS[id];
+    const deny = (msg) => {
+      this.audio.deny();
+      return { ok: false, msg };
+    };
+    if (!evo) return deny('Unknown evolution');
+    const lvl = this.zombieUpgrades[id] || 0;
+    if (lvl >= evo.maxLevel) return deny('Already at maximum level');
+    const cost = evo.costs[lvl];
+    if (this.points < cost) return deny('Not enough points');
+    this.points -= cost;
+    this.stats.pointsSpent += cost;
+    this.zombieUpgrades[id] = lvl + 1;
+    this.stats.evolutionsBought++;
+    const z = this.zombiePlayer;
+    if (z && !z.dead) {
+      const stats = this.getZombieStats(this.zombieClassId);
+      const oldMax = z.hpMax;
+      z.hpMax = stats.hp;
+      if (stats.hp > oldMax) z.hp = Math.min(z.hpMax, z.hp + (stats.hp - oldMax));
+      else z.hp = Math.min(z.hp, z.hpMax);
+      z.speed = stats.speed;
+      z.playerDmgMul = stats.dmgMul;
+      z.playerCdMul = stats.cdMul;
+      z.playerPointsMul = stats.pointsMul;
+    }
+    this.audio.buy();
+    return { ok: true, msg: `${evo.name} advanced to level ${lvl + 1}` };
+  }
+
+  awardZombieDamagePoints(dmg, x, y) {
+    const mult = this.zombiePlayer?.playerPointsMul || 1 + (this.zombieUpgrades?.virulence || 0) * 0.25;
+    this.zombiePointsRemainder = (this.zombiePointsRemainder || 0) + dmg * ZOMBIE_POINTS_PER_DAMAGE * mult;
+    const whole = Math.floor(this.zombiePointsRemainder);
+    if (whole > 0) {
+      this.zombiePointsRemainder -= whole;
+      this.addPoints(whole, undefined, undefined, true);
+    }
+  }
+
+  humanDamageMul() {
+    return this.mode === 'zombie' ? this.hordeDmgMul : this.difficulty.dmg;
+  }
+
+  findAimAssistHuman(from, angle, maxCone, maxRange) {
+    let best = null;
+    let bestScore = Infinity;
+    for (const h of this.humans) {
+      if (!h.alive) continue;
+      const dx = h.x - from.x;
+      const dy = h.y - from.y;
+      const d = Math.hypot(dx, dy);
+      if (d > maxRange) continue;
+      const a = Math.atan2(dy, dx);
+      const diff = Math.abs(angleDiff(a, angle));
+      if (diff > maxCone) continue;
+      const score = diff * 190 + d * 0.35;
+      if (score < bestScore) {
+        bestScore = score;
+        best = h;
+      }
+    }
+    return best;
+  }
+
+  findNearestAliveHuman(x, y, maxRange) {
+    let best = null;
+    let bestD = maxRange * maxRange;
+    for (const h of this.humans) {
+      if (!h.alive) continue;
+      const d = dist2(x, y, h.x, h.y);
+      if (d < bestD) {
+        bestD = d;
+        best = h;
+      }
+    }
+    return best;
+  }
+
+  updateZombiePlayerMeta(dt) {
+    const input = this.input;
+    this.prompt = null;
+    this.highlightSlot = null;
+    this.nearSupply = null;
+    this.abilityCd = Math.max(0, this.abilityCd - dt);
+
+    if (input.wasPressed('shop')) this.hooks.openEvolve?.(this);
+    if (input.wasPressed('classPicker')) this.hooks.openClassPicker?.(this);
+
+    const z = this.zombiePlayer;
+    if (z && !z.dead) {
+      if (!input.touchMode) {
+        this.mouseWorld = this.renderer.worldFromScreen(input.mouse.x, input.mouse.y, this.camera);
+        z.aimAngle = Math.atan2(this.mouseWorld.y - z.y, this.mouseWorld.x - z.x);
+        this.reticleHot = false;
+        const m = this.mouseWorld;
+        for (const h of this.humans) {
+          if (!h.alive) continue;
+          if (dist2(m.x, m.y, h.x, h.y) < (h.radius + 16) * (h.radius + 16)) {
+            this.reticleHot = true;
+            break;
+          }
+        }
+      } else {
+        this.reticleHot = false;
+        const t = input.touch;
+        const mag = Math.hypot(t.aimX, t.aimY);
+        let desired = z.aimAngle;
+        let target = null;
+        if (mag > 0.18) {
+          desired = Math.atan2(t.aimY, t.aimX);
+          if (this.settings.aimAssist) {
+            target = this.findAimAssistHuman(z, desired, 0.78, 470);
+            if (target) desired = Math.atan2(target.y - z.y, target.x - z.x);
+          }
+          t.aimDir = desired;
+        } else if (t.aimActive || t.firing) {
+          if (this.settings.aimAssist) {
+            target = this.findNearestAliveHuman(z.x, z.y, 430);
+            if (target) desired = Math.atan2(target.y - z.y, target.x - z.x);
+            else desired = t.aimDir ?? z.aimAngle;
+          } else {
+            desired = t.aimDir ?? z.aimAngle;
+          }
+        } else {
+          this.aimTarget = null;
+          z.angle = z.aimAngle;
+          return;
+        }
+        z.aimAngle = approachAngle(z.aimAngle, desired, 0.5);
+        this.aimTarget = target;
+      }
+      z.angle = z.aimAngle;
+    } else {
+      this.aimTarget = null;
+      this.reticleHot = false;
+      if (!this.roundOver) {
+        this.respawnTimer -= dt;
+        if (this.respawnTimer <= 0) {
+          this.spawnPlayerZombie(this.zombieClassId, { snapCamera: false });
+          this.hooks.notify?.('You re-form in the dark.', 'red');
+        }
+      }
+    }
+  }
+
+  controlPlayerZombie(z, dt, humans) {
+    const input = this.input;
+    if (this.roundOver) return;
+
+    // Movement / pounce
+    if (z.playerPounceTime > 0) {
+      z.playerPounceTime -= dt;
+      this.moveCircle(z, z.playerPounceDirX * 560 * dt, z.playerPounceDirY * 560 * dt, z.radius);
+      z.moving = true;
+      z.walkPhase += dt * 10;
+      if (!z.playerPounceHit) {
+        for (const h of humans) {
+          if (!h.alive) continue;
+          const rr = z.radius + h.radius + 6;
+          if (dist2(z.x, z.y, h.x, h.y) < rr * rr) {
+            this.playerZombieHitHuman(z, h, (z.def.dmg * 0.8 + 8) * (z.playerDmgMul || 1));
+            z.playerPounceHit = true;
+            break;
+          }
+        }
+      }
+    } else {
+      const move = input.getMoveVector();
+      let speed = z.speed;
+      if (z.slowTimer > 0) speed *= 0.65;
+      if (move.len > 0.08) {
+        this.moveCircle(z, move.x * speed * dt, move.y * speed * dt, z.radius);
+        z.moving = true;
+        z.walkPhase += dt * 9;
+      } else {
+        z.moving = false;
+      }
+    }
+    z.angle = z.aimAngle;
+
+    // Claw attack
+    if (input.isFiring() && z.attackCd <= 0) {
+      z.attackCd = z.playerClawDelay || 0.55;
+      let hit = false;
+      const reach = z.radius + 20 + (z.def.meleeReach || 0);
+      let bestH = null;
+      let bestHD = Infinity;
+      for (const h of humans) {
+        if (!h.alive) continue;
+        const d = dist(z.x, z.y, h.x, h.y);
+        if (d > reach + h.radius) continue;
+        const ang = Math.atan2(h.y - z.y, h.x - z.x);
+        if (Math.abs(angleDiff(ang, z.aimAngle)) > 1.1) continue;
+        if (d < bestHD) {
+          bestHD = d;
+          bestH = h;
+        }
+      }
+      if (bestH) {
+        this.playerZombieHitHuman(z, bestH, z.def.dmg * (z.playerDmgMul || 1));
+        hit = true;
+      } else {
+        let bestSlot = null;
+        let bestSD = Infinity;
+        for (const slot of this.map.slots) {
+          if (!slot.boards.length) continue;
+          const d = dist(z.x, z.y, slot.x, slot.y);
+          if (d > z.radius + 34) continue;
+          const ang = Math.atan2(slot.y - z.y, slot.x - z.x);
+          if (Math.abs(angleDiff(ang, z.aimAngle)) > 1.1) continue;
+          if (d < bestSD) {
+            bestSD = d;
+            bestSlot = slot;
+          }
+        }
+        if (bestSlot) {
+          this.damageBarricade(bestSlot, (z.def.dmg * 2.35 + 6) * (z.playerDmgMul || 1) * 0.85);
+          hit = true;
+        }
+      }
+      this.audio.melee(z.isBoss ? 'heavy' : 'light');
+      if (hit) this.audio.meleeHit();
+    }
+
+    // Signature ability
+    const abilityPressed = input.wasPressed('interact') || input.wasPressed('shove');
+    if (abilityPressed && z.playerAbility && this.abilityCd <= 0) {
+      this.useZombieAbility(z, humans);
+    }
+  }
+
+  playerZombieHitHuman(z, h, dmg) {
+    this.damageHuman(h, dmg, z, { angle: z.angle });
+    if (z.def.toxic && h.alive) h.slowTimer = Math.max(h.slowTimer || 0, 1.4);
+    this.spawnBlood(h.x - Math.cos(z.angle) * 6, h.y - Math.sin(z.angle) * 6, 5, z.angle);
+    this.addFloating(h.x, h.y - 30, `-${Math.round(dmg)}`, '#ff9a84', false);
+    this.audio.hitFlesh();
+  }
+
+  useZombieAbility(z, humans) {
+    const ability = z.playerAbility;
+    if (!ability) return;
+    const cd = (ability.cooldown || 4) * (z.playerCdMul || 1);
+    this.abilityCd = cd;
+    this.abilityCdMax = cd;
+    const dmgMul = z.playerDmgMul || 1;
+    const aim = z.aimAngle;
+    if (ability.type === 'slam') {
+      const r = ability.radius;
+      this.telegraphRing(z.x, z.y, r);
+      this.spawnExplosionFx(z.x, z.y, r * 0.75, '#ffb060', false);
+      this.audio.explosion(false);
+      this.audio.growlBoss();
+      this.shake = Math.min(20, this.shake + 9);
+      for (const h of humans) {
+        if (h.alive && dist(z.x, z.y, h.x, h.y) < r + h.radius) {
+          this.playerZombieHitHuman(z, h, ability.dmg * dmgMul);
+        }
+      }
+      for (const slot of this.map.slots) {
+        if (slot.boards.length && dist(z.x, z.y, slot.x, slot.y) < r + 18) {
+          this.damageBarricade(slot, ability.boardDmg * dmgMul);
+        }
+      }
+    } else if (ability.type === 'blink') {
+      let tx = z.x;
+      let ty = z.y;
+      for (let step = 1; step >= 0.2; step -= 0.1) {
+        const cx = z.x + Math.cos(aim) * ability.distance * step;
+        const cy = z.y + Math.sin(aim) * ability.distance * step;
+        if (!this.circleHitsSolid(cx, cy, z.radius)) {
+          tx = cx;
+          ty = cy;
+          break;
+        }
+      }
+      this.spawnMist(z.x, z.y, 22);
+      z.x = tx;
+      z.y = ty;
+      this.spawnMist(z.x, z.y, 22);
+      this.audio.zombieGroan('lurker', 1);
+      this.audio.shoot('crossbow');
+      let hit = false;
+      for (const h of humans) {
+        if (h.alive && dist(z.x, z.y, h.x, h.y) < ability.radius + h.radius) {
+          this.playerZombieHitHuman(z, h, ability.dmg * dmgMul);
+          hit = true;
+        }
+      }
+      if (hit) this.shake = Math.min(18, this.shake + 6);
+    } else if (ability.type === 'bones') {
+      for (let k = -2; k <= 2; k++) {
+        const a = aim + k * 0.2;
+        this.projectiles.push({
+          type: 'bone',
+          x: z.x + Math.cos(a) * 16,
+          y: z.y + Math.sin(a) * 16,
+          vx: Math.cos(a) * 320,
+          vy: Math.sin(a) * 320,
+          dmg: ability.dmg * dmgMul,
+          life: 2.2,
+          radius: 5,
+          owner: 'zombiePlayer',
+        });
+      }
+      this.audio.melee('heavy');
+      const count = ability.summon || 2;
+      for (let k = 0; k < count; k++) {
+        const add = this.createZombie(ZOMBIES[Math.random() < 0.5 ? 'fresh' : 'classic'], z.x + rand(-36, 36), z.y + rand(-36, 36), ZOMBIES.classic.hp, {});
+        this.zombies.push(add);
+        this.spawnMist(add.x, add.y, 12);
+      }
+      this.hooks.notify?.('Bone volley! The horde answers your call.', 'red');
+    } else if (ability.type === 'spit') {
+      this.projectiles.push({
+        type: 'glob',
+        x: z.x + Math.cos(aim) * 16,
+        y: z.y + Math.sin(aim) * 16,
+        vx: Math.cos(aim) * 270,
+        vy: Math.sin(aim) * 270,
+        dmg: ability.dmg * dmgMul,
+        life: 1.8,
+        seed: Math.random() * 8,
+        radius: 6,
+        owner: 'zombiePlayer',
+      });
+      this.audio.zombieGroan('bloated', 0.7);
+      this.spawnMist(z.x + Math.cos(aim) * 16, z.y + Math.sin(aim) * 16, 5);
+    } else if (ability.type === 'pounce') {
+      z.playerPounceTime = 0.24;
+      z.playerPounceDirX = Math.cos(aim);
+      z.playerPounceDirY = Math.sin(aim);
+      z.playerPounceHit = false;
+      this.audio.dash();
+      this.spawnDust(z.x, z.y, 6);
+    } else if (ability.type === 'detonate') {
+      z.playerDetonated = true;
+      this.explode({
+        x: z.x,
+        y: z.y,
+        radius: ability.radius,
+        dmg: ability.dmg * dmgMul,
+        zombieDmg: 0,
+        source: 'zombiePlayer',
+        color: '#b9f24d',
+        bile: true,
+        damageHumans: true,
+        damageBarricades: true,
+        shake: 10,
+        big: true,
+      });
+      this.damageZombie(z, z.hp + 999, { source: 'selfDestruct' });
+    }
+  }
+
+  healSurvivorsBetweenWaves() {
+    for (const h of this.humans) {
+      if (h.alive) {
+        h.hp = h.hpMax;
+        h.attackCd = 0.4;
+        h.slowTimer = 0;
+        h.hurtTimer = 99;
+      }
+      h.turnTimer = 0;
+    }
   }
 
   // ---------- Main loop ----------
@@ -502,11 +1026,15 @@ export class Game {
     // Phase timers
     this.updatePhase(dt);
 
-    // Aim (needed before attacks)
-    this.updateAimAndReticle();
-
-    // Player input & actions (prompt scanning, movement, attacks)
-    this.updatePlayer(dt);
+    if (this.mode === 'zombie') {
+      // Zombie controller: aim, class/evolve keys, respawn timer
+      this.updateZombiePlayerMeta(dt);
+    } else {
+      // Aim (needed before attacks)
+      this.updateAimAndReticle();
+      // Player input & actions (prompt scanning, movement, attacks)
+      this.updatePlayer(dt);
+    }
 
     // Squad bots
     for (const h of this.humans) {
@@ -614,15 +1142,15 @@ export class Game {
 
     // Boss trigger around the halfway point of boss waves
     const bossId = WAVE_BOSSES[this.wave];
-    if (bossId && !this.bossSpawned && this.phaseTime <= this.waveDuration * 0.7 && this.getAliveHumans().length > 0) {
+    if (this.mode === 'survivor' && bossId && !this.bossSpawned && this.phaseTime <= this.waveDuration * 0.7 && this.getAliveHumans().length > 0) {
       this.bossSpawned = true;
       this.spawnBoss(bossId);
     }
 
     // Horde spawner
     const pressure = WAVE_PRESSURE[this.wave - 1] || WAVE_PRESSURE[WAVE_PRESSURE.length - 1];
-    const cap = Math.round(pressure.cap * this.difficulty.cap);
-    const budget = pressure.budget * this.difficulty.spawn;
+    const cap = Math.round(pressure.cap * (this.mode === 'zombie' ? 1 : this.difficulty.cap));
+    const budget = pressure.budget * (this.mode === 'zombie' ? 1 : this.difficulty.spawn);
     this.spawnCredit = Math.min(budget * 2.2, this.spawnCredit + budget * dt);
     if (this.spawnCredit >= 0.8 && this.zombies.length < cap && this.spawnTimer <= 0) {
       let spawned = 0;
@@ -666,6 +1194,18 @@ export class Game {
     this.flowDirty = true;
     this.audio.setIntensity(0.65 + waveNum * 0.04);
     this.audio.waveStart();
+    if (this.mode === 'zombie') {
+      // Every wave starts as the default Classic Zombie; unlocked classes can be chosen with C.
+      this.spawnPlayerZombie(ZOMBIE_DEFAULT_CLASS);
+      const newClasses = ZOMBIE_CLASS_ORDER.filter((id) => ZOMBIE_PLAYABLES[id].unlockWave === waveNum).map(
+        (id) => (ZOMBIE_PLAYABLES[id].source === 'boss' ? BOSSES[id].name : ZOMBIES[id].name)
+      );
+      let sub = `Infect all ${this.humans.length} survivors before wave ${NUMBER_OF_WAVES} ends · Press C to pick a class`;
+      if (newClasses.length) sub += ` · Unlocked: ${newClasses.join(', ')}`;
+      this.hooks.banner?.(`WAVE ${waveNum} / ${NUMBER_OF_WAVES}`, sub, 'wave');
+      this.hooks.notify?.(`Wave ${waveNum} begun — you are a ${ZOMBIES[ZOMBIE_DEFAULT_CLASS].name}. Press C to change class.`, 'red');
+      return;
+    }
     const newThreats = Object.values(ZOMBIES)
       .filter((z) => z.minWave === waveNum)
       .map((z) => z.name);
@@ -684,6 +1224,35 @@ export class Game {
 
   waveCleared() {
     if (this.phase !== 'wave') return;
+    if (this.mode === 'zombie') {
+      this.clearZombies(true);
+      this.pendingExplosions.length = 0;
+      this.projectiles = [];
+      this.stats.wavesSurvived = this.wave;
+      this.audio.waveCleared();
+      if (this.wave >= NUMBER_OF_WAVES) {
+        const alive = this.getAliveHumans();
+        this.endRound(alive.length === 0);
+        return;
+      }
+      this.phase = 'intermission';
+      this.phaseTime = INTERMISSION_TIME;
+      this.audio.setIntensity(0.22);
+      this.healSurvivorsBetweenWaves();
+      this.spawnPlayerZombie(ZOMBIE_DEFAULT_CLASS);
+      this.flowDirty = true;
+      const left = this.getAliveHumans().length;
+      this.hooks.banner?.(
+        `WAVE ${this.wave} ENDED`,
+        `${left} survivor${left === 1 ? '' : 's'} left · Next wave starts as a Classic Zombie — press C to choose`,
+        'clear'
+      );
+      this.hooks.notify?.(
+        `${left} survivor${left === 1 ? '' : 's'} still standing. Wave ${this.wave} is over.`,
+        left > 0 ? 'red' : 'gold'
+      );
+      return;
+    }
     const bossLeft = this.activeBoss && !this.activeBoss.dead ? this.activeBoss.name : null;
     this.clearZombies(true);
     if (bossLeft) {
@@ -731,6 +1300,10 @@ export class Game {
     this.zombies = [];
     this.activeBoss = null;
     this.spawnCredit = 0;
+    if (this.mode === 'zombie') {
+      this.zombiePlayer = null;
+      this.playerZombieDead = false;
+    }
   }
 
   reviveSquad() {
@@ -1515,10 +2088,17 @@ export class Game {
     bot.attackCd -= dt;
     bot.slowTimer = Math.max(0, bot.slowTimer - dt);
     if (bot.swingAnim > 0) bot.swingAnim = Math.max(0, bot.swingAnim - dt);
+    if (this.mode === 'zombie') {
+      bot.hurtTimer = (bot.hurtTimer || 0) + dt;
+      if (bot.hurtTimer > 3 && bot.hp < bot.hpMax) {
+        bot.hp = Math.min(bot.hpMax, bot.hp + 2.5 * dt);
+      }
+    }
 
     // Find a target: nearest zombie in sight, or one clawing at a nearby doorway we can cover.
+    const allowCombat = this.mode === 'survivor' || this.phase === 'wave';
     const meleeBot = bot.botWeapon.class === 'melee';
-    const found = this.findBotTarget(bot, meleeBot);
+    const found = allowCombat ? this.findBotTarget(bot, meleeBot) : null;
     let target = found ? found.target : null;
     let alignSlot = found ? found.slot : null;
     let best = target ? dist2(bot.x, bot.y, target.x, target.y) : Infinity;
@@ -1535,7 +2115,7 @@ export class Game {
             bot.attackCd = bot.attackDelay;
             bot.swingAnim = 0.2;
             bot.swingDur = 0.2;
-            this.damageZombie(target, wep.dmg, {
+            this.damageZombie(target, wep.dmg * (this.mode === 'zombie' ? this.survivorDmgMul : 1), {
               source: 'bot',
               knock: 130,
               angle: bot.aimAngle,
@@ -1593,7 +2173,7 @@ export class Game {
                   y: bot.y + Math.sin(bot.aimAngle) * 15,
                   angle: a,
                   speed: wep.speed || 880,
-                  dmg: wep.dmg,
+                  dmg: wep.dmg * (this.mode === 'zombie' ? this.survivorDmgMul : 1),
                   range: wep.range,
                   source: 'bot',
                   knock: wep.knock || 35,
@@ -1621,8 +2201,8 @@ export class Game {
         this.moveCircle(bot, Math.cos(ang) * speed * dt, Math.sin(ang) * speed * dt, bot.radius);
         bot.aimAngle = approachAngle(bot.aimAngle, ang, dt * 8);
         moving = true;
-      } else {
-        bot.aimAngle = approachAngle(bot.aimAngle, this.player.alive ? Math.atan2(this.player.y - bot.y, this.player.x - bot.x) : bot.aimAngle, dt * 4);
+      } else if (this.player && this.player.alive) {
+        bot.aimAngle = approachAngle(bot.aimAngle, Math.atan2(this.player.y - bot.y, this.player.x - bot.x), dt * 4);
       }
       // repair damaged barricade within reach if no zombie is right next to it
       let repairSlot = null;
@@ -1674,9 +2254,16 @@ export class Game {
   // ---------- Damage & death ----------
   damageHuman(h, amount, source, opts = {}) {
     if (!h.alive || this.roundOver) return;
+    if (this.mode === 'zombie' && this.phase !== 'wave') return;
     if (h.isPlayer && h.invuln > 0) return;
     let dmg = amount;
     if (h.isPlayer) dmg *= h.mult.dmgTakenMul;
+    const byPlayerZombie = source === 'zombiePlayer' || (source && source.isPlayerZombie);
+    if (this.mode === 'zombie' && byPlayerZombie && !h.isPlayer) {
+      const applied = Math.min(amount, Math.max(0, h.hp));
+      this.stats.damageToSurvivors += applied;
+      this.awardZombieDamagePoints(applied, h.x, h.y);
+    }
     h.hp -= dmg;
     h.hurtTimer = 0;
     if (h.isPlayer) {
@@ -1716,8 +2303,21 @@ export class Game {
       h.status = 'down';
       h.turnTimer = 1.35;
       this.stats.botsTurned++;
-      this.audio.hurt();
-      this.hooks.notify?.(`${h.name} was overwhelmed!`, 'red');
+      if (this.mode === 'zombie') {
+        const byPlayer = source === 'zombiePlayer' || (source && source.isPlayerZombie);
+        if (byPlayer) this.stats.playerInfections++;
+        this.stats.survivorsInfected = (this.stats.survivorsInfected || 0) + 1;
+        const mult = 1 + (this.zombieUpgrades.virulence || 0) * 0.25;
+        const bonus = Math.round(ZOMBIE_INFECT_POINTS * mult);
+        this.addPoints(bonus, h.x, h.y - 18, false);
+        this.addFloating(h.x, h.y - 40, 'INFECTED!', '#ff6a55', true);
+        this.audio.hurt();
+        this.audio.zombieGroan('fast', 0.9);
+        this.hooks.notify?.(`${h.name} was turned! +${bonus} points`, 'gold');
+      } else {
+        this.audio.hurt();
+        this.hooks.notify?.(`${h.name} was overwhelmed!`, 'red');
+      }
     }
   }
 
@@ -1726,8 +2326,16 @@ export class Game {
     if (this.roundOver) return;
     z.hp -= dmg;
     z.hitFlash = 0.1;
+    if (z.isPlayerZombie) {
+      this.hurtFlash = Math.max(this.hurtFlash, 0.8);
+      this.shake = Math.min(12, this.shake + 2);
+      if (this.time - (this._lastZombieHurt || 0) > 0.18) {
+        this._lastZombieHurt = this.time;
+        this.audio.hurt();
+      }
+    }
     if (opts.knock) {
-      const k = z.isBoss ? 0.18 : z.def.id === 'bloated' ? 0.55 : 1;
+      const k = z.isPlayerZombie ? 0.45 : z.isBoss ? 0.18 : z.def.id === 'bloated' ? 0.55 : 1;
       z.knockVx += Math.cos(opts.angle || 0) * opts.knock * k;
       z.knockVy += Math.sin(opts.angle || 0) * opts.knock * k;
     }
@@ -1765,11 +2373,45 @@ export class Game {
     const gibCount = z.isBoss ? 26 : z.def.small ? 5 : 11;
     this.spawnBlood(z.x, z.y, gibCount, Math.random() * Math.PI * 2, z.isBoss ? 8 : 4);
     if (z.def.id === 'headcrab') this.spawnGore(z.x, z.y, '#b07a4c', 6);
-    if (z.isBoss) {
+    if (z.isBoss && !z.isPlayerZombie) {
       this.whiteFlash = 0.7;
       this.shake = Math.min(20, this.shake + 15);
       this.spawnExplosionFx(z.x, z.y, 90, '#ffb060', true);
       this.audio.explosion(true);
+    }
+    if (z.isPlayerZombie) {
+      this.stats.zombieDeaths++;
+      if (this.zombiePlayer === z) this.zombiePlayer = null;
+      this.playerZombieDead = true;
+      this.respawnTimer = ZOMBIE_RESPAWN_TIME;
+      this.spawnMist(z.x, z.y, z.radius + 8);
+      this.shake = Math.min(16, this.shake + 5);
+      this.hooks.notify?.('You were destroyed — re-forming...', 'red');
+      if (z.def.explosive && !z.playerDetonated) {
+        this.pendingExplosions.push({
+          x: z.x,
+          y: z.y,
+          radius: 88,
+          dmg: 22 * this.humanDamageMul(),
+          zombieDmg: this.mode === 'zombie' ? 0 : 26 * this.humanDamageMul(),
+          source: 'bloated',
+          color: '#b9f24d',
+          bile: true,
+          damageHumans: true,
+          damageBarricades: false,
+          timer: 0.07,
+          big: false,
+        });
+      }
+      if (z.def.spawnsCrab && this.zombies.length < 70) {
+        this.delayedSpawns.push({
+          timer: 0.12,
+          fn: () => {
+            if (!this.roundOver) this.spawnZombieFromDef(ZOMBIES.headcrab, z.x + rand(-10, 10), z.y + rand(-10, 10), {});
+          },
+        });
+      }
+      return;
     }
     if (credits) {
       this.stats.kills++;
@@ -1789,15 +2431,15 @@ export class Game {
       this.audio.waveCleared();
     }
     // Drops
-    this.dropLoot(z);
+    if (this.mode === 'survivor') this.dropLoot(z);
     // Bloated explosion
     if (z.def.explosive) {
       this.pendingExplosions.push({
         x: z.x,
         y: z.y,
         radius: 88,
-        dmg: 22 * this.difficulty.dmg,
-        zombieDmg: 26 * this.difficulty.dmg,
+        dmg: 22 * this.humanDamageMul(),
+        zombieDmg: this.mode === 'zombie' ? 0 : 26 * this.humanDamageMul(),
         source: 'bloated',
         color: '#b9f24d',
         bile: true,
@@ -1843,7 +2485,7 @@ export class Game {
   }
 
   awardDamagePoints(dmg, x, y) {
-    const gain = dmg * POINTS_PER_DAMAGE * this.player.mult.pointsMul;
+    const gain = dmg * POINTS_PER_DAMAGE * (this.player?.mult?.pointsMul || 1);
     this.pointsRemainder += gain;
     const whole = Math.floor(this.pointsRemainder);
     if (whole > 0) {
@@ -1853,13 +2495,14 @@ export class Game {
   }
 
   canOpenShop() {
-    if (!this.player.alive || this.roundOver) return false;
+    if (this.mode !== 'survivor' || !this.player || !this.player.alive || this.roundOver) return false;
     const c = this.map.crate;
     return dist2(this.player.x, this.player.y, c.x, c.y) <= SHOP_RADIUS * SHOP_RADIUS;
   }
 
   buyItem(id, cat) {
     const p = this.player;
+    if (!p) return { ok: false, msg: 'Shop unavailable' };
     if (!p.alive) return { ok: false, msg: 'You are not alive' };
     const deny = (msg) => {
       this.audio.deny();
@@ -1994,7 +2637,7 @@ export class Game {
     const def = ZOMBIES[defId];
     if (!def) return null;
     const sp = this.pickSpawnPoint(false);
-    const hp = Math.round(def.hp * this.difficulty.hp);
+    const hp = Math.round(def.hp * (this.mode === 'zombie' ? 1 : this.difficulty.hp));
     const z = this.createZombie(def, sp.x + rand(-6, 6), sp.y + rand(-6, 6), hp, {});
     this.zombies.push(z);
     this.spawnMist(sp.x, sp.y, def.small ? 8 : 13);
@@ -2003,7 +2646,7 @@ export class Game {
 
   spawnZombieFromDef(def, x, y, opts = {}) {
     const baseHp = def.hp || 100;
-    const hp = Math.round(baseHp * (opts.hpMul || 1) * (def.id === 'turned' ? 1 : this.difficulty.hp));
+    const hp = Math.round(baseHp * (opts.hpMul || 1) * (def.id === 'turned' || this.mode === 'zombie' ? 1 : this.difficulty.hp));
     const z = this.createZombie(def, x, y, hp, opts);
     z.killPoints = def.killPoints || 2;
     this.zombies.push(z);
@@ -2011,8 +2654,9 @@ export class Game {
   }
 
   createZombie(def, x, y, hp, opts = {}) {
-    const safeX = clamp(x, this.player.radius + 4, this.map.pxW - this.player.radius - 4);
-    const safeY = clamp(y, this.player.radius + 4, this.map.pxH - this.player.radius - 4);
+    const edge = Math.max(14, this.player?.radius || 14, def.radius || 0);
+    const safeX = clamp(x, edge + 4, this.map.pxW - edge - 4);
+    const safeY = clamp(y, edge + 4, this.map.pxH - edge - 4);
     return {
       id: (this._zombieId = (this._zombieId || 0) + 1),
       def,
@@ -2088,6 +2732,11 @@ export class Game {
       }
       if (!target) continue;
 
+      if (z.isPlayerZombie) {
+        this.controlPlayerZombie(z, dt, humans);
+        continue;
+      }
+
       // Boss windup resolution
       if (z.windup > 0) {
         z.windup -= dt;
@@ -2108,7 +2757,7 @@ export class Game {
           y: z.y + Math.sin(z.angle) * 14,
           vx: Math.cos(z.angle) * 235,
           vy: Math.sin(z.angle) * 235,
-          dmg: 12 * this.difficulty.dmg,
+          dmg: 12 * this.humanDamageMul(),
           life: 1.8,
           seed: Math.random() * 8,
           radius: 6,
@@ -2164,7 +2813,7 @@ export class Game {
                 y: z.y + Math.sin(a) * 16,
                 vx: Math.cos(a) * 300,
                 vy: Math.sin(a) * 300,
-                dmg: 12 * this.difficulty.dmg,
+                dmg: 12 * this.humanDamageMul(),
                 life: 2.2,
                 radius: 5,
               });
@@ -2181,7 +2830,7 @@ export class Game {
             const count = this.difficultyId === 'standard' ? 2 : 3;
             for (let k = 0; k < count; k++) {
               const sp = pick(spots);
-              const add = this.createZombie(ZOMBIES[Math.random() < 0.5 ? 'fresh' : 'classic'], sp.x, sp.y, Math.round(ZOMBIES.classic.hp * this.difficulty.hp), {});
+              const add = this.createZombie(ZOMBIES[Math.random() < 0.5 ? 'fresh' : 'classic'], sp.x, sp.y, Math.round(ZOMBIES.classic.hp * (this.mode === 'zombie' ? 1 : this.difficulty.hp)), {});
               this.zombies.push(add);
               this.spawnMist(sp.x, sp.y, 12);
             }
@@ -2207,7 +2856,7 @@ export class Game {
       if (targetD <= reach && z.attackCd <= 0) {
         z.angle = Math.atan2(target.y - z.y, target.x - z.x);
         z.attackCd = def.attackDelay * (0.9 + Math.random() * 0.2);
-        this.damageHuman(target, def.dmg * this.difficulty.dmg, z, {
+        this.damageHuman(target, def.dmg * this.humanDamageMul(), z, {
           slow: def.toxic ? 1.4 : 0,
           angle: z.angle,
         });
@@ -2383,7 +3032,7 @@ export class Game {
       for (const h of this.getAliveHumans()) {
         const d = dist(z.x, z.y, h.x, h.y);
         if (d < 96 + h.radius) {
-          this.damageHuman(h, 20 * this.difficulty.dmg, z, { angle: Math.atan2(h.y - z.y, h.x - z.x) });
+          this.damageHuman(h, 20 * this.humanDamageMul(), z, { angle: Math.atan2(h.y - z.y, h.x - z.x) });
         }
       }
       for (const slot of this.map.slots) {
@@ -2396,7 +3045,7 @@ export class Game {
     } else if (z.windupType === 'blinkStrike') {
       const h = target || this.getAliveHumans()[0];
       if (h && dist(z.x, z.y, h.x, h.y) < 60) {
-        this.damageHuman(h, 18 * this.difficulty.dmg, z, { angle: Math.atan2(h.y - z.y, h.x - z.x) });
+        this.damageHuman(h, 18 * this.humanDamageMul(), z, { angle: Math.atan2(h.y - z.y, h.x - z.x) });
         this.spawnBlood(h.x, h.y, 6, z.angle);
       }
     }
@@ -2731,7 +3380,7 @@ export class Game {
             const rr = h.radius + p.radius + 2;
             if (dist2(p.x, p.y, h.x, h.y) <= rr * rr) {
               const ang = Math.atan2(p.vy, p.vx);
-              this.damageHuman(h, p.dmg, 'projectile', { angle: ang, slow: p.type === 'glob' ? 1.6 : 0 });
+              this.damageHuman(h, p.dmg, p.owner === 'zombiePlayer' ? 'zombiePlayer' : 'projectile', { angle: ang, slow: p.type === 'glob' ? 1.6 : 0 });
               this.spawnBlood(p.x, p.y, 3, ang);
               if (p.type === 'glob') this.spawnToxicSplat(p.x, p.y, true);
               this.projectiles.splice(i, 1);
@@ -2785,9 +3434,10 @@ export class Game {
       if (z.dead) continue;
       const d = dist(x, y, z.x, z.y);
       if (d > radius + z.radius) continue;
+      if (zombieDmg === 0) continue;
       const falloff = 1 - clamp((d - z.radius) / radius, 0, 1) * 0.65;
       let dmgZ = dmg * falloff;
-      if (zombieDmg !== null && source === 'bloated') dmgZ = zombieDmg * falloff;
+      if (zombieDmg !== null && zombieDmg !== undefined) dmgZ = zombieDmg * falloff;
       if (source === 'bloated' && z.isBoss) dmgZ *= 0.35;
       this.damageZombie(z, dmgZ, {
         source,
@@ -2822,7 +3472,7 @@ export class Game {
         r: 60,
         life: 2.2,
         maxLife: 2.2,
-        dps: 6 * this.difficulty.dmg,
+        dps: 6 * this.humanDamageMul(),
         tick: 0.4,
       });
     }
@@ -2830,6 +3480,7 @@ export class Game {
 
   updatePickups(dt) {
     const p = this.player;
+    if (!p) return;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.life -= dt;
@@ -3022,6 +3673,22 @@ export class Game {
   }
 
   getCameraTarget() {
+    if (this.mode === 'zombie') {
+      const zp = this.zombiePlayer;
+      if (zp && !zp.dead) return zp;
+      let best = null;
+      let bd = Infinity;
+      for (const h of this.humans) {
+        if (!h.alive) continue;
+        const d = dist2(h.x, h.y, this.camera.x, this.camera.y);
+        if (d < bd) {
+          bd = d;
+          best = h;
+        }
+      }
+      if (best) return best;
+      return { x: this.camera.x, y: this.camera.y, alive: false, aimAngle: 0, isPlayer: false, name: '' };
+    }
     const p = this.player;
     if (p.alive) return p;
     const aliveBot = this.humans.find((h) => !h.isPlayer && h.alive);
@@ -3037,14 +3704,17 @@ export class Game {
     let desiredX = target.x;
     let desiredY = target.y;
     // slight look-ahead
-    if (target.alive && target.aimAngle !== undefined) {
+    if ((target.alive || (target.isPlayerZombie && !target.dead)) && target.aimAngle !== undefined) {
       desiredX += Math.cos(target.aimAngle) * 34;
       desiredY += Math.sin(target.aimAngle) * 34;
     }
-    // clamp
-    if (this.map.pxW > halfW * 2) desiredX = clamp(desiredX, halfW, this.map.pxW - halfW);
+    // clamp (zombie mode lets the camera overshoot the edges so the player zombie stays clear of HUD)
+    const overshoot = this.mode === 'zombie' ? 0.55 : 0;
+    const marginX = halfW * overshoot;
+    const marginY = halfH * overshoot;
+    if (this.map.pxW > halfW * 2) desiredX = clamp(desiredX, halfW - marginX, this.map.pxW - halfW + marginX);
     else desiredX = this.map.pxW / 2;
-    if (this.map.pxH > halfH * 2) desiredY = clamp(desiredY, halfH, this.map.pxH - halfH);
+    if (this.map.pxH > halfH * 2) desiredY = clamp(desiredY, halfH - marginY, this.map.pxH - halfH + marginY);
     else desiredY = this.map.pxH / 2;
     const k = 1 - Math.exp(-7.5 * dt);
     this.camera.x += (desiredX - this.camera.x) * k;
@@ -3058,7 +3728,7 @@ export class Game {
     if (this.phase === 'victory' || this.phase === 'defeat') return;
     const alive = this.humans.some((h) => h.alive);
     if (!alive) {
-      this.endRound(false);
+      this.endRound(this.mode === 'zombie');
     }
   }
 
@@ -3074,7 +3744,15 @@ export class Game {
     this.healChannel = null;
     this.prompt = null;
     this.highlightSlot = null;
-    if (victory) {
+    if (this.mode === 'zombie') {
+      if (victory) {
+        this.audio.victory();
+        this.hooks.banner?.('OUTBREAK COMPLETE', `All survivors were turned by wave ${Math.max(1, this.wave)}`, 'victory');
+      } else {
+        this.audio.defeat();
+        this.hooks.banner?.('SURVIVORS HOLD', `The survivors lasted until extraction on wave ${Math.max(1, this.wave)}`, 'defeat');
+      }
+    } else if (victory) {
       this.audio.victory();
       this.hooks.banner?.('SURVIVORS WIN', `You held out through all ${NUMBER_OF_WAVES} waves`, 'victory');
     } else {
@@ -3087,6 +3765,35 @@ export class Game {
   buildResult() {
     const victory = this.endVictory;
     const s = this.stats;
+    if (this.mode === 'zombie') {
+      const infected = s.survivorsInfected || 0;
+      const medals = [];
+      if (victory) medals.push({ id: 'outbreak', ...MEDALS.outbreak });
+      if ((s.playerInfections || 0) >= 3) medals.push({ id: 'predator', ...MEDALS.predator });
+      if (victory && (s.zombieDeaths || 0) === 0) medals.push({ id: 'relentless', ...MEDALS.relentless });
+      const baseXP = infected * 70 + (victory ? 180 : 0) + Math.floor((s.damageToSurvivors || 0) * 0.1) + (s.evolutionsBought || 0) * 15;
+      const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp));
+      return {
+        mode: 'zombie',
+        victory,
+        mapId: this.map.id,
+        mapName: this.map.name,
+        difficulty: this.difficultyId,
+        difficultyName: this.difficulty.name,
+        waveReached: this.wave,
+        wavesSurvived: s.wavesSurvived,
+        survivorsInfected: infected,
+        playerInfections: s.playerInfections || 0,
+        damageToSurvivors: Math.round(s.damageToSurvivors || 0),
+        pointsEarned: s.pointsEarned,
+        pointsSpent: s.pointsSpent,
+        evolutionsBought: s.evolutionsBought || 0,
+        zombieDeaths: s.zombieDeaths || 0,
+        time: this.time,
+        medals,
+        xp,
+      };
+    }
     const accuracy = s.bulletsFired > 0 ? Math.min(1, s.bulletsHit / s.bulletsFired) : 0;
     const aliveBots = this.humans.filter((h) => !h.isPlayer && h.alive).length;
     const medals = [];

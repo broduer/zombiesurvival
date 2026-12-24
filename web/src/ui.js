@@ -17,6 +17,11 @@ import {
   INTERMISSION_TIME,
   NUMBER_OF_WAVES,
   MAX_TRINKETS_IN_RUN,
+  ZOMBIE_PLAYABLES,
+  ZOMBIE_CLASS_ORDER,
+  ZOMBIE_DEFAULT_CLASS,
+  EVOLUTIONS,
+  EVOLUTION_ORDER,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -86,6 +91,10 @@ function iconSvg(name) {
       return base + '<path d="M5 8h3v11H5zM10 8h3v11h-3zM15 8h3v11h-3zM5 4h3v3H5zM10 4h3v3h-3zM15 4h3v3h-3z"/></svg>';
     case 'trinket':
       return base + '<path d="M12 3l7 5-7 13L5 8zM12 6l-4 3 4 8 4-8z"/></svg>';
+    case 'claw':
+      return base + '<path d="M4 3c4 3 7 7 9 13l-2 1C9 11 6 7 3 5zm6-1c3 3 5 7 6 12l-2 1c-1-4-3-8-6-11zm6 0c2 3 3 6 3 10l-2 1c0-4-1-7-3-10z"/></svg>';
+    case 'evolution':
+      return base + '<path d="M12 2l7 6h-4v7h4l-7 7-7-7h4V8H5zm-2 8v5l2 2 2-2v-5z"/></svg>';
     case 'none':
       return base + '<path d="M5 12h14v2H5z"/></svg>';
     default:
@@ -129,6 +138,7 @@ export class UI {
     this.deploy = {
       mapId: app.loadout.map || 'oldhouse',
       difficultyId: app.loadout.difficulty || app.profile.settings.difficulty || 'standard',
+      mode: app.loadout.mode === 'zombie' ? 'zombie' : 'survivor',
       items: Array.isArray(app.loadout.items) ? [...app.loadout.items] : ['crowbar', 'battleaxe_pistol', 'tool_barricade'],
     };
     if (!DIFFICULTIES[this.deploy.difficultyId]) this.deploy.difficultyId = 'standard';
@@ -136,6 +146,8 @@ export class UI {
     this.currentTab = 'guns';
     this.shopOpen = false;
     this.pauseOpen = false;
+    this.classOpen = false;
+    this.evolveOpen = false;
     this.modalHelpOpen = false;
     this.squadRows = [];
     this.shopToastTimer = null;
@@ -154,6 +166,7 @@ export class UI {
     this.initSettings();
     this.initDeployScreen();
     this.initShop();
+    this.initZombieOverlays();
     this.initPause();
     this.initResult();
     this.initTouch();
@@ -303,7 +316,7 @@ export class UI {
     Object.assign(this.profile, fresh);
     saveProfile(this.profile);
     this.app.loadout = loadLoadout();
-    this.deploy = { mapId: 'oldhouse', difficultyId: 'standard', items: ['crowbar', 'battleaxe_pistol', 'tool_barricade'] };
+    this.deploy = { mapId: 'oldhouse', difficultyId: 'standard', mode: 'survivor', items: ['crowbar', 'battleaxe_pistol', 'tool_barricade'] };
     this.syncSettingsUI();
     this.applyTouchMode();
     this.app.audio.setVolumes(this.profile.settings.sfx, this.profile.settings.music);
@@ -390,16 +403,56 @@ export class UI {
         this.renderDeploy();
       });
     });
+    // side / mode picker
+    const modePicker = $id('mode-picker');
+    const modes = [
+      { id: 'survivor', name: 'Survivor', blurb: 'Hold out for six waves with your squad.' },
+      { id: 'zombie', name: 'Zombie', blurb: 'Lead the horde and turn all three survivors.' },
+    ];
+    modePicker.innerHTML = modes
+      .map((m) => `<button class="seg-btn ${this.deploy.mode === m.id ? 'selected' : ''}" data-mode="${m.id}" type="button">${esc(m.name)}<small>${esc(m.blurb)}</small></button>`)
+      .join('');
+    modePicker.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.deploy.mode = btn.dataset.mode;
+        this.app.audio.uiClick();
+        this.renderDeploy();
+      });
+    });
     // brief
     const mapDef = getMap(this.deploy.mapId);
     const diff = DIFFICULTIES[this.deploy.difficultyId];
     const slotCount = mapDef.slots.length;
     const spawnCount = mapDef.spawns.length;
-    $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.`;
+    if (this.deploy.mode === 'zombie') {
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.`;
+    } else {
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.`;
+    }
     this.renderLoadout();
   }
 
   renderLoadout() {
+    const isZombie = this.deploy.mode === 'zombie';
+    document.querySelectorAll('#screen-deploy .worth-bar, #screen-deploy #loadout-slots, #screen-deploy #loadout-list').forEach((el) => {
+      el.classList.toggle('hidden', isZombie);
+    });
+    $id('zombie-info').classList.toggle('hidden', !isZombie);
+    const loadoutLabel = document.querySelector('#screen-deploy .loadout-col .section-label');
+    if (loadoutLabel) {
+      loadoutLabel.innerHTML = isZombie
+        ? 'HORDE BRIEFING <span class="muted">— play as the zombies</span>'
+        : 'LOADOUT <span class="muted">— spend your Worth</span>';
+    }
+    const btn = $id('btn-deploy');
+    if (isZombie) {
+      const mapName = MAP_LIST.find((m) => m.id === this.deploy.mapId)?.name || this.deploy.mapId;
+      const diff = DIFFICULTIES[this.deploy.difficultyId];
+      $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> as the <b>Horde</b> · ${NUMBER_OF_WAVES} waves · Turn all 3 survivors before the final timer`;
+      btn.innerHTML = 'DEPLOY AS ZOMBIE <span class="arrow">→</span>';
+      return;
+    }
+    btn.innerHTML = 'DEPLOY <span class="arrow">→</span>';
     const items = this.deploy.items;
     const budget = startingWorth(this.profile.level);
     const used = items.reduce((sum, id) => sum + itemWorth(id), 0);
@@ -563,15 +616,16 @@ export class UI {
       seen[k] = true;
       return true;
     });
-    if (!Number.isFinite(items.reduce((s, id) => s + itemWorth(id), 0)) || items.reduce((s, id) => s + itemWorth(id), 0) > budget) {
+    if (this.deploy.mode !== 'zombie' && (!Number.isFinite(items.reduce((s, id) => s + itemWorth(id), 0)) || items.reduce((s, id) => s + itemWorth(id), 0) > budget)) {
       this.app.audio.deny();
       this.toast('Loadout is over budget', 'bad');
       return;
     }
-    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items });
+    const mode = this.deploy.mode === 'zombie' ? 'zombie' : 'survivor';
+    saveLoadout({ map: this.deploy.mapId, difficulty: this.deploy.difficultyId, items, mode });
     this.app.audio.ensure();
     this.app.audio.uiClick();
-    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items });
+    this.app.startRun({ mapId: this.deploy.mapId, difficultyId: this.deploy.difficultyId, items, mode });
   }
 
   // ================= Touch controls =================
@@ -738,6 +792,9 @@ export class UI {
         if (this.activeGame && this.activeGame.canOpenShop()) this.openShop(this.activeGame);
       },
     });
+    bindButton('tbtn-ability', { action: 'interact' });
+    bindButton('tbtn-class', { action: 'classPicker' });
+    bindButton('tbtn-evolve', { action: 'shop' });
   }
 
   initKeyboard() {
@@ -748,6 +805,20 @@ export class UI {
         if (e.code === 'Escape' || e.code === 'Enter') {
           e.preventDefault();
           this.closeModalHelp();
+        }
+        return;
+      }
+      if (this.classOpen) {
+        if (e.code === 'Escape' || e.code === 'KeyC') {
+          e.preventDefault();
+          this.closeClassPicker();
+        }
+        return;
+      }
+      if (this.evolveOpen) {
+        if (e.code === 'Escape' || e.code === 'KeyB') {
+          e.preventDefault();
+          this.closeEvolve();
         }
         return;
       }
@@ -779,12 +850,21 @@ export class UI {
     this.activeGame = game;
     this.shopOpen = false;
     this.pauseOpen = false;
+    this.classOpen = false;
+    this.evolveOpen = false;
     this.modalHelpOpen = false;
     $id('shop-overlay').classList.add('hidden');
     $id('pause-overlay').classList.add('hidden');
+    $id('class-overlay').classList.add('hidden');
+    $id('evolve-overlay').classList.add('hidden');
     $id('modal-help').classList.add('hidden');
     document.body.classList.add('playing');
     document.body.classList.remove('menu-open');
+    const isZombie = game.mode === 'zombie';
+    document.body.classList.toggle('mode-zombie', isZombie);
+    const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
+    if (squadEyebrow) squadEyebrow.textContent = isZombie ? 'SURVIVORS' : 'SQUAD';
+    $id('shop-hint').innerHTML = isZombie ? 'B · Evolution upgrades' : 'Arsenal Crate nearby — press <kbd>B</kbd>';
     $id('game-layer').classList.remove('hidden');
     $id('game-layer').setAttribute('aria-hidden', 'false');
     $id('toasts').innerHTML = '';
@@ -803,6 +883,8 @@ export class UI {
     this._progLabel = null;
     this._useLabel = null;
     this._chipSig = null;
+    this._zChipSig = null;
+    this._shopHint = null;
     this.lastHpPct = null;
     this.lastHpText = null;
     $id('prompt').classList.add('hidden');
@@ -811,7 +893,7 @@ export class UI {
     this.buildSquad(game);
     this.buildChips();
     // touch button visibility
-    $id('tbtn-turret').classList.toggle('hidden', !game.player.turretKits);
+    $id('tbtn-turret').classList.toggle('hidden', !game.player || !game.player.turretKits);
     this.applyTouchMode();
     this.updateHud(game);
   }
@@ -857,14 +939,27 @@ export class UI {
 
   unbindGame() {
     this.activeGame = null;
+    this.shopOpen = false;
+    this.pauseOpen = false;
+    this.classOpen = false;
+    this.evolveOpen = false;
+    $id('class-overlay').classList.add('hidden');
+    $id('evolve-overlay').classList.add('hidden');
     $id('game-layer').classList.add('hidden');
     $id('game-layer').setAttribute('aria-hidden', 'true');
     document.body.classList.remove('playing');
+    document.body.classList.remove('mode-zombie');
     document.body.classList.add('menu-open');
+    const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
+    if (squadEyebrow) squadEyebrow.textContent = 'SQUAD';
   }
 
   updateHud(game) {
     if (!this.activeGame || this.activeGame !== game) return;
+    if (game.mode === 'zombie') {
+      this.updateHudZombie(game);
+      return;
+    }
     const p = game.player;
     const touch = this.touchModeEnabled;
 
@@ -1098,6 +1193,8 @@ export class UI {
     const spec = $id('spectate-note');
     if (!p.alive && !game.roundOver) {
       spec.classList.remove('hidden');
+      const tag = spec.querySelector('.tag');
+      if (tag) tag.textContent = 'TURNED';
       const aliveBots = game.humans.filter((h) => !h.isPlayer && h.alive).length;
       $id('spectate-text').textContent = aliveBots
         ? `Spectating your squad (${aliveBots} still standing) — you'll be patched up next wave.`
@@ -1118,6 +1215,176 @@ export class UI {
     }
 
     // Minimap
+    this.app.renderer.drawMinimap($id('minimap'), game);
+  }
+
+  // ================= Zombie HUD =================
+  updateHudZombie(game) {
+    const touch = this.touchModeEnabled;
+    const isWave = game.phase === 'wave';
+    const isPrep = game.phase === 'prep';
+    const isInter = game.phase === 'intermission';
+    let stateTxt = 'PREPARATION';
+    let titleTxt = 'Get ready';
+    let totalT = PREP_TIME;
+    let fillCls = 'prep';
+    if (isWave) {
+      stateTxt = 'WAVE ACTIVE';
+      titleTxt = `Wave ${game.wave} / ${NUMBER_OF_WAVES}`;
+      totalT = game.waveDuration || WAVE_LENGTHS[game.wave - 1] || 60;
+      fillCls = '';
+    } else if (isInter) {
+      stateTxt = 'INTERMISSION';
+      titleTxt = `Wave ${game.wave} ended`;
+      totalT = INTERMISSION_TIME;
+      fillCls = 'inter';
+    } else if (game.phase === 'victory' || game.phase === 'defeat') {
+      stateTxt = game.phase === 'victory' ? 'OUTBREAK' : 'SURVIVORS HOLD';
+      titleTxt = game.phase === 'victory' ? 'Outbreak complete' : 'Survivors hold';
+      totalT = 1;
+      fillCls = 'inter';
+    }
+    $id('wave-state').textContent = stateTxt;
+    $id('wave-title').textContent = titleTxt;
+    const timerFill = $id('wave-timer-fill');
+    timerFill.className = fillCls;
+    const remaining = game.roundOver ? 0 : Math.max(0, game.phaseTime);
+    timerFill.style.width = `${clamp(remaining / totalT, 0, 1) * 100}%`;
+    $id('wave-time').textContent = game.roundOver ? '—' : formatTime(remaining);
+    const aliveSurvivors = game.getAliveHumans().length;
+    let threatTxt = 'Pick a class (C) · Evolve (B)';
+    if (isWave) {
+      threatTxt = `Survivors: ${aliveSurvivors} / ${game.humans.length} · Horde: ${game.zombies.length}`;
+    } else if (isInter) {
+      threatTxt = `Survivors left: ${aliveSurvivors} / ${game.humans.length}`;
+    }
+    $id('wave-enemies').textContent = threatTxt;
+    const skipBtn = $id('skip-phase-btn');
+    if ((isPrep || isInter) && game.phaseTime > 0.6 && !game.roundOver) {
+      skipBtn.classList.remove('hidden');
+      skipBtn.innerHTML = `${isPrep ? 'START WAVE' : 'NEXT WAVE'} ${touch ? '' : '<kbd>Enter</kbd>'}`;
+    } else {
+      skipBtn.classList.add('hidden');
+    }
+    $id('boss-hud').classList.add('hidden');
+
+    // Squad rows (the AI survivors)
+    for (let i = 0; i < game.humans.length; i++) {
+      const h = game.humans[i];
+      const r = this.squadRows[i];
+      if (!r) continue;
+      r.fill.style.width = `${clamp(h.hp / h.hpMax, 0, 1) * 100}%`;
+      r.row.classList.toggle('down', !h.alive);
+      r.status.textContent = h.alive ? r.roleTxt : 'TURNED';
+    }
+
+    // Vitals (player zombie)
+    const z = game.zombiePlayer;
+    const alive = !!(z && !z.dead);
+    const pd = game.getPlayableDef(game.zombieClassId);
+    const formName = pd?.def?.name || 'Classic Zombie';
+    if (alive) {
+      const pct = Math.round((z.hp / z.hpMax) * 100);
+      $id('hp-numbers').textContent = `${Math.ceil(z.hp)} / ${z.hpMax}`;
+      const hpFill = $id('hp-fill');
+      hpFill.style.width = `${clamp(z.hp / z.hpMax, 0, 1) * 100}%`;
+      hpFill.classList.toggle('low', pct <= 30);
+      hpFill.classList.toggle('mid', pct > 30 && pct <= 60);
+    } else {
+      $id('hp-numbers').textContent = 'DESTROYED';
+      const hpFill = $id('hp-fill');
+      hpFill.style.width = '0%';
+      hpFill.classList.add('low');
+      hpFill.classList.remove('mid');
+    }
+    const chips = [];
+    if (!alive) chips.push(['DESTROYED', 'bad']);
+    if (alive && z.isBoss) chips.push(['BOSS CLASS', 'warn']);
+    const ab = pd?.ability;
+    if (ab) {
+      chips.push([game.abilityCd > 0.05 ? `${ab.name.toUpperCase()} ${game.abilityCd.toFixed(1)}s` : `${ab.name.toUpperCase()} READY`, game.abilityCd > 0.05 ? 'warn' : '']);
+    } else {
+      chips.push(['NO ACTIVE ABILITY', '']);
+    }
+    const chipSig = chips.map((c) => c[0] + c[1]).join('|');
+    if (chipSig !== this._zChipSig) {
+      this._zChipSig = chipSig;
+      $id('status-chips').innerHTML = chips.map(([label, cls]) => `<span class="status-chip ${cls}">${label}</span>`).join('');
+    }
+
+    // Weapon panel repurposed as zombie class / ability panel
+    const slotLabel = alive && z.isBoss ? 'BOSS CLASS' : 'ZOMBIE CLASS';
+    if (slotLabel !== this._slotLabel) {
+      this._slotLabel = slotLabel;
+      $id('weapon-slot-label').textContent = slotLabel;
+    }
+    if (formName !== this._wName) {
+      this._wName = formName;
+      $id('weapon-name').textContent = formName;
+    }
+    const ammoBig = ab ? (game.abilityCd > 0.05 ? `${game.abilityCd.toFixed(1)}s` : 'READY') : '—';
+    if (ammoBig !== this._ammoBig) {
+      this._ammoBig = ammoBig;
+      $id('ammo-big').textContent = ammoBig;
+    }
+    const ammoReserve = ab ? ab.name : 'No special ability';
+    if (ammoReserve !== this._ammoReserve) {
+      this._ammoReserve = ammoReserve;
+      $id('ammo-reserve').textContent = ammoReserve;
+    }
+    $id('reload-track').classList.add('hidden');
+    const pts = game.points;
+    if (pts !== this._pts) {
+      this._pts = pts;
+      $id('points-value').textContent = pts;
+    }
+    const chipL = ab ? `RMB / E · ${ab.name}` : 'No ability';
+    const slotSig = chipL + '|' + (touch ? 't' : 'd');
+    if (this._meleeChip !== slotSig) {
+      this._meleeChip = slotSig;
+      this.slotChips.melee.textContent = chipL;
+      this.slotChips.melee.classList.remove('active');
+      this.slotChips.gun.textContent = 'C · Classes';
+      this.slotChips.gun.classList.remove('active');
+      this.slotChips.gun.style.opacity = '1';
+    }
+    $id('shop-hint').classList.remove('hidden');
+    $id('prompt').classList.add('hidden');
+    this._promptText = null;
+    this._promptSub = null;
+
+    const pc = $id('progress-channel');
+    if (game.progressUI) {
+      pc.classList.remove('hidden');
+      if (this._progLabel !== game.progressUI.label) {
+        this._progLabel = game.progressUI.label;
+        $id('progress-label').textContent = game.progressUI.label;
+      }
+      $id('progress-fill').style.width = `${clamp(game.progressUI.progress, 0, 1) * 100}%`;
+    } else {
+      pc.classList.add('hidden');
+    }
+
+    const spec = $id('spectate-note');
+    if (!alive && !game.roundOver) {
+      spec.classList.remove('hidden');
+      const tag = spec.querySelector('.tag');
+      if (tag) tag.textContent = 'DOWN';
+      $id('spectate-text').textContent = `DESTROYED — re-forming as ${formName} in ${Math.max(0, game.respawnTimer).toFixed(1)}s`;
+    } else {
+      spec.classList.add('hidden');
+    }
+
+    if (touch) {
+      const abBtn = $id('tbtn-ability');
+      abBtn.classList.toggle('hidden', !ab);
+      if (ab) {
+        const small = abBtn.querySelector('small');
+        const txt = game.abilityCd > 0.05 ? `${game.abilityCd.toFixed(1)}s` : 'READY';
+        if (small.textContent !== txt) small.textContent = txt;
+      }
+    }
+
     this.app.renderer.drawMinimap($id('minimap'), game);
   }
 
@@ -1161,6 +1428,169 @@ export class UI {
     el.textContent = text;
     (shop.classList.contains('hidden') ? document.body : shop).appendChild(el);
     setTimeout(() => el.remove(), 1800);
+  }
+
+  // ================= Zombie overlays =================
+  initZombieOverlays() {
+    $id('class-close').addEventListener('click', () => this.closeClassPicker());
+    $id('class-overlay').addEventListener('pointerdown', (e) => {
+      if (e.target === $id('class-overlay')) this.closeClassPicker();
+    });
+    $id('evolve-close').addEventListener('click', () => this.closeEvolve());
+    $id('evolve-overlay').addEventListener('pointerdown', (e) => {
+      if (e.target === $id('evolve-overlay')) this.closeEvolve();
+    });
+  }
+
+  openClassPicker(game) {
+    if (!game || game.mode !== 'zombie' || game.roundOver) return;
+    if (this.classOpen || this.evolveOpen || this.shopOpen || this.pauseOpen) return;
+    this.classOpen = true;
+    game.setPaused(true);
+    this.renderClassPicker();
+    $id('class-overlay').classList.remove('hidden');
+    this.app.audio.uiClick();
+  }
+
+  closeClassPicker() {
+    if (!this.classOpen) return;
+    this.classOpen = false;
+    $id('class-overlay').classList.add('hidden');
+    if (this.activeGame) {
+      this.activeGame.setPaused(false);
+      this.updateHud(this.activeGame);
+    }
+    this.app.audio.uiClick();
+  }
+
+  renderClassPicker() {
+    const game = this.activeGame;
+    if (!game || game.mode !== 'zombie') return;
+    const wave = game.getEffectiveWave();
+    $id('class-wave-note').textContent = `Wave ${wave} unlocks`;
+    const grid = $id('class-grid');
+    grid.innerHTML = ZOMBIE_CLASS_ORDER.map((id) => {
+      const pd = game.getPlayableDef(id);
+      if (!pd) return '';
+      const def = pd.def;
+      const unlock = pd.unlockWave;
+      const locked = unlock > wave;
+      const selected = game.zombieClassId === id;
+      const aliveNow = selected && game.zombiePlayer && !game.zombiePlayer.dead;
+      const stats = game.getZombieStats(id);
+      const ab = pd.ability;
+      const role = pd.source === 'boss' ? 'Boss class' : 'Zombie class';
+      const roleTxt = `${role}${locked ? ` · unlocks wave ${unlock}` : ''}`;
+      let btnTxt;
+      let disabled = false;
+      if (locked) {
+        btnTxt = `LOCKED · WAVE ${unlock}`;
+        disabled = true;
+      } else if (aliveNow) {
+        btnTxt = 'ACTIVE';
+        disabled = true;
+      } else if (selected) {
+        btnTxt = 'RESPAWN';
+      } else {
+        btnTxt = 'BECOME';
+      }
+      return `<div class="class-card ${selected ? 'selected' : ''} ${locked ? 'locked' : ''} ${pd.source === 'boss' ? 'boss-card' : ''}">
+        <div class="cc-head">
+          <div class="cc-swatch" style="background:${def.color};color:${def.color};"></div>
+          <div>
+            <div class="cc-name">${esc(def.name)}</div>
+            <div class="cc-role ${pd.source === 'boss' ? 'boss-role' : ''}">${esc(roleTxt)}</div>
+          </div>
+        </div>
+        <div class="cc-desc">${esc(pd.desc || def.desc || '')}</div>
+        <div class="cc-stats"><span>HP ${stats.hp}</span><span>SPD ${Math.round(stats.speed)}</span><span>DMG ×${stats.dmgMul.toFixed(2)}</span></div>
+        <div class="cc-ability ${ab ? '' : 'none'}">${ab ? `<b>${esc(ab.name)}</b> · ${esc(ab.desc)} (${stats.abilityCd.toFixed(1)}s cooldown)` : 'No active ability'}</div>
+        <button class="class-pick ${aliveNow ? 'active-pick' : ''}" data-pick="${id}" type="button" ${disabled ? 'disabled' : ''}>${btnTxt}</button>
+      </div>`;
+    }).join('');
+    grid.querySelectorAll('[data-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.pick;
+        const ok = game.setZombieClass(id);
+        if (ok) {
+          this.closeClassPicker();
+        } else {
+          this.toast('Class is still locked', 'bad');
+          this.renderClassPicker();
+        }
+      });
+    });
+  }
+
+  openEvolve(game) {
+    if (!game || game.mode !== 'zombie' || game.roundOver) return;
+    if (this.classOpen || this.evolveOpen || this.shopOpen || this.pauseOpen) return;
+    this.evolveOpen = true;
+    game.setPaused(true);
+    this.renderEvolve();
+    $id('evolve-overlay').classList.remove('hidden');
+    this.app.audio.uiClick();
+  }
+
+  closeEvolve() {
+    if (!this.evolveOpen) return;
+    this.evolveOpen = false;
+    $id('evolve-overlay').classList.add('hidden');
+    if (this.activeGame) {
+      this.activeGame.setPaused(false);
+      this.updateHud(this.activeGame);
+    }
+    this.app.audio.uiClick();
+  }
+
+  renderEvolve() {
+    const game = this.activeGame;
+    if (!game || game.mode !== 'zombie') return;
+    $id('evolve-points-value').textContent = game.points;
+    const grid = $id('evolve-grid');
+    grid.innerHTML = EVOLUTION_ORDER.map((id) => {
+      const evo = EVOLUTIONS[id];
+      if (!evo) return '';
+      const lvl = game.zombieUpgrades[id] || 0;
+      const maxed = lvl >= evo.maxLevel;
+      const cost = maxed ? 0 : evo.costs[lvl];
+      const canBuy = !maxed && game.points >= cost;
+      const pips = Array.from({ length: evo.maxLevel }, (_, i) => `<span class="evo-pip ${i < lvl ? 'on' : ''}"></span>`).join('');
+      return `<div class="shop-item ${maxed ? 'owned' : ''} ${canBuy ? '' : 'cant'}">
+        <div class="si-head">
+          <div class="si-icon">${iconSvg(evo.icon)}</div>
+          <div class="si-title">
+            <div class="si-name">${esc(evo.name)}</div>
+            <div class="si-meta">Level ${lvl} / ${evo.maxLevel}</div>
+          </div>
+        </div>
+        <div class="evo-pips">${pips}</div>
+        <div class="si-desc">${esc(evo.desc)}</div>
+        <button class="shop-buy ${maxed ? 'equipped' : ''}" data-evo="${id}" type="button" ${canBuy ? '' : 'disabled'}>${maxed ? 'MAXED' : `EVOLVE · ◆ ${cost}`}</button>
+      </div>`;
+    }).join('');
+    grid.querySelectorAll('[data-evo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = game.buyEvolution(btn.dataset.evo);
+        this.toast(res.msg, res.ok ? '' : 'bad');
+        this.renderEvolve();
+        this.updateHud(game);
+      });
+    });
+    const pd = game.getPlayableDef(game.zombieClassId);
+    const stats = game.getZombieStats(game.zombieClassId);
+    const rows = [
+      ['Current form', pd?.def?.name || 'Classic Zombie'],
+      ['Health', stats?.hp ?? '—'],
+      ['Move speed', Math.round(stats?.speed ?? 0)],
+      ['Damage', `×${(stats?.dmgMul ?? 1).toFixed(2)}`],
+      ['Ability cooldown', pd?.ability ? `${(stats?.abilityCd ?? 0).toFixed(1)}s` : 'None'],
+      ['Points multiplier', `×${(stats?.pointsMul ?? 1).toFixed(2)}`],
+      ['Points', game.points],
+    ];
+    $id('evolve-current').innerHTML = rows
+      .map(([k, v]) => `<div class="shop-current-row"><span>${esc(k)}</span><span>${esc(String(v))}</span></div>`)
+      .join('');
   }
 
   // ================= Results =================
@@ -1432,24 +1862,46 @@ export class UI {
     this.unbindGame();
     this.showScreen('result');
     const title = $id('result-title');
-    title.textContent = result.victory ? 'SURVIVORS WIN' : 'OVERRUN';
-    title.classList.toggle('defeat', !result.victory);
-    $id('result-kicker').textContent = result.victory ? 'AFTER ACTION REPORT · EXTRACTION COMPLETE' : 'AFTER ACTION REPORT · SIGNAL LOST';
-    $id('result-sub').textContent = result.victory
-      ? `You held ${result.mapName} for all six waves on ${result.difficultyName}. The horde falls back into the dark.`
-      : `The squad fell on wave ${result.waveReached} at ${result.mapName} (${result.difficultyName}). The dead keep what they take.`;
-    const stats = [
-      ['Wave reached', `${Math.max(result.waveReached, result.victory ? NUMBER_OF_WAVES : 0)} / ${NUMBER_OF_WAVES}`],
-      ['Kills', result.kills],
-      ['Bosses slain', result.bossKills],
-      ['Points earned', result.pointsEarned],
-      ['Damage dealt', Math.round(result.damageDealt).toLocaleString('en-US')],
-      ['Accuracy', `${Math.round(result.accuracy * 100)}%`],
-      ['Boards built', result.boardsBuilt],
-      ['Repairs', result.repairs],
-      ['Times turned', result.timesTurned],
-      ['Time survived', formatTime(result.time)],
-    ];
+    let stats;
+    if (result.mode === 'zombie') {
+      title.textContent = result.victory ? 'OUTBREAK COMPLETE' : 'SURVIVORS HOLD';
+      title.classList.toggle('defeat', !result.victory);
+      $id('result-kicker').textContent = result.victory
+        ? 'AFTER ACTION REPORT · HORDE VICTORIOUS'
+        : 'AFTER ACTION REPORT · EXTRACTION COMPLETE';
+      $id('result-sub').textContent = result.victory
+        ? `All ${result.survivorsInfected} AI survivors were turned on ${result.mapName} (${result.difficultyName}) before wave ${NUMBER_OF_WAVES} ended. The outbreak is complete.`
+        : `The survivors held ${result.mapName} through wave ${result.waveReached} on ${result.difficultyName}. You turned ${result.survivorsInfected} of 3 before extraction.`;
+      stats = [
+        ['Survivors turned', `${result.survivorsInfected} / 3`],
+        ['Wave reached', `${result.waveReached} / ${NUMBER_OF_WAVES}`],
+        ['Damage to survivors', Math.round(result.damageToSurvivors).toLocaleString('en-US')],
+        ['Points earned', result.pointsEarned],
+        ['Infections by you', result.playerInfections],
+        ['Evolutions', result.evolutionsBought],
+        ['Times destroyed', result.zombieDeaths],
+        ['Time elapsed', formatTime(result.time)],
+      ];
+    } else {
+      title.textContent = result.victory ? 'SURVIVORS WIN' : 'OVERRUN';
+      title.classList.toggle('defeat', !result.victory);
+      $id('result-kicker').textContent = result.victory ? 'AFTER ACTION REPORT · EXTRACTION COMPLETE' : 'AFTER ACTION REPORT · SIGNAL LOST';
+      $id('result-sub').textContent = result.victory
+        ? `You held ${result.mapName} for all six waves on ${result.difficultyName}. The horde falls back into the dark.`
+        : `The squad fell on wave ${result.waveReached} at ${result.mapName} (${result.difficultyName}). The dead keep what they take.`;
+      stats = [
+        ['Wave reached', `${Math.max(result.waveReached, result.victory ? NUMBER_OF_WAVES : 0)} / ${NUMBER_OF_WAVES}`],
+        ['Kills', result.kills],
+        ['Bosses slain', result.bossKills],
+        ['Points earned', result.pointsEarned],
+        ['Damage dealt', Math.round(result.damageDealt).toLocaleString('en-US')],
+        ['Accuracy', `${Math.round(result.accuracy * 100)}%`],
+        ['Boards built', result.boardsBuilt],
+        ['Repairs', result.repairs],
+        ['Times turned', result.timesTurned],
+        ['Time survived', formatTime(result.time)],
+      ];
+    }
     $id('result-stats').innerHTML = stats.map(([label, val]) => `<div class="stat-row"><span>${esc(String(val))}</span><small>${esc(label)}</small></div>`).join('');
     const medalsEl = $id('result-medals');
     if (result.medals.length) {
@@ -1457,7 +1909,10 @@ export class UI {
         .map((m) => `<div class="medal"><div class="medal-icon">★</div><div><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></div></div>`)
         .join('');
     } else {
-      medalsEl.innerHTML = '<p class="muted tiny">No medals this run. Survive longer, build more, or drop a boss to earn one.</p>';
+      medalsEl.innerHTML =
+        result.mode === 'zombie'
+          ? '<p class="muted tiny">No medals this run. Turn all survivors, land the infecting blows, or win without losing a body to earn one.</p>'
+          : '<p class="muted tiny">No medals this run. Survive longer, build more, or drop a boss to earn one.</p>';
     }
     const prof = this.profile;
     const need = xpForNextLevel(prof.level);
