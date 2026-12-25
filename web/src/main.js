@@ -5,7 +5,7 @@ import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
-import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, unlockFieldGuide } from './utils.js';
+import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
@@ -369,6 +369,42 @@ class App {
         }
       }
     }
+    const runMapDef = MAP_LIST.find((m) => m.id === result.mapId);
+    const runHistoryEntry = {
+      outcome: result.victory ? 'victory' : 'defeat',
+      mode: modeKey,
+      mapId: result.mapId || '',
+      mapName: result.mapName || runMapDef?.name || result.mapId || '',
+      difficulty: result.difficulty || 'standard',
+      difficultyName: result.difficultyName || DIFFICULTIES[result.difficulty]?.name || '',
+      wave: Math.max(
+        0,
+        Math.round(
+          Number(
+            modeKey === 'bossrush'
+              ? result.roundsCleared
+              : result.waveReached != null
+                ? result.waveReached
+                : result.wavesSurvived
+          ) || 0
+        )
+      ),
+      waves: Math.max(
+        0,
+        Math.round(Number(result.wavesSurvived != null ? result.wavesSurvived : modeKey === 'bossrush' ? result.roundsCleared : 0) || 0)
+      ),
+      kills: Math.max(0, Math.round(Number(result.kills) || 0)),
+      points: Math.max(0, Math.round(Number(result.pointsEarned) || 0)),
+      xp: Math.max(0, Math.round(Number(result.xp) || 0)),
+      role: result.role && ROLES[result.role] ? result.role : null,
+      mutators: activeMutators,
+      weather: result.weather && WEATHERS[result.weather] ? result.weather : 'clear',
+      completedAt: Date.now(),
+    };
+    profile.runHistory = normalizeRunHistory([
+      runHistoryEntry,
+      ...(Array.isArray(profile.runHistory) ? profile.runHistory : []),
+    ]);
     saveProfile(profile);
     this.audio.setIntensity(0.1);
     this.ui.showResult(result, xpInfo);

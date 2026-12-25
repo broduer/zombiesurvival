@@ -341,6 +341,7 @@
             <li><b>Emergency airdrops:</b> during Survivor and Endless waves, an emergency supply airdrop is periodically called in at a marked landing zone. A smoke flare and minimap ping telegraph the drop for a few seconds before a crate lands; nearby zombies are drawn toward the noise. Interact with the crate to open it for points, ammo, boards and a random trinket pickup. Each run has a limited number of drops (Endless unlocks more as the waves climb), the HUD shows the next drop, and opened airdrops are listed on the result summary.</li>
             <li><b>Career stats:</b> open CAREER STATS from the title screen or the Records screen for a lifetime dashboard across Survivor, Endless, Boss Rush and Zombie runs — runs by mode, map and difficulty, waves survived, bosses killed, kills by zombie type, shots fired and accuracy, points earned, barricades built, times turned, favourite role, mutator and weather, best records and total playtime. Every finished run updates the profile automatically.</li>
             <li><b>Career milestones:</b> open MILESTONES from the title screen or the Career Stats screen for lifetime goals grouped into Combat, Survival and Scavenging. Each milestone tracks progress from your profile career stats and pays profile XP plus bonus perk points when claimed; claimed milestones stay marked across reloads.</li>
+            <li><b>Run history:</b> open RUN HISTORY from the Records screen to browse an archive of your last 20 finished runs. Each entry records the outcome, mode, map, difficulty, wave or waves, kills, points, XP gained, role, mutators, weather and completion time, with colour-coded rows and mode filters for Survivor, Endless, Boss Rush and Zombie.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
             <li><b>Fuel barrels:</b> red fuel barrels sit at fixed spots on every map. Shoot one to start a short fuse flash — it then explodes, heavily damaging and knocking back nearby zombies and survivors while lighting any other barrel caught in the blast. A spent barrel leaves a scorch mark for the rest of the run, and barrel explosions count as your kills only when you triggered the first barrel.</li>
@@ -586,6 +587,7 @@
           <button class="records-tab active" data-records-tab="medals" type="button" role="tab">Medals</button>
           <button class="records-tab" data-records-tab="records" type="button" role="tab">Records</button>
           <button class="records-tab" data-records-tab="zombie" type="button" role="tab">Zombie</button>
+          <button class="records-stats-tab records-history-tab" id="records-history-btn" type="button">Run History</button>
           <button class="records-stats-tab" id="records-stats-btn" type="button">Career Stats</button>
         </div>
         <div class="records-summary hud-card">
@@ -650,6 +652,57 @@
             </aside>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Run History Archive -->
+    <section id="screen-history" class="screen">
+      <header class="screen-head">
+        <button id="history-back" class="btn text back-btn" type="button">← BACK</button>
+        <div>
+          <div class="kicker">SURVIVOR ARCHIVE</div>
+          <h2>Run History</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="history-wrap">
+        <div class="history-head hud-card">
+          <div>
+            <div class="history-head-title">Archive Log</div>
+            <div class="history-head-sub">Most recent first · last 20 finished runs kept</div>
+          </div>
+          <div class="history-head-stats">
+            <div class="history-total">
+              <b id="history-total">0</b>
+              <small>Runs logged</small>
+            </div>
+          </div>
+        </div>
+        <div class="history-filters" id="history-filters" role="tablist" aria-label="Filter runs by mode">
+          <button class="history-filter active" data-history-filter="all" type="button" role="tab" aria-selected="true">All</button>
+          <button class="history-filter" data-history-filter="survivor" type="button" role="tab" aria-selected="false">Survivor</button>
+          <button class="history-filter" data-history-filter="endless" type="button" role="tab" aria-selected="false">Endless</button>
+          <button class="history-filter" data-history-filter="bossrush" type="button" role="tab" aria-selected="false">Boss Rush</button>
+          <button class="history-filter" data-history-filter="zombie" type="button" role="tab" aria-selected="false">Zombie</button>
+        </div>
+        <div id="history-table-wrap" class="history-table-wrap">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Result</th>
+                <th>Map</th>
+                <th>Difficulty</th>
+                <th>Mode</th>
+                <th>Waves</th>
+                <th>Kills</th>
+                <th>XP</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="history-rows"></tbody>
+          </table>
+        </div>
+        <div id="history-empty" class="history-empty hud-card hidden"></div>
       </div>
     </section>
 

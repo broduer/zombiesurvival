@@ -120,6 +120,30 @@ function fmtNum(n) {
   return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 }
 
+const RUN_HISTORY_FILTERS = [
+  { id: 'all', name: 'All' },
+  { id: 'survivor', name: 'Survivor' },
+  { id: 'endless', name: 'Endless' },
+  { id: 'bossrush', name: 'Boss Rush' },
+  { id: 'zombie', name: 'Zombie' },
+];
+
+const RUN_HISTORY_MODE_NAMES = {
+  survivor: 'Survivor',
+  endless: 'Endless',
+  bossrush: 'Boss Rush',
+  zombie: 'Zombie',
+};
+
+function formatHistoryDate(ts) {
+  const date = new Date(Number(ts));
+  if (!Number.isFinite(date.getTime()) || date.getTime() <= 0) return '—';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${months[date.getMonth()]} ${date.getDate()} · ${hh}:${mm}`;
+}
+
 function iconSvg(name) {
   const base = '<svg viewBox="0 0 24 24" aria-hidden="true">';
   switch (name) {
@@ -417,6 +441,7 @@ export class UI {
     this._perkPadPrev = {};
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
+    this.activeHistoryFilter = 'all';
     this.guideReturn = 'title';
     this.activeGuideTab = 'enemies';
     this.guideSelected = null;
@@ -457,6 +482,7 @@ export class UI {
     this.initPause();
     this.initResult();
     this.initRecords();
+    this.initHistory();
     this.initStats();
     this.initMilestones();
     this.initDaily();
@@ -1582,6 +1608,13 @@ export class UI {
         if (e.code === 'Escape') {
           e.preventDefault();
           this.closeRecords();
+        }
+        return;
+      }
+      if (this.currentScreen === 'history') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeHistory();
         }
         return;
       }
@@ -4256,6 +4289,120 @@ export class UI {
       this.app.audio.uiClick();
       this.setRecordsTab(btn.dataset.recordsTab);
     });
+  }
+
+  initHistory() {
+    $id('records-history-btn').addEventListener('click', () => {
+      this.app.audio.uiClick();
+      this.openHistory();
+    });
+    $id('history-back').addEventListener('click', () => this.closeHistory());
+    $id('history-filters').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-history-filter]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.setHistoryFilter(btn.dataset.historyFilter);
+    });
+  }
+
+  openHistory() {
+    this.activeHistoryFilter = 'all';
+    this.renderHistory();
+    this.showScreen('history');
+    const el = $id('screen-history');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeHistory() {
+    this.app.audio.uiClick();
+    this.showScreen('records');
+  }
+
+  setHistoryFilter(filter) {
+    if (!RUN_HISTORY_FILTERS.some((f) => f.id === filter)) filter = 'all';
+    this.activeHistoryFilter = filter;
+    this.renderHistory();
+  }
+
+  runHistoryWaveLabel(run) {
+    const mode = run.mode;
+    if (mode === 'endless') return `${fmtNum(run.waves)} waves`;
+    if (mode === 'bossrush') {
+      const rounds = Math.min(Math.max(Math.round(Number(run.waves) || Number(run.wave) || 0), 0), BOSS_RUSH_ROUNDS.length);
+      return `${rounds}/${BOSS_RUSH_ROUNDS.length} rounds`;
+    }
+    if (mode === 'zombie') {
+      const wave = Math.min(Math.max(Math.round(Number(run.wave) || Number(run.waves) || 0), 0), NUMBER_OF_WAVES);
+      return `Wave ${wave}/${NUMBER_OF_WAVES}`;
+    }
+    if (run.outcome === 'victory') return `${NUMBER_OF_WAVES}/${NUMBER_OF_WAVES} waves`;
+    return `Wave ${Math.max(0, Math.round(Number(run.wave) || Number(run.waves) || 0))}`;
+  }
+
+  historyRow(run) {
+    const outcome = run.outcome === 'victory' ? 'victory' : 'defeat';
+    const mode = RUN_HISTORY_MODE_NAMES[run.mode] ? run.mode : 'survivor';
+    const mapDef = MAP_LIST.find((m) => m.id === run.mapId);
+    const mapName = run.mapName || mapDef?.name || run.mapId || 'Unknown map';
+    const roleName =
+      mode === 'zombie'
+        ? 'Zombie side'
+        : run.role && ROLES[run.role]
+          ? ROLES[run.role].name
+          : run.role || 'Unspecified';
+    const weatherName = WEATHERS[run.weather]?.name || run.weather || 'Clear';
+    const mutatorNames = Array.isArray(run.mutators)
+      ? run.mutators.map((id) => MUTATORS[id]?.name || id).join(', ')
+      : '';
+    const dateFull = run.completedAt ? new Date(run.completedAt).toLocaleString('en-US') : '';
+    const toneClass = outcome === 'victory' ? 'win' : 'loss';
+    return `<tr class="history-row ${outcome} ${toneClass} mode-${esc(mode)}" data-outcome="${outcome}" data-mode="${esc(mode)}">
+      <td data-label="Result"><span class="history-cell"><span class="history-badge ${outcome}">${outcome === 'victory' ? 'VICTORY' : 'DEFEAT'}</span></span></td>
+      <td data-label="Map"><span class="history-cell">
+        <span class="history-map">${esc(mapName)}</span>
+        <span class="history-detail">Role: ${esc(roleName)} · Weather: ${esc(weatherName)} · ◆ ${fmtNum(run.points)} pts</span>
+        <span class="history-detail">Mutators: ${esc(mutatorNames || 'None')}</span>
+      </span></td>
+      <td data-label="Difficulty"><span class="history-cell">${this.diffBadge(run.difficulty)}</span></td>
+      <td data-label="Mode"><span class="history-cell"><span class="history-mode-chip mode-${esc(mode)}">${esc(RUN_HISTORY_MODE_NAMES[mode])}</span></span></td>
+      <td data-label="Waves"><span class="history-cell">${esc(this.runHistoryWaveLabel({ ...run, mode }))}</span></td>
+      <td data-label="Kills"><span class="history-cell">${fmtNum(run.kills)}</span></td>
+      <td data-label="XP"><span class="history-cell history-xp">+${fmtNum(run.xp)}</span></td>
+      <td data-label="Date"><span class="history-cell history-date" title="${esc(dateFull)}">${esc(formatHistoryDate(run.completedAt))}</span></td>
+    </tr>`;
+  }
+
+  renderHistory() {
+    const list = Array.isArray(this.profile.runHistory) ? this.profile.runHistory : [];
+    const filter = RUN_HISTORY_FILTERS.some((f) => f.id === this.activeHistoryFilter) ? this.activeHistoryFilter : 'all';
+    this.activeHistoryFilter = filter;
+    $id('history-total').textContent = fmtNum(list.length);
+    $id('history-filters')
+      .querySelectorAll('[data-history-filter]')
+      .forEach((btn) => {
+        const active = btn.dataset.historyFilter === filter;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    const filtered = filter === 'all' ? list : list.filter((run) => run.mode === filter);
+    const wrap = $id('history-table-wrap');
+    const empty = $id('history-empty');
+    if (!filtered.length) {
+      $id('history-rows').innerHTML = '';
+      wrap.classList.add('hidden');
+      empty.classList.remove('hidden');
+      if (!list.length) {
+        empty.textContent = 'No finished runs logged yet. Complete a deployment to start your archive.';
+      } else {
+        const label = RUN_HISTORY_FILTERS.find((f) => f.id === filter)?.name || filter;
+        empty.textContent = `No ${label} runs logged in the archive yet.`;
+      }
+      return;
+    }
+    wrap.classList.remove('hidden');
+    empty.classList.add('hidden');
+    empty.textContent = '';
+    $id('history-rows').innerHTML = filtered.map((run) => this.historyRow(run)).join('');
   }
 
   initStats() {

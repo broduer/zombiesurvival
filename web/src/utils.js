@@ -157,6 +157,61 @@ export function normalizeCareer(raw) {
   };
 }
 
+export const RUN_HISTORY_LIMIT = 20;
+const RUN_HISTORY_MODES = ['survivor', 'endless', 'bossrush', 'zombie'];
+
+export function normalizeRunHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const hasKnownField = [
+      'outcome',
+      'victory',
+      'mode',
+      'mapId',
+      'mapName',
+      'difficulty',
+      'difficultyName',
+      'wave',
+      'waves',
+      'kills',
+      'points',
+      'xp',
+      'role',
+      'mutators',
+      'weather',
+      'completedAt',
+    ].some((key) => key in item);
+    if (!hasKnownField) continue;
+    const mode = RUN_HISTORY_MODES.includes(item.mode) ? item.mode : 'survivor';
+    const outcome = item.outcome === 'victory' || (item.outcome == null && item.victory === true) ? 'victory' : 'defeat';
+    const mutators = Array.isArray(item.mutators)
+      ? Array.from(new Set(item.mutators.filter((id) => typeof id === 'string' && id)))
+      : [];
+    const completedAt = Number(item.completedAt);
+    out.push({
+      outcome,
+      mode,
+      mapId: typeof item.mapId === 'string' ? item.mapId : '',
+      mapName: typeof item.mapName === 'string' ? item.mapName : '',
+      difficulty: typeof item.difficulty === 'string' ? item.difficulty : 'standard',
+      difficultyName: typeof item.difficultyName === 'string' ? item.difficultyName : '',
+      wave: cleanCount(item.wave),
+      waves: cleanCount(item.waves),
+      kills: cleanCount(item.kills),
+      points: cleanCount(item.points),
+      xp: cleanCount(item.xp),
+      role: typeof item.role === 'string' && item.role ? item.role : null,
+      mutators,
+      weather: typeof item.weather === 'string' && item.weather ? item.weather : 'clear',
+      completedAt: Number.isFinite(completedAt) && completedAt > 0 ? completedAt : 0,
+    });
+    if (out.length >= RUN_HISTORY_LIMIT) break;
+  }
+  return out;
+}
+
 export function defaultFieldGuide() {
   return { enemies: {}, weapons: {}, maps: {} };
 }
@@ -214,6 +269,7 @@ export function defaultProfile() {
     mapWeather: {},
     loadoutPresets: [],
     daily: { days: {}, streak: 0, bestStreak: 0 },
+    runHistory: [],
     settings: {
       sfx: 0.75,
       music: 0.45,
@@ -281,6 +337,7 @@ export function loadProfile() {
         ...dailyData,
         days: dailyData.days && typeof dailyData.days === 'object' ? { ...dailyData.days } : {},
       },
+      runHistory: normalizeRunHistory(data.runHistory),
       settings: { ...base.settings, ...(data.settings || {}) },
     };
   } catch (err) {
