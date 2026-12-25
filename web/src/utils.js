@@ -84,6 +84,79 @@ export function startingWorth(level) {
   return Math.min(160, 100 + (level - 1) * 5);
 }
 
+export function defaultCareer() {
+  return {
+    runsByMode: { survivor: 0, endless: 0, bossrush: 0, zombie: 0 },
+    winsByMode: { survivor: 0, endless: 0, bossrush: 0, zombie: 0 },
+    runsByMap: {},
+    runsByDifficulty: { standard: 0, hard: 0, nightmare: 0 },
+    wavesSurvived: 0,
+    bossKills: 0,
+    killsByType: {},
+    shotsFired: 0,
+    shotsHit: 0,
+    pointsEarned: 0,
+    barricadesBuilt: 0,
+    timesTurned: 0,
+    rolePlays: {},
+    mutatorRuns: {},
+    weatherRuns: {},
+    playtime: 0,
+  };
+}
+
+function cleanCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function cleanNumberMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [key, value] of Object.entries(raw)) {
+    const n = cleanCount(value);
+    if (n > 0) out[String(key)] = n;
+  }
+  return out;
+}
+
+function cleanModeCounts(raw) {
+  const base = { survivor: 0, endless: 0, bossrush: 0, zombie: 0 };
+  if (!raw || typeof raw !== 'object') return base;
+  for (const key of Object.keys(base)) base[key] = cleanCount(raw[key]);
+  return base;
+}
+
+function cleanDifficultyCounts(raw) {
+  const base = { standard: 0, hard: 0, nightmare: 0 };
+  if (!raw || typeof raw !== 'object') return base;
+  for (const key of Object.keys(base)) base[key] = cleanCount(raw[key]);
+  return base;
+}
+
+export function normalizeCareer(raw) {
+  const base = defaultCareer();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    runsByMode: cleanModeCounts(raw.runsByMode),
+    winsByMode: cleanModeCounts(raw.winsByMode),
+    runsByMap: cleanNumberMap(raw.runsByMap),
+    runsByDifficulty: cleanDifficultyCounts(raw.runsByDifficulty),
+    wavesSurvived: cleanCount(raw.wavesSurvived),
+    bossKills: cleanCount(raw.bossKills),
+    killsByType: cleanNumberMap(raw.killsByType),
+    shotsFired: cleanCount(raw.shotsFired),
+    shotsHit: cleanCount(raw.shotsHit),
+    pointsEarned: cleanCount(raw.pointsEarned),
+    barricadesBuilt: cleanCount(raw.barricadesBuilt),
+    timesTurned: cleanCount(raw.timesTurned),
+    rolePlays: cleanNumberMap(raw.rolePlays),
+    mutatorRuns: cleanNumberMap(raw.mutatorRuns),
+    weatherRuns: cleanNumberMap(raw.weatherRuns),
+    playtime: cleanCount(raw.playtime),
+  };
+}
+
 export function defaultProfile() {
   return {
     level: 1,
@@ -92,6 +165,7 @@ export function defaultProfile() {
     runs: 0,
     totalKills: 0,
     totalPoints: 0,
+    career: defaultCareer(),
     bestWave: {},
     endlessBest: {},
     bossRushBest: {},
@@ -126,6 +200,7 @@ export function loadProfile() {
     return {
       ...base,
       ...data,
+      career: normalizeCareer(data.career),
       bestWave: { ...(data.bestWave || {}) },
       endlessBest: { ...(data.endlessBest || {}) },
       bossRushBest: { ...(data.bossRushBest || {}) },

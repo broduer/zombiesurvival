@@ -75,6 +75,7 @@ import {
   saveLoadout,
   clearProfile,
   defaultProfile,
+  normalizeCareer,
   prefersTouch,
 } from './utils.js';
 
@@ -96,6 +97,20 @@ const LEVEL_TITLES = [
 function levelTitle(level) {
   for (const [min, title] of LEVEL_TITLES) if (level >= min) return title;
   return 'Novice';
+}
+
+function formatPlaytime(sec) {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+function fmtNum(n) {
+  return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 }
 
 function iconSvg(name) {
@@ -237,6 +252,7 @@ export class UI {
     this._perkPadPrev = {};
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
+    this.statsReturn = 'title';
     this.perksFocus = null;
     this.squadRows = [];
     this.shopToastTimer = null;
@@ -269,6 +285,7 @@ export class UI {
     this.initPause();
     this.initResult();
     this.initRecords();
+    this.initStats();
     this.initDaily();
     this.initProfilePerks();
     this.initTouch();
@@ -1362,6 +1379,13 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (this.currentScreen === 'stats') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeStats();
+        }
+        return;
+      }
       if (this.currentScreen === 'records') {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -3576,6 +3600,32 @@ export class UI {
     });
   }
 
+  initStats() {
+    $id('btn-stats').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openStats('title');
+    });
+    $id('records-stats-btn').addEventListener('click', () => {
+      this.app.audio.uiClick();
+      this.openStats('records');
+    });
+    $id('stats-back').addEventListener('click', () => this.closeStats());
+  }
+
+  openStats(from = 'title') {
+    this.statsReturn = from === 'records' ? 'records' : 'title';
+    this.renderStats();
+    this.showScreen('stats');
+    const el = $id('screen-stats');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeStats() {
+    this.app.audio.uiClick();
+    this.showScreen(this.statsReturn === 'records' ? 'records' : 'title');
+  }
+
   openRecords(from = 'title') {
     this.recordsReturn = from === 'result' ? 'result' : 'title';
     this.renderRecords();
@@ -3892,6 +3942,304 @@ export class UI {
         <div><b>${esc(def.name)}</b><small>${esc(base?.name || def.variantOf)} + ${esc(comp?.name || def.component)}</small></div>
       </div>`;
     }).join('');
+  }
+
+  // ================= Career Stats =================
+  statsFavourite(counts, order, defs) {
+    const map = counts && typeof counts === 'object' ? counts : {};
+    let bestId = null;
+    let bestCount = 0;
+    let total = 0;
+    for (const id of order) {
+      const n = Number(map[id]) || 0;
+      if (n <= 0) continue;
+      total += n;
+      if (n > bestCount) {
+        bestCount = n;
+        bestId = id;
+      }
+    }
+    if (!bestId) return { id: null, name: '—', count: 0, total: 0, pct: 0 };
+    const def = defs && defs[bestId];
+    return {
+      id: bestId,
+      name: def?.name || bestId,
+      count: bestCount,
+      total,
+      pct: total > 0 ? Math.round((bestCount / total) * 100) : 0,
+    };
+  }
+
+  statsFavCard(key, label, fav, emptyText, unit, share) {
+    const meta = fav.id
+      ? `${fmtNum(fav.count)} ${unit}${fav.count === 1 ? '' : 's'} · ${fav.pct}% ${share}`
+      : emptyText;
+    return `<div class="stats-fav-card" data-fav="${key}">
+      <div class="stats-fav-label">${esc(label)}</div>
+      <div class="stats-fav-value">${esc(fav.id ? fav.name : '—')}</div>
+      <div class="stats-fav-meta">${esc(meta)}</div>
+      <div class="stats-bar-track"><div class="stats-bar-fill" style="width:${fav.pct}%"></div></div>
+    </div>`;
+  }
+
+  statsBreakdownCard(kind, title, note, rows) {
+    const total = rows.reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+    const rowHtml = rows
+      .map((row) => {
+        const count = Number(row.count) || 0;
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+        return `<div class="stats-breakdown-row" data-${kind}="${esc(row.id)}">
+          <div class="stats-breakdown-top">
+            <span class="stats-breakdown-name">${esc(row.name)}</span>
+            <span class="stats-breakdown-val">${fmtNum(count)} <small>${pct}%</small></span>
+          </div>
+          <div class="stats-bar-track"><div class="stats-bar-fill" style="width:${pct}%"></div></div>
+        </div>`;
+      })
+      .join('');
+    return `<div class="stats-card-head"><span class="stats-card-title">${esc(title)}</span><span class="stats-card-note">${esc(note)}</span></div>${rowHtml}`;
+  }
+
+  renderStats() {
+    const p = this.profile;
+    const c = normalizeCareer(p.career);
+    const accuracyShots = c.shotsFired || 0;
+    const accuracyHits = Math.min(c.shotsHit || 0, accuracyShots);
+    const accuracy = accuracyShots > 0 ? `${Math.round((accuracyHits / accuracyShots) * 100)}%` : '—';
+    const bestStreak = Math.max(0, Number(p.daily?.bestStreak) || 0);
+
+    $id('stats-level').textContent = p.level;
+    $id('stats-level-title').textContent = levelTitle(p.level);
+    $id('stats-head-sub').textContent = `Lifetime career across all modes · ${fmtNum(p.runs || 0)} run${(p.runs || 0) === 1 ? '' : 's'}`;
+    $id('stats-playtime').textContent = formatPlaytime(c.playtime);
+
+    const highlights = [
+      ['runs', 'Runs', fmtNum(p.runs || 0), 'all modes'],
+      ['wins', 'Wins', fmtNum(p.wins || 0), 'runs won'],
+      ['kills', 'Kills', fmtNum(p.totalKills || 0), 'enemies put down'],
+      ['accuracy', 'Accuracy', accuracy, accuracyShots > 0 ? `${fmtNum(accuracyShots)} shots fired` : 'No shots fired'],
+      ['streak', 'Best streak', fmtNum(bestStreak), 'daily challenges'],
+    ];
+    $id('stats-highlights').innerHTML = highlights
+      .map(
+        ([id, label, value, sub]) => `<div class="stats-highlight" data-stat="${id}">
+          <div class="stats-highlight-label">${esc(label)}</div>
+          <div class="stats-highlight-value">${esc(value)}</div>
+          <div class="stats-highlight-sub">${esc(sub)}</div>
+        </div>`
+      )
+      .join('');
+
+    const diffOrder = { standard: 1, hard: 2, nightmare: 3 };
+    const diffName = (id) => DIFFICULTIES[id]?.name || id || 'Standard';
+
+    // Survivor best record
+    let bestSurv = null;
+    for (const m of MAP_LIST) {
+      const rec = p.bestWave?.[m.id];
+      if (!rec) continue;
+      if (!bestSurv) {
+        bestSurv = { map: m, rec };
+        continue;
+      }
+      const prev = bestSurv.rec;
+      const better =
+        (rec.victory && !prev.victory) ||
+        (!!rec.victory === !!prev.victory && (rec.wave || 0) > (prev.wave || 0)) ||
+        (rec.victory && prev.victory && (diffOrder[rec.difficulty] || 0) > (diffOrder[prev.difficulty] || 0));
+      if (better) bestSurv = { map: m, rec };
+    }
+
+    // Endless best record
+    let bestEndless = null;
+    for (const m of MAP_LIST) {
+      for (const d of Object.values(DIFFICULTIES)) {
+        const rec = p.endlessBest?.[m.id]?.[d.id];
+        if (!rec) continue;
+        if (
+          !bestEndless ||
+          (rec.waves || 0) > (bestEndless.rec.waves || 0) ||
+          ((rec.waves || 0) === (bestEndless.rec.waves || 0) && (rec.time || 0) > (bestEndless.rec.time || 0))
+        ) {
+          bestEndless = { map: m, diff: d, rec };
+        }
+      }
+    }
+
+    // Boss Rush best record
+    let bestBr = null;
+    for (const m of MAP_LIST) {
+      for (const d of Object.values(DIFFICULTIES)) {
+        const rec = p.bossRushBest?.[m.id]?.[d.id];
+        if (!rec) continue;
+        const cleared = rec.bestTime != null;
+        const rounds = Math.min(rec.roundsCleared || 0, BOSS_RUSH_ROUNDS.length);
+        const cand = { map: m, diff: d, rec, cleared, rounds, time: rec.bestTime };
+        if (!bestBr) bestBr = cand;
+        else if (cand.cleared && !bestBr.cleared) bestBr = cand;
+        else if (cand.cleared && bestBr.cleared && cand.time < bestBr.time) bestBr = cand;
+        else if (!cand.cleared && !bestBr.cleared && cand.rounds > bestBr.rounds) bestBr = cand;
+      }
+    }
+
+    // Zombie best record
+    let zombieWins = 0;
+    let zombieBestInf = 0;
+    let zombieBestWave = 0;
+    let bestZombie = null;
+    for (const m of MAP_LIST) {
+      for (const d of Object.values(DIFFICULTIES)) {
+        const rec = p.zombieBest?.[m.id]?.[d.id];
+        if (!rec) continue;
+        zombieWins += rec.wins || 0;
+        zombieBestInf = Math.max(zombieBestInf, rec.bestInfections || 0);
+        zombieBestWave = Math.max(zombieBestWave, rec.bestWave || 0);
+        const score = (rec.wins || 0) * 1000 + (rec.bestInfections || 0) * 100 + (rec.bestWave || 0);
+        if (!bestZombie || score > bestZombie.score) bestZombie = { map: m, diff: d, rec, score };
+      }
+    }
+
+    const modeCards = [];
+    {
+      const runs = Number(c.runsByMode.survivor) || 0;
+      const wins = Number(c.winsByMode.survivor) || 0;
+      const pct = runs > 0 ? Math.round((wins / runs) * 100) : 0;
+      const bestText = bestSurv
+        ? `${bestSurv.map.name} · ${bestSurv.rec.victory ? 'Survived all six waves' : `Reached wave ${bestSurv.rec.wave}`} · ${diffName(bestSurv.rec.difficulty)}`
+        : 'No record yet';
+      modeCards.push(
+        this.statsModeCard('survivor', 'Survivor', runs, wins, pct, runs > 0 ? `${pct}% win rate` : 'No runs yet', bestText)
+      );
+    }
+    {
+      const runs = Number(c.runsByMode.endless) || 0;
+      const wins = Number(c.winsByMode.endless) || 0;
+      const waves = bestEndless?.rec.waves || 0;
+      const pct = Math.min(100, Math.round((waves / 10) * 100));
+      const bestText = bestEndless
+        ? `${bestEndless.map.name} · ${waves} waves · ${formatTime(bestEndless.rec.time)} · ${diffName(bestEndless.diff.id)}`
+        : 'No record yet';
+      modeCards.push(
+        this.statsModeCard('endless', 'Endless', runs, wins, pct, bestEndless ? `Best ${waves} waves · 10-wave milestone` : 'No runs yet', bestText)
+      );
+    }
+    {
+      const runs = Number(c.runsByMode.bossrush) || 0;
+      const wins = Number(c.winsByMode.bossrush) || 0;
+      const rounds = bestBr ? (bestBr.cleared ? BOSS_RUSH_ROUNDS.length : bestBr.rounds) : 0;
+      const pct = Math.min(100, Math.round((rounds / BOSS_RUSH_ROUNDS.length) * 100));
+      const bestText = bestBr
+        ? `${bestBr.map.name} · ${bestBr.cleared ? `Cleared · ${formatTime(bestBr.time)}` : `${rounds}/${BOSS_RUSH_ROUNDS.length} rounds`} · ${diffName(bestBr.diff.id)}`
+        : 'No record yet';
+      modeCards.push(
+        this.statsModeCard(
+          'bossrush',
+          'Boss Rush',
+          runs,
+          wins,
+          pct,
+          bestBr ? (bestBr.cleared ? `Cleared all ${BOSS_RUSH_ROUNDS.length} rounds` : `${rounds}/${BOSS_RUSH_ROUNDS.length} rounds best`) : 'No runs yet',
+          bestText
+        )
+      );
+    }
+    {
+      const runs = Number(c.runsByMode.zombie) || 0;
+      const wins = zombieWins || Number(c.winsByMode.zombie) || 0;
+      const pct = Math.min(100, Math.round((zombieBestInf / 3) * 100));
+      const bestText = bestZombie
+        ? `${bestZombie.map.name} · ${zombieWins} win${zombieWins === 1 ? '' : 's'} · ${zombieBestInf}/3 infected · wave ${zombieBestWave}`
+        : 'No record yet';
+      modeCards.push(
+        this.statsModeCard('zombie', 'Zombie', runs, wins, pct, bestZombie ? `Best ${zombieBestInf}/3 infected` : 'No runs yet', bestText)
+      );
+    }
+    $id('stats-modes').innerHTML = `<div class="section-label">MODES <span class="muted">— runs, progress and bests</span></div>${modeCards.join('')}`;
+
+    const totalTiles = [
+      ['Waves survived', c.wavesSurvived],
+      ['Bosses killed', c.bossKills],
+      ['Points earned', c.pointsEarned],
+      ['Barricades built', c.barricadesBuilt],
+      ['Times turned', c.timesTurned],
+      ['Shots fired', c.shotsFired],
+    ];
+    $id('stats-totals').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Lifetime totals</span><span class="stats-card-note">All modes</span></div>
+      <div class="stats-totals-grid">${totalTiles
+        .map(
+          ([label, value]) => `<div class="stats-total" data-total="${esc(label.toLowerCase().replace(/[^a-z]+/g, '-'))}">
+            <b>${fmtNum(value)}</b><small>${esc(label)}</small>
+          </div>`
+        )
+        .join('')}</div>`;
+
+    const mapRows = MAP_LIST.map((m) => ({ id: m.id, name: m.name, count: Number(c.runsByMap[m.id]) || 0 }));
+    const diffRows = Object.values(DIFFICULTIES).map((d) => ({
+      id: d.id,
+      name: d.name,
+      count: Number(c.runsByDifficulty[d.id]) || 0,
+    }));
+    const mapRunsTotal = mapRows.reduce((sum, row) => sum + row.count, 0);
+    $id('stats-map-breakdown').innerHTML = this.statsBreakdownCard('map', 'Maps', `${fmtNum(mapRunsTotal)} run${mapRunsTotal === 1 ? '' : 's'}`, mapRows);
+    $id('stats-diff-breakdown').innerHTML = this.statsBreakdownCard('difficulty', 'Difficulty', 'By runs', diffRows);
+
+    const roleFav = this.statsFavourite(c.rolePlays, ROLE_ORDER, ROLES);
+    const mutFav = this.statsFavourite(c.mutatorRuns, MUTATOR_ORDER, MUTATORS);
+    const wxFav = this.statsFavourite(c.weatherRuns, WEATHER_ORDER, WEATHERS);
+    const enemyDefs = [];
+    const seenEnemy = new Set();
+    for (const id of BESTIARY_ORDER) {
+      if (!ZOMBIES[id]) continue;
+      enemyDefs.push({ id, name: ZOMBIES[id].name });
+      seenEnemy.add(id);
+    }
+    for (const id of Object.keys(BOSSES)) {
+      if (!BOSSES[id] || seenEnemy.has(id)) continue;
+      enemyDefs.push({ id, name: BOSSES[id].name });
+      seenEnemy.add(id);
+    }
+    for (const id of Object.keys(c.killsByType || {})) {
+      if (seenEnemy.has(id)) continue;
+      enemyDefs.push({ id, name: id === 'turned' ? 'Turned Survivor' : id });
+      seenEnemy.add(id);
+    }
+    const enemyRows = enemyDefs
+      .map((e) => ({ ...e, count: Number(c.killsByType?.[e.id]) || 0 }))
+      .filter((e) => e.count > 0)
+      .sort((a, b) => b.count - a.count);
+    const enemyTotal = enemyRows.reduce((sum, e) => sum + e.count, 0);
+    const enemyHtml = enemyRows.length
+      ? enemyRows
+          .map((e) => {
+            const pct = enemyTotal > 0 ? Math.round((e.count / enemyTotal) * 100) : 0;
+            return `<div class="stats-enemy-row" data-enemy="${esc(e.id)}">
+              <div class="stats-breakdown-top"><span class="stats-breakdown-name">${esc(e.name)}</span><span class="stats-breakdown-val">${fmtNum(e.count)} <small>${pct}%</small></span></div>
+              <div class="stats-bar-track"><div class="stats-bar-fill" style="width:${pct}%"></div></div>
+            </div>`;
+          })
+          .join('')
+      : '<div class="stats-empty">No enemy kills recorded yet.</div>';
+
+    $id('stats-favourites').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Favourites</span><span class="stats-card-note">Lifetime picks</span></div>
+      ${this.statsFavCard('role', 'Favourite role', roleFav, 'No role runs yet', 'run', 'of role runs')}
+      ${this.statsFavCard('mutator', 'Favourite mutator', mutFav, 'No mutator runs yet', 'pick', 'of mutator picks')}
+      ${this.statsFavCard('weather', 'Favourite weather', wxFav, 'No weather runs yet', 'run', 'of all runs')}
+      <div class="stats-card-head stats-enemy-head"><span class="stats-card-title">Enemy breakdown</span><span class="stats-card-note">${fmtNum(enemyTotal)} kill${enemyTotal === 1 ? '' : 's'}</span></div>
+      ${enemyHtml}`;
+  }
+
+  statsModeCard(id, name, runs, wins, pct, caption, bestText) {
+    return `<div class="stats-mode-card hud-card" data-mode="${id}">
+      <div class="stats-mode-head">
+        <div class="stats-mode-name">${esc(name)}</div>
+        <div class="stats-mode-runs">${fmtNum(runs)} run${runs === 1 ? '' : 's'} · ${fmtNum(wins)} win${wins === 1 ? '' : 's'}</div>
+      </div>
+      <div class="stats-progress-track" role="progressbar" aria-label="${esc(name)} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, pct))}">
+        <div class="stats-progress-fill" style="width:${Math.max(0, Math.min(100, pct))}%"></div>
+      </div>
+      <div class="stats-progress-label">${esc(caption)}</div>
+      <div class="stats-mode-best"><small>Best record</small><b>${esc(bestText)}</b></div>
+    </div>`;
   }
 
   // ================= Results =================

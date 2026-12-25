@@ -5,7 +5,7 @@ import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
-import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout } from './utils.js';
+import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
@@ -235,6 +235,39 @@ class App {
     if (result.victory) profile.wins = (profile.wins || 0) + 1;
     profile.totalKills = (profile.totalKills || 0) + (result.kills || 0);
     profile.totalPoints = (profile.totalPoints || 0) + result.pointsEarned;
+    const activeMutators = Array.isArray(result.mutators) ? MUTATOR_ORDER.filter((id) => result.mutators.includes(id)) : [];
+    const career = (profile.career = normalizeCareer(profile.career));
+    const modeKey =
+      result.mode === 'bossrush' || result.mode === 'endless' || result.mode === 'zombie' ? result.mode : 'survivor';
+    career.runsByMode[modeKey] = (career.runsByMode[modeKey] || 0) + 1;
+    if (result.victory) career.winsByMode[modeKey] = (career.winsByMode[modeKey] || 0) + 1;
+    if (result.mapId) career.runsByMap[result.mapId] = (career.runsByMap[result.mapId] || 0) + 1;
+    if (result.difficulty) {
+      career.runsByDifficulty[result.difficulty] = (career.runsByDifficulty[result.difficulty] || 0) + 1;
+    }
+    const wavesSurvived =
+      result.wavesSurvived != null ? Number(result.wavesSurvived) || 0 : modeKey === 'bossrush' ? Number(result.roundsCleared) || 0 : 0;
+    career.wavesSurvived += Math.max(0, wavesSurvived);
+    career.bossKills += Math.max(0, Number(result.bossKills) || 0);
+    for (const [enemyId, count] of Object.entries(result.killsByType || {})) {
+      const n = Math.max(0, Number(count) || 0);
+      if (n > 0) career.killsByType[enemyId] = (career.killsByType[enemyId] || 0) + n;
+    }
+    career.shotsFired += Math.max(0, Number(result.bulletsFired) || 0);
+    career.shotsHit += Math.max(0, Number(result.bulletsHit) || 0);
+    career.pointsEarned += Math.max(0, Number(result.pointsEarned) || 0);
+    career.barricadesBuilt += Math.max(0, Number(result.boardsBuilt) || 0);
+    career.timesTurned += Math.max(0, Number(result.timesTurned) || 0);
+    if (result.role && ROLES[result.role]) {
+      career.rolePlays[result.role] = (career.rolePlays[result.role] || 0) + 1;
+    }
+    for (const id of activeMutators) {
+      career.mutatorRuns[id] = (career.mutatorRuns[id] || 0) + 1;
+    }
+    if (result.weather && WEATHERS[result.weather]) {
+      career.weatherRuns[result.weather] = (career.weatherRuns[result.weather] || 0) + 1;
+    }
+    career.playtime += Math.max(0, Number(result.time) || 0);
     profile.medals = profile.medals || {};
     for (const m of result.medals || []) {
       if (m && m.id) profile.medals[m.id] = (profile.medals[m.id] || 0) + 1;
@@ -307,7 +340,6 @@ class App {
       next.bestInfections = Math.max(next.bestInfections || 0, result.survivorsInfected || 0);
       zMap[result.difficulty] = next;
     }
-    const activeMutators = Array.isArray(result.mutators) ? MUTATOR_ORDER.filter((id) => result.mutators.includes(id)) : [];
     if (activeMutators.length && result.mode !== 'zombie' && result.mode !== 'bossrush') {
       profile.mutatorBest = profile.mutatorBest || {};
       const entry = profile.mutatorBest[result.mapId] || (profile.mutatorBest[result.mapId] = { wins: 0 });

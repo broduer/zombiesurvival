@@ -198,6 +198,7 @@
           <button id="btn-perks" class="btn ghost perks-btn" type="button">PROFILE PERKS</button>
           <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
           <button id="btn-records" class="btn ghost" type="button">RECORDS &amp; MEDALS</button>
+          <button id="btn-stats" class="btn ghost" type="button">CAREER STATS</button>
           <button id="btn-settings" class="btn ghost" type="button">SETTINGS</button>
         </div>
       </div>
@@ -323,6 +324,7 @@
             <li><b>Profile perks:</b> open PROFILE PERKS from the title screen to spend one perk point earned per profile level on permanent passive nodes across three branches — Survival (max health, damage resistance), Combat (weapon damage, reload speed) and Scavenging (starting points, scrap gain, XP gain). Each node has multiple ranks and later nodes unlock through prerequisites; active perks apply to Survivor, Endless, Zombie and Daily runs without changing loadout unlocks.</li>
             <li><b>Weather variants:</b> each map has a selectable weather on the deployment screen — Clear, Rain, Fog, Ash and Storm — changing the lighting, fog density, rain or ash streaks, wet-floor sheen, lightning flashes and ambient sound. Each variant has a light gameplay effect: Rain masks footsteps, Fog shrinks the lamp radius, Ash slows reloads and Storm lightning briefly reveals the map. Your chosen weather is shown on the map card, in the deployment brief and HUD, and remembered per map in your profile for Records and result summaries.</li>
             <li><b>Emergency airdrops:</b> during Survivor and Endless waves, an emergency supply airdrop is periodically called in at a marked landing zone. A smoke flare and minimap ping telegraph the drop for a few seconds before a crate lands; nearby zombies are drawn toward the noise. Interact with the crate to open it for points, ammo, boards and a random trinket pickup. Each run has a limited number of drops (Endless unlocks more as the waves climb), the HUD shows the next drop, and opened airdrops are listed on the result summary.</li>
+            <li><b>Career stats:</b> open CAREER STATS from the title screen or the Records screen for a lifetime dashboard across Survivor, Endless, Boss Rush and Zombie runs — runs by mode, map and difficulty, waves survived, bosses killed, kills by zombie type, shots fired and accuracy, points earned, barricades built, times turned, favourite role, mutator and weather, best records and total playtime. Every finished run updates the profile automatically.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -525,6 +527,7 @@
           <button class="records-tab active" data-records-tab="medals" type="button" role="tab">Medals</button>
           <button class="records-tab" data-records-tab="records" type="button" role="tab">Records</button>
           <button class="records-tab" data-records-tab="zombie" type="button" role="tab">Zombie</button>
+          <button class="records-stats-tab" id="records-stats-btn" type="button">Career Stats</button>
         </div>
         <div class="records-summary hud-card">
           <div class="records-level-badge"><span>LV</span><b id="records-level">1</b></div>
@@ -587,6 +590,45 @@
               <div id="records-crafted-list" class="records-crafted-list"></div>
             </aside>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Career Stats -->
+    <section id="screen-stats" class="screen">
+      <header class="screen-head">
+        <button id="stats-back" class="btn text back-btn" type="button">← BACK</button>
+        <div>
+          <div class="kicker">SURVIVOR ARCHIVE</div>
+          <h2>Career Stats</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="stats-wrap">
+        <div class="stats-head-row hud-card">
+          <div class="stats-head-level">
+            <span class="stats-level-badge"><span>LV</span><b id="stats-level">1</b></span>
+            <div>
+              <div class="stats-head-title" id="stats-level-title">Novice</div>
+              <div class="stats-head-sub" id="stats-head-sub">Lifetime career across all modes</div>
+            </div>
+          </div>
+          <div class="stats-head-playtime">
+            <span class="stats-playtime-label">Total playtime</span>
+            <span class="stats-playtime-value" id="stats-playtime">0s</span>
+          </div>
+        </div>
+        <div class="stats-highlights" id="stats-highlights"></div>
+        <div class="stats-dashboard">
+          <div class="stats-col stats-col-modes" id="stats-modes"></div>
+          <div class="stats-col stats-col-middle">
+            <div class="stats-card hud-card" id="stats-totals"></div>
+            <div class="stats-breakdown-grid">
+              <div class="stats-card hud-card" id="stats-map-breakdown"></div>
+              <div class="stats-card hud-card" id="stats-diff-breakdown"></div>
+            </div>
+          </div>
+          <aside class="stats-col stats-col-favs hud-card" id="stats-favourites"></aside>
         </div>
       </div>
     </section>

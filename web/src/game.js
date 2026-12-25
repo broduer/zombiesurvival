@@ -252,6 +252,7 @@ export class Game {
     this.pointsRemainder = 0;
     this.stats = {
       kills: 0,
+      killsByType: {},
       bossKills: 0,
       damageDealt: 0,
       pointsEarned: 0,
@@ -3851,6 +3852,8 @@ export class Game {
     }
     if (credits) {
       this.stats.kills++;
+      const typeId = z.def?.id || 'unknown';
+      this.stats.killsByType[typeId] = (this.stats.killsByType[typeId] || 0) + 1;
       if (opts.source === 'player' && opts.melee) this.recordBounty('meleeKills', 1);
       const pts = Math.max(1, z.killPoints || z.def.killPoints || 1);
       this.addPoints(pts, z.x, z.y - z.radius - 12, false);
@@ -5616,7 +5619,9 @@ export class Game {
         roundsCleared,
         roundsTotal: BOSS_RUSH_ROUNDS.length,
         rounds,
+        wavesSurvived: s.wavesSurvived || 0,
         kills: s.kills,
+        killsByType: { ...s.killsByType },
         bossKills: s.bossKills,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
@@ -5668,6 +5673,7 @@ export class Game {
         waveReached: this.wave,
         wavesSurvived: s.wavesSurvived,
         kills: s.kills,
+        killsByType: { ...s.killsByType },
         bossKills: s.bossKills,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
@@ -5717,6 +5723,7 @@ export class Game {
         damageToSurvivors: Math.round(s.damageToSurvivors || 0),
         pointsEarned: s.pointsEarned,
         pointsSpent: s.pointsSpent,
+        killsByType: { ...s.killsByType },
         evolutionsBought: s.evolutionsBought || 0,
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
@@ -5762,6 +5769,7 @@ export class Game {
       waveReached: this.wave,
       wavesSurvived: s.wavesSurvived,
       kills: s.kills,
+      killsByType: { ...s.killsByType },
       bossKills: s.bossKills,
       damageDealt: Math.round(s.damageDealt),
       pointsEarned: s.pointsEarned,
