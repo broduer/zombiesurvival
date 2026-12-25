@@ -1671,7 +1671,10 @@ export function perkRank(profile, nodeId) {
 }
 
 export function perkPointsEarned(profile) {
-  return Math.max(0, Math.floor(Number(profile?.level) || 0));
+  return (
+    Math.max(0, Math.floor(Number(profile?.level) || 0)) +
+    Math.max(0, Math.floor(Number(profile?.bonusPerkPoints) || 0))
+  );
 }
 
 export function perkPointsSpent(profile) {
@@ -1794,6 +1797,296 @@ export const WEATHERS = {
 };
 
 export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm'];
+
+// ---------- Career milestone goals ----------
+export const MILESTONE_CATEGORIES = [
+  { id: 'combat', name: 'Combat', desc: 'Put the dead down and prove your aim.' },
+  { id: 'survival', name: 'Survival', desc: 'Outlast the horde and take on the hardest nights.' },
+  { id: 'scavenging', name: 'Scavenging', desc: 'Stockpile, build and explore every corner of the outbreak.' },
+];
+export const MILESTONE_CATEGORY_ORDER = MILESTONE_CATEGORIES.map((c) => c.id);
+
+const milestoneNum = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const milestoneCareer = (profile) => (profile && profile.career && typeof profile.career === 'object' ? profile.career : {});
+const milestoneKills = (profile, enemyId) => milestoneNum(milestoneCareer(profile).killsByType?.[enemyId]);
+const milestoneTotalKills = (profile) => {
+  const career = milestoneCareer(profile);
+  let sum = 0;
+  for (const value of Object.values(career.killsByType || {})) sum += milestoneNum(value);
+  return Math.max(sum, milestoneNum(profile?.totalKills));
+};
+const milestonePoints = (profile) =>
+  Math.max(milestoneNum(milestoneCareer(profile).pointsEarned), milestoneNum(profile?.totalPoints));
+const milestoneHardWins = (profile) => {
+  let count = 0;
+  for (const rec of Object.values(profile?.bestWave || {})) {
+    if (rec && rec.victory && (rec.difficulty === 'hard' || rec.difficulty === 'nightmare')) count++;
+  }
+  return count;
+};
+const milestoneEndlessBest = (profile) => {
+  let best = 0;
+  for (const mapRec of Object.values(profile?.endlessBest || {})) {
+    if (!mapRec || typeof mapRec !== 'object') continue;
+    for (const rec of Object.values(mapRec)) {
+      best = Math.max(best, milestoneNum(rec?.waves));
+    }
+  }
+  return best;
+};
+const milestoneDailyDone = (profile) => {
+  let count = 0;
+  for (const rec of Object.values(profile?.daily?.days || {})) {
+    if (rec && rec.completed) count++;
+  }
+  return count;
+};
+const milestoneBossRushCleared = (profile) => {
+  let cleared = 0;
+  for (const mapRec of Object.values(profile?.bossRushBest || {})) {
+    if (!mapRec || typeof mapRec !== 'object') continue;
+    for (const rec of Object.values(mapRec)) {
+      if (rec && rec.bestTime != null) cleared = 1;
+    }
+  }
+  return Math.max(milestoneNum(milestoneCareer(profile).winsByMode?.bossrush), cleared);
+};
+const milestoneMaps = (profile) => {
+  const known = ['oldhouse', 'deadmall', 'asylum', 'ravenholm', 'subway', 'harbor'];
+  const seen = new Set();
+  const career = milestoneCareer(profile);
+  for (const id of known) {
+    if (milestoneNum(career.runsByMap?.[id]) > 0) seen.add(id);
+    for (const key of ['bestWave', 'endlessBest', 'bossRushBest', 'zombieBest', 'mutatorBest']) {
+      const rec = profile?.[key]?.[id];
+      if (rec && typeof rec === 'object' && Object.keys(rec).length > 0) seen.add(id);
+    }
+  }
+  return seen.size;
+};
+const milestoneRoles = (profile) => {
+  const plays = milestoneCareer(profile).rolePlays || {};
+  return ROLE_ORDER.filter((id) => milestoneNum(plays[id]) > 0).length;
+};
+const milestoneMutators = (profile) => {
+  const runs = milestoneCareer(profile).mutatorRuns || {};
+  return MUTATOR_ORDER.filter((id) => milestoneNum(runs[id]) > 0).length;
+};
+
+const milestoneDef = (id, category, name, desc, icon, target, reward, progress, unit = '') => ({
+  id,
+  category,
+  name,
+  desc,
+  icon,
+  target,
+  unit,
+  reward,
+  progress,
+});
+
+export const MILESTONES = {
+  fresh_dead_100: milestoneDef(
+    'fresh_dead_100',
+    'combat',
+    'Fresh Dead Hunter',
+    'Kill 100 Fresh Dead across any run.',
+    'target',
+    100,
+    { xp: 150, perkPoints: 1 },
+    (p) => milestoneKills(p, 'fresh')
+  ),
+  boss_slayer_10: milestoneDef(
+    'boss_slayer_10',
+    'combat',
+    'Giantslayer',
+    'Slay 10 boss zombies across all runs.',
+    'flame',
+    10,
+    { xp: 250, perkPoints: 1 },
+    (p) => milestoneNum(milestoneCareer(p).bossKills)
+  ),
+  horde_500: milestoneDef(
+    'horde_500',
+    'combat',
+    'Horde Breaker',
+    'Kill 500 zombies across all runs.',
+    'claw',
+    500,
+    { xp: 220, perkPoints: 1 },
+    (p) => milestoneTotalKills(p)
+  ),
+  shots_200: milestoneDef(
+    'shots_200',
+    'combat',
+    'Dead-Eye',
+    'Land 200 firearm hits across all runs.',
+    'pistol',
+    200,
+    { xp: 180, perkPoints: 1 },
+    (p) => milestoneNum(milestoneCareer(p).shotsHit)
+  ),
+  boss_rush_clear: milestoneDef(
+    'boss_rush_clear',
+    'combat',
+    'Gauntlet Runner',
+    'Clear a Boss Rush run.',
+    'spark',
+    1,
+    { xp: 300, perkPoints: 2 },
+    (p) => milestoneBossRushCleared(p)
+  ),
+  waves_100: milestoneDef(
+    'waves_100',
+    'survival',
+    'Last Line Standing',
+    'Survive 100 total waves across all modes.',
+    'shield',
+    100,
+    { xp: 220, perkPoints: 1 },
+    (p) => milestoneNum(milestoneCareer(p).wavesSurvived)
+  ),
+  hard_win: milestoneDef(
+    'hard_win',
+    'survival',
+    'Hard Victory',
+    'Win a Survivor run on Hard difficulty or Nightmare.',
+    'crown',
+    1,
+    { xp: 300, perkPoints: 2 },
+    (p) => milestoneHardWins(p)
+  ),
+  endless_20: milestoneDef(
+    'endless_20',
+    'survival',
+    'Endless Voyager',
+    'Reach wave 20 in Endless Horde.',
+    'clock',
+    20,
+    { xp: 260, perkPoints: 1 },
+    (p) => milestoneEndlessBest(p)
+  ),
+  daily_10: milestoneDef(
+    'daily_10',
+    'survival',
+    'Daily Devotion',
+    'Complete 10 Daily Challenges.',
+    'calendar',
+    10,
+    { xp: 300, perkPoints: 2 },
+    (p) => milestoneDailyDone(p)
+  ),
+  playtime_60: milestoneDef(
+    'playtime_60',
+    'survival',
+    'Seasoned Survivor',
+    'Spend 60 total minutes in runs across all modes.',
+    'hourglass',
+    60,
+    { xp: 150, perkPoints: 1 },
+    (p) => Math.floor(milestoneNum(milestoneCareer(p).playtime) / 60),
+    'min'
+  ),
+  points_10000: milestoneDef(
+    'points_10000',
+    'scavenging',
+    'Point Hoarder',
+    'Earn 10,000 lifetime points.',
+    'coins',
+    10000,
+    { xp: 200, perkPoints: 1 },
+    (p) => milestonePoints(p)
+  ),
+  barricades_100: milestoneDef(
+    'barricades_100',
+    'scavenging',
+    'Master Carpenter',
+    'Build 100 barricade boards across all runs.',
+    'hammer',
+    100,
+    { xp: 180, perkPoints: 1 },
+    (p) => milestoneNum(milestoneCareer(p).barricadesBuilt)
+  ),
+  maps_6: milestoneDef(
+    'maps_6',
+    'scavenging',
+    'Cartographer',
+    'Complete runs on all six maps.',
+    'map',
+    6,
+    { xp: 250, perkPoints: 1 },
+    (p) => milestoneMaps(p)
+  ),
+  roles_4: milestoneDef(
+    'roles_4',
+    'scavenging',
+    'Wear Every Hat',
+    'Play solo Survivor or Endless as each of the four roles.',
+    'boot',
+    4,
+    { xp: 180, perkPoints: 1 },
+    (p) => milestoneRoles(p)
+  ),
+  mutators_5: milestoneDef(
+    'mutators_5',
+    'scavenging',
+    'Rule Breaker',
+    'Try all five challenge mutators in solo Survivor or Endless.',
+    'evolution',
+    5,
+    { xp: 220, perkPoints: 1 },
+    (p) => milestoneMutators(p)
+  ),
+};
+
+export const MILESTONE_ORDER = [
+  'fresh_dead_100',
+  'boss_slayer_10',
+  'horde_500',
+  'shots_200',
+  'boss_rush_clear',
+  'waves_100',
+  'hard_win',
+  'endless_20',
+  'daily_10',
+  'playtime_60',
+  'points_10000',
+  'barricades_100',
+  'maps_6',
+  'roles_4',
+  'mutators_5',
+];
+
+export function milestoneProgress(milestoneId, profile) {
+  const def = MILESTONES[milestoneId];
+  if (!def) return { current: 0, target: 1, pct: 0, done: false };
+  const current = Math.max(0, Math.floor(Number(def.progress(profile)) || 0));
+  const target = Math.max(1, Math.floor(Number(def.target) || 1));
+  return {
+    current,
+    target,
+    pct: Math.min(100, Math.round((current / target) * 100)),
+    done: current >= target,
+  };
+}
+
+export function milestoneSummary(profile) {
+  const claimedMap = profile && profile.milestonesClaimed && typeof profile.milestonesClaimed === 'object' ? profile.milestonesClaimed : {};
+  let completed = 0;
+  let claimed = 0;
+  let claimable = 0;
+  for (const id of MILESTONE_ORDER) {
+    const prog = milestoneProgress(id, profile);
+    const isClaimed = !!claimedMap[id];
+    if (prog.done) completed++;
+    if (isClaimed) claimed++;
+    if (prog.done && !isClaimed) claimable++;
+  }
+  return { total: MILESTONE_ORDER.length, completed, claimed, claimable };
+}
 
 export const TIPS = [
   'Wooden boards buy time, not immortality. Layer a doorway before a wave starts.',

@@ -165,6 +165,8 @@ export function defaultProfile() {
     runs: 0,
     totalKills: 0,
     totalPoints: 0,
+    bonusPerkPoints: 0,
+    milestonesClaimed: {},
     career: defaultCareer(),
     bestWave: {},
     endlessBest: {},
@@ -189,6 +191,16 @@ export function defaultProfile() {
   };
 }
 
+function cleanMilestoneClaims(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, value] of Object.entries(raw)) {
+    if (typeof id !== 'string' || !id || !value) continue;
+    out[id] = typeof value === 'number' && Number.isFinite(value) ? value : true;
+  }
+  return out;
+}
+
 export function loadProfile() {
   const base = defaultProfile();
   try {
@@ -200,6 +212,8 @@ export function loadProfile() {
     return {
       ...base,
       ...data,
+      bonusPerkPoints: Math.max(0, Math.floor(Number(data.bonusPerkPoints) || 0)),
+      milestonesClaimed: cleanMilestoneClaims(data.milestonesClaimed),
       career: normalizeCareer(data.career),
       bestWave: { ...(data.bestWave || {}) },
       endlessBest: { ...(data.endlessBest || {}) },

@@ -49,6 +49,12 @@ import {
   perkPrereqMet,
   WEATHERS,
   WEATHER_ORDER,
+  MILESTONES,
+  MILESTONE_ORDER,
+  MILESTONE_CATEGORIES,
+  MILESTONE_CATEGORY_ORDER,
+  milestoneProgress,
+  milestoneSummary,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -182,6 +188,22 @@ function iconSvg(name) {
       return base + '<path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>';
     case 'none':
       return base + '<path d="M5 12h14v2H5z"/></svg>';
+    case 'skull':
+      return base + '<path d="M12 2a8 8 0 0 0-8 8c0 3 1.5 5.2 4 6.4V20h8v-3.6c2.5-1.2 4-3.4 4-6.4a8 8 0 0 0-8-8zm-3.2 7.4a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zm6.4 0a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM10 17h4v2h-4z"/></svg>';
+    case 'flag':
+      return base + '<path d="M5 3h2v18H5zM8 4h11l-2.5 4L19 12H8z"/></svg>';
+    case 'crown':
+      return base + '<path d="M3 18h18l-1.5-9-4.5 4-3-6-3 6-4.5-4zM5 20h14v2H5z"/></svg>';
+    case 'clock':
+      return base + '<path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm-1 3h2v4.2l3 1.8-1 1.7-4-2.4z"/></svg>';
+    case 'calendar':
+      return base + '<path d="M4 4h16v18H4zm2 5v11h12V9zm2-7h2v4H8zm6 0h2v4h-2zM7 11h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zM7 15h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg>';
+    case 'hourglass':
+      return base + '<path fill-rule="evenodd" d="M6 2h12v2h-1v2.5L13.5 12 17 17.5V20h1v2H6v-2h1v-2.5L10.5 12 7 6.5V4H6zm3 3v1.3l3 4.7 3-4.7V5zm0 11.4V20h6v-3.6l-3-4.7z"/></svg>';
+    case 'map':
+      return base + '<path fill-rule="evenodd" d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zm7 1.4v11.6l4 1.4V7.8zm6 1.8v11.6l3-1V6.8z"/></svg>';
+    case 'trophy':
+      return base + '<path d="M7 3h10v3h4v3a5 5 0 0 1-4.6 5 7 7 0 0 1-3.4 4.3V20h4v2H7v-2h4v-1.7A7 7 0 0 1 7.6 14 5 5 0 0 1 3 9V6h4zm0 5H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 9V8z"/></svg>';
     default:
       return base + '<circle cx="12" cy="12" r="8"/></svg>';
   }
@@ -255,6 +277,8 @@ export class UI {
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
     this.statsReturn = 'title';
+    this.milestonesReturn = 'title';
+    this.activeMilestoneTab = 'combat';
     this.perksFocus = null;
     this.squadRows = [];
     this.shopToastTimer = null;
@@ -288,6 +312,7 @@ export class UI {
     this.initResult();
     this.initRecords();
     this.initStats();
+    this.initMilestones();
     this.initDaily();
     this.initProfilePerks();
     this.initTouch();
@@ -1383,6 +1408,13 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (this.currentScreen === 'milestones') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeMilestones();
+        }
+        return;
+      }
       if (this.currentScreen === 'stats') {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -3639,6 +3671,159 @@ export class UI {
   closeStats() {
     this.app.audio.uiClick();
     this.showScreen(this.statsReturn === 'records' ? 'records' : 'title');
+  }
+
+  initMilestones() {
+    $id('btn-milestones').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openMilestones('title');
+    });
+    $id('stats-milestones-btn').addEventListener('click', () => {
+      this.app.audio.uiClick();
+      this.openMilestones('stats');
+    });
+    $id('milestones-back').addEventListener('click', () => this.closeMilestones());
+    $id('milestones-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-milestone-tab]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.setMilestoneTab(btn.dataset.milestoneTab);
+    });
+    $id('milestones-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-claim-milestone]');
+      if (!btn) return;
+      this.claimMilestone(btn.dataset.claimMilestone);
+    });
+  }
+
+  openMilestones(from = 'title') {
+    this.milestonesReturn = from === 'stats' ? 'stats' : 'title';
+    this.activeMilestoneTab = 'combat';
+    this.renderMilestones();
+    this.showScreen('milestones');
+    const el = $id('screen-milestones');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeMilestones() {
+    this.app.audio.uiClick();
+    this.showScreen(this.milestonesReturn === 'stats' ? 'stats' : 'title');
+  }
+
+  setMilestoneTab(tab) {
+    if (!MILESTONE_CATEGORY_ORDER.includes(tab)) tab = 'combat';
+    this.activeMilestoneTab = tab;
+    this.renderMilestones();
+  }
+
+  milestoneState(id) {
+    const def = MILESTONES[id];
+    if (!def) return null;
+    const prog = milestoneProgress(id, this.profile);
+    const claimedMap = this.profile.milestonesClaimed && typeof this.profile.milestonesClaimed === 'object' ? this.profile.milestonesClaimed : {};
+    const claimed = !!claimedMap[id];
+    return {
+      def,
+      current: prog.current,
+      target: prog.target,
+      pct: prog.pct,
+      done: prog.done,
+      claimed,
+      claimable: prog.done && !claimed,
+    };
+  }
+
+  milestoneCard(id) {
+    const st = this.milestoneState(id);
+    if (!st) return '';
+    const { def, current, target, pct, claimed, claimable } = st;
+    const cls = ['milestone-card', 'hud-card', claimed ? 'claimed' : claimable ? 'claimable' : 'locked'].join(' ');
+    const rewardXp = Math.max(0, Math.round(Number(def.reward?.xp) || 0));
+    const rewardPp = Math.max(0, Math.floor(Number(def.reward?.perkPoints) || 0));
+    const progressText = `${fmtNum(current)} / ${fmtNum(target)}${def.unit ? ` ${def.unit}` : ''}`;
+    let action;
+    if (claimed) action = '<span class="milestone-claimed-tag">✓ Claimed</span>';
+    else if (claimable) action = `<button class="btn primary milestone-claim" data-claim-milestone="${esc(def.id)}" type="button">CLAIM</button>`;
+    else action = '<span class="milestone-locked-tag">In progress</span>';
+    return `<article class="${cls}" data-milestone="${esc(def.id)}" data-category="${esc(def.category)}" data-status="${claimed ? 'claimed' : claimable ? 'claimable' : 'locked'}">
+      <div class="milestone-head">
+        <span class="milestone-icon">${iconSvg(def.icon)}</span>
+        <div class="milestone-title-wrap">
+          <h3 class="milestone-title">${esc(def.name)}</h3>
+          <div class="milestone-cat">${esc(MILESTONE_CATEGORIES.find((c) => c.id === def.category)?.name || def.category)}</div>
+        </div>
+      </div>
+      <p class="milestone-desc">${esc(def.desc)}</p>
+      <div class="milestone-progress">
+        <div class="milestone-progress-head">
+          <span class="milestone-progress-label">Progress</span>
+          <span class="milestone-progress-val">${esc(progressText)}</span>
+        </div>
+        <div class="milestone-progress-track" role="progressbar" aria-label="${esc(def.name)} progress" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${Math.min(current, target)}">
+          <div class="milestone-progress-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+      <div class="milestone-reward">
+        <span class="milestone-reward-tag">Reward</span>
+        <b>+${fmtNum(rewardXp)} XP</b>
+        <b class="pp">+${fmtNum(rewardPp)} perk point${rewardPp === 1 ? '' : 's'}</b>
+      </div>
+      <div class="milestone-footer">${action}</div>
+    </article>`;
+  }
+
+  renderMilestones() {
+    const p = this.profile;
+    if (!MILESTONE_CATEGORY_ORDER.includes(this.activeMilestoneTab)) this.activeMilestoneTab = 'combat';
+    const summary = milestoneSummary(p);
+    const bonusPoints = Math.max(0, Math.floor(Number(p.bonusPerkPoints) || 0));
+    $id('milestones-level').textContent = p.level;
+    $id('milestones-level-title').textContent = levelTitle(p.level);
+    $id('milestones-head-sub').textContent = `Lifetime goals across all modes · ${bonusPoints} bonus perk point${bonusPoints === 1 ? '' : 's'} earned`;
+    $id('milestones-completed').textContent = summary.completed;
+    $id('milestones-claimable').textContent = summary.claimable;
+    const claimStat = $id('milestones-claimable')?.closest('.milestones-stat');
+    if (claimStat) claimStat.classList.toggle('hot', summary.claimable > 0);
+    $id('milestones-tabs')
+      .querySelectorAll('[data-milestone-tab]')
+      .forEach((btn) => {
+        const active = btn.dataset.milestoneTab === this.activeMilestoneTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    const ids = MILESTONE_ORDER.filter((id) => MILESTONES[id] && MILESTONES[id].category === this.activeMilestoneTab);
+    $id('milestones-grid').innerHTML = ids.map((id) => this.milestoneCard(id)).join('');
+  }
+
+  claimMilestone(id) {
+    const def = MILESTONES[id];
+    if (!def) return false;
+    const p = this.profile;
+    p.milestonesClaimed = p.milestonesClaimed && typeof p.milestonesClaimed === 'object' ? { ...p.milestonesClaimed } : {};
+    if (p.milestonesClaimed[id]) {
+      this.app.audio.deny?.();
+      return false;
+    }
+    const st = this.milestoneState(id);
+    if (!st || !st.done) {
+      this.app.audio.deny?.();
+      return false;
+    }
+    p.milestonesClaimed[id] = Date.now();
+    const rewardXp = Math.max(0, Math.round(Number(def.reward?.xp) || 0));
+    const rewardPp = Math.max(0, Math.floor(Number(def.reward?.perkPoints) || 0));
+    p.bonusPerkPoints = Math.max(0, Math.floor(Number(p.bonusPerkPoints) || 0)) + rewardPp;
+    const beforeLevel = p.level;
+    if (rewardXp > 0) addXP(p, rewardXp);
+    saveProfile(p);
+    this.app.audio.buy?.();
+    this.renderMilestones();
+    this.renderProfile();
+    const ppText = rewardPp > 0 ? ` · +${rewardPp} bonus perk point${rewardPp === 1 ? '' : 's'}` : '';
+    const levelText = p.level > beforeLevel ? ` · Level ${p.level}!` : '';
+    $id('milestones-head-sub').textContent = `Claimed ${def.name}: +${rewardXp} XP${ppText}${levelText}`;
+    return true;
   }
 
   openRecords(from = 'title') {

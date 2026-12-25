@@ -201,6 +201,7 @@
           <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
           <button id="btn-records" class="btn ghost" type="button">RECORDS &amp; MEDALS</button>
           <button id="btn-stats" class="btn ghost" type="button">CAREER STATS</button>
+          <button id="btn-milestones" class="btn ghost" type="button">MILESTONES</button>
           <button id="btn-settings" class="btn ghost" type="button">SETTINGS</button>
         </div>
       </div>
@@ -327,6 +328,7 @@
             <li><b>Weather variants:</b> each map has a selectable weather on the deployment screen — Clear, Rain, Fog, Ash and Storm — changing the lighting, fog density, rain or ash streaks, wet-floor sheen, lightning flashes and ambient sound. Each variant has a light gameplay effect: Rain masks footsteps, Fog shrinks the lamp radius, Ash slows reloads and Storm lightning briefly reveals the map. Your chosen weather is shown on the map card, in the deployment brief and HUD, and remembered per map in your profile for Records and result summaries.</li>
             <li><b>Emergency airdrops:</b> during Survivor and Endless waves, an emergency supply airdrop is periodically called in at a marked landing zone. A smoke flare and minimap ping telegraph the drop for a few seconds before a crate lands; nearby zombies are drawn toward the noise. Interact with the crate to open it for points, ammo, boards and a random trinket pickup. Each run has a limited number of drops (Endless unlocks more as the waves climb), the HUD shows the next drop, and opened airdrops are listed on the result summary.</li>
             <li><b>Career stats:</b> open CAREER STATS from the title screen or the Records screen for a lifetime dashboard across Survivor, Endless, Boss Rush and Zombie runs — runs by mode, map and difficulty, waves survived, bosses killed, kills by zombie type, shots fired and accuracy, points earned, barricades built, times turned, favourite role, mutator and weather, best records and total playtime. Every finished run updates the profile automatically.</li>
+            <li><b>Career milestones:</b> open MILESTONES from the title screen or the Career Stats screen for lifetime goals grouped into Combat, Survival and Scavenging. Each milestone tracks progress from your profile career stats and pays profile XP plus bonus perk points when claimed; claimed milestones stay marked across reloads.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -617,9 +619,12 @@
               <div class="stats-head-sub" id="stats-head-sub">Lifetime career across all modes</div>
             </div>
           </div>
-          <div class="stats-head-playtime">
-            <span class="stats-playtime-label">Total playtime</span>
-            <span class="stats-playtime-value" id="stats-playtime">0s</span>
+          <div class="stats-head-right">
+            <button id="stats-milestones-btn" class="btn ghost stats-milestones-link" type="button">MILESTONES</button>
+            <div class="stats-head-playtime">
+              <span class="stats-playtime-label">Total playtime</span>
+              <span class="stats-playtime-value" id="stats-playtime">0s</span>
+            </div>
           </div>
         </div>
         <div class="stats-highlights" id="stats-highlights"></div>
@@ -634,6 +639,39 @@
           </div>
           <aside class="stats-col stats-col-favs hud-card" id="stats-favourites"></aside>
         </div>
+      </div>
+    </section>
+
+    <!-- Career Milestones -->
+    <section id="screen-milestones" class="screen">
+      <header class="screen-head">
+        <button id="milestones-back" class="btn text back-btn" type="button">← BACK</button>
+        <div>
+          <div class="kicker">SURVIVOR ARCHIVE</div>
+          <h2>Milestones</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="milestones-wrap">
+        <div class="milestones-head hud-card">
+          <div class="milestones-head-level">
+            <span class="milestones-level-badge"><span>LV</span><b id="milestones-level">1</b></span>
+            <div>
+              <div class="milestones-head-title" id="milestones-level-title">Novice</div>
+              <div class="milestones-head-sub" id="milestones-head-sub">Lifetime goals across all modes</div>
+            </div>
+          </div>
+          <div class="milestones-head-stats">
+            <div class="milestones-stat"><b id="milestones-completed">0</b><small>Completed</small></div>
+            <div class="milestones-stat"><b id="milestones-claimable">0</b><small>Claimable</small></div>
+          </div>
+        </div>
+        <div class="milestones-tabs" id="milestones-tabs" role="tablist">
+          <button class="milestones-tab active" data-milestone-tab="combat" type="button" role="tab" aria-selected="true">Combat</button>
+          <button class="milestones-tab" data-milestone-tab="survival" type="button" role="tab" aria-selected="false">Survival</button>
+          <button class="milestones-tab" data-milestone-tab="scavenging" type="button" role="tab" aria-selected="false">Scavenging</button>
+        </div>
+        <div id="milestones-grid" class="milestones-grid"></div>
       </div>
     </section>
 
