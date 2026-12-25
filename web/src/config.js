@@ -1260,6 +1260,10 @@ export const MEDALS = {
   outlast: { name: 'Outlast', desc: 'Survived ten or more waves in Endless Horde.' },
   service_denied: { name: 'Service Denied', desc: 'Won on Subway Station without entering the central service room.' },
   night_line: { name: 'Night Line', desc: 'Reached wave 10 of Endless Horde on Subway Station without entering the central service room.' },
+  first_seed: { name: 'First Seed', desc: 'Completed one Daily Challenge.' },
+  three_day_run: { name: 'Three-Day Run', desc: 'Reached a three-day Daily Challenge streak.' },
+  full_cycle: { name: 'Full Cycle', desc: 'Completed a seven-day Daily Challenge reward cycle.' },
+  streak_keeper: { name: 'Streak Keeper', desc: 'Reached a fourteen-day best Daily Challenge streak.' },
 };
 
 // ---------- In-run bounty contracts ----------

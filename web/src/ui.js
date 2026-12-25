@@ -79,6 +79,7 @@ import {
   DAILY_WEEKLY_CRATES,
   nextDailyWeeklyCrate,
   syncDailyWeeklyCrates,
+  awardDailyMedals,
 } from './daily.js';
 import {
   SCRAP_EXCHANGE_UPGRADES,
@@ -3729,17 +3730,19 @@ export class UI {
       if (weeklyXp > 0) addXP(this.profile, weeklyXp);
     }
     const streakInfo = syncDailyStreak(this.profile, referenceKey);
+    const dailyMedals = awardDailyMedals(this.profile, referenceKey);
     if (
       res.changed ||
       res.newlyClaimed.length ||
       res.tokensAwarded ||
       res.tokensSpent ||
       weekly.changed ||
-      weekly.newlyClaimed.length
+      weekly.newlyClaimed.length ||
+      dailyMedals.length
     ) {
       saveProfile(this.profile);
     }
-    return { ...res, streak: streakInfo.streak, bestStreak: streakInfo.bestStreak, weekly };
+    return { ...res, streak: streakInfo.streak, bestStreak: streakInfo.bestStreak, weekly, dailyMedals };
   }
 
   startDailyChallenge() {
@@ -5156,6 +5159,9 @@ export class UI {
 
   renderRecords() {
     const p = this.profile;
+    const dailyToday = todayKey();
+    const dailyChallenge = getDailyChallenge(dailyToday);
+    const dailyTrack = this.syncDailyStreakTrack(dailyToday);
     const medalIds = Object.keys(MEDALS);
     const counts = p.medals || {};
     const earnedIds = medalIds.filter((id) => (counts[id] || 0) > 0);
@@ -5219,9 +5225,6 @@ export class UI {
     $id('records-mutator-wins').textContent = mutatorWins;
     $id('records-mutator-best').textContent = mutatorBest ? `Best: ${mutatorBest}` : 'Best: —';
 
-    const dailyToday = todayKey();
-    const dailyChallenge = getDailyChallenge(dailyToday);
-    const dailyTrack = this.syncDailyStreakTrack(dailyToday);
     const dailyRec = p.daily?.days?.[dailyToday];
     const dailyStreak = computeDailyStreak(p.daily || { days: {} }, dailyToday);
     const dailyBestStreak = Math.max(p.daily?.bestStreak || 0, dailyStreak);
@@ -5929,7 +5932,8 @@ export class UI {
         dailyContent.innerHTML = `<div class="daily-result-status ${d.completed ? 'done' : 'failed'}">${d.completed ? '✓ COMPLETED' : 'NOT COMPLETED'}</div>
           <div class="daily-result-line">${esc(ch.mapName)} · ${esc(ch.difficultyName)} · ${esc(ch.modeName)} — ${esc(ch.conditionLabel)}</div>
           <div class="daily-result-line">${d.completed ? `Reward claimed: +${d.rewardXp} XP` : `Reward missed: +${ch.rewardXp} XP`} · Streak ${d.streak} (best ${d.bestStreak})</div>
-          ${Array.isArray(d.streakRewards) && d.streakRewards.length ? `<div class="daily-result-line daily-result-reward">Streak rewards claimed: ${d.streakRewards.map((r) => `Day ${r.day} — ${esc(r.label)}`).join(' · ')}</div>` : ''}`;
+          ${Array.isArray(d.streakRewards) && d.streakRewards.length ? `<div class="daily-result-line daily-result-reward">Streak rewards claimed: ${d.streakRewards.map((r) => `Day ${r.day} — ${esc(r.label)}`).join(' · ')}</div>` : ''}
+          ${Array.isArray(d.medals) && d.medals.length ? `<div class="daily-result-line daily-result-medal">Daily medals earned: ${d.medals.map((m) => esc(m.name)).join(' · ')}</div>` : ''}`;
       } else {
         dailyEl.classList.add('hidden');
         dailyContent.innerHTML = '';

@@ -2403,6 +2403,7 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .daily-result-status.failed { color: var(--red-bright); border: 1px solid rgba(226, 67, 56, 0.5); background: rgba(226, 67, 56, 0.1); }
 .daily-result-line { font-size: 11.5px; color: #d7d0c1; line-height: 1.45; }
 .daily-result-line.daily-result-reward { color: var(--gold-soft); }
+.daily-result-line.daily-result-medal { color: var(--gold-soft); font-weight: 700; }
 
 @media (orientation: portrait), (max-width: 760px) {
   .daily-wrap { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }

@@ -8,7 +8,7 @@ import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
-import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel } from './daily.js';
+import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
 import { getScrapRunBonuses } from './scrapExchange.js';
 
 class App {
@@ -256,6 +256,11 @@ class App {
           label: dailyStreakRewardLabel(c),
         }));
       }
+      const dailyMedals = getNewDailyMedals(profile, result.dailyDate);
+      if (dailyMedals.length) {
+        result.medals = Array.isArray(result.medals) ? result.medals : [];
+        result.medals.push(...dailyMedals);
+      }
       dailyInfo = {
         dateKey: result.dailyDate,
         challenge,
@@ -269,6 +274,7 @@ class App {
         weeklyCrates: weeklyCratesClaimed,
         weeklyCrateXp,
         weekly: { weekStart: weeklyCrates.weekStart, completed: weeklyCrates.completed, claimed: { ...weeklyCrates.claimed } },
+        medals: dailyMedals,
         rewardTrack: { progress: rewardTrack.progress, cycleStart: rewardTrack.cycleStart, claimed: { ...rewardTrack.claimed } },
       };
     }

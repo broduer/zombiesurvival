@@ -1,7 +1,7 @@
 // Deterministic daily challenge board: dates, seeded challenge definitions and streak tracking.
 
 import { seededRng, hashString, formatTime, defaultDailyRewardTrack, normalizeDailyRewardTrack, normalizeFrozenDays, defaultDailyWeeklyCrates, normalizeDailyWeeklyCrates } from './utils.js';
-import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER } from './config.js';
+import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER, MEDALS } from './config.js';
 import { MAP_LIST } from './maps.js';
 
 export const DAILY_STREAK_TRACK_LENGTH = 7;
@@ -16,6 +16,67 @@ export const DAILY_WEEKLY_CRATES = [
   { threshold: 5, name: 'Grand Weekly Crate', xp: 300, scrap: 0, perkPoints: 1 },
 ];
 export const DAILY_WEEKLY_CRATE_THRESHOLDS = DAILY_WEEKLY_CRATES.map((c) => c.threshold);
+export const DAILY_MEDAL_ORDER = ['first_seed', 'three_day_run', 'full_cycle', 'streak_keeper'];
+
+function dailyHistorySummary(daily) {
+  const days = daily?.days || {};
+  const frozen = daily?.frozenDays || {};
+  const completedKeys = Object.keys(days)
+    .filter((key) => days[key]?.completed)
+    .sort();
+  let maxStreak = 0;
+  if (completedKeys.length) {
+    const endKey = completedKeys[completedKeys.length - 1];
+    let cursor = completedKeys[0];
+    let chain = 0;
+    for (let i = 0; i < 3700 && cursor <= endKey; i++) {
+      if (days[cursor]?.completed) {
+        chain++;
+        if (chain > maxStreak) maxStreak = chain;
+      } else if (!frozen[cursor]) {
+        chain = 0;
+      }
+      cursor = shiftDateKey(cursor, 1);
+    }
+  }
+  return { completedCount: completedKeys.length, maxStreak };
+}
+
+export function getNewDailyMedals(profile, referenceKey) {
+  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0 };
+  const daily = profile.daily;
+  const owned = profile.medals && typeof profile.medals === 'object' ? profile.medals : {};
+  const history = dailyHistorySummary(daily);
+  const currentStreak = computeDailyStreak(daily, referenceKey);
+  const bestStreak = Math.max(Number(daily.bestStreak) || 0, currentStreak, history.maxStreak);
+  const progress = Math.max(0, Math.min(DAILY_STREAK_TRACK_LENGTH, Math.floor(Number(daily.rewardTrack?.progress) || 0)));
+  const claimed7 = !!(daily.rewardTrack?.claimed && daily.rewardTrack.claimed['7']);
+  const fullCycle = progress >= DAILY_STREAK_TRACK_LENGTH || claimed7 || history.maxStreak >= DAILY_STREAK_TRACK_LENGTH;
+  const newly = [];
+  if (history.completedCount >= 1 && !owned.first_seed && MEDALS.first_seed) {
+    newly.push({ id: 'first_seed', ...MEDALS.first_seed });
+  }
+  if (bestStreak >= 3 && !owned.three_day_run && MEDALS.three_day_run) {
+    newly.push({ id: 'three_day_run', ...MEDALS.three_day_run });
+  }
+  if (fullCycle && !owned.full_cycle && MEDALS.full_cycle) {
+    newly.push({ id: 'full_cycle', ...MEDALS.full_cycle });
+  }
+  if (bestStreak >= 14 && !owned.streak_keeper && MEDALS.streak_keeper) {
+    newly.push({ id: 'streak_keeper', ...MEDALS.streak_keeper });
+  }
+  return newly;
+}
+
+export function awardDailyMedals(profile, referenceKey) {
+  const newly = getNewDailyMedals(profile, referenceKey);
+  if (!newly.length) return [];
+  profile.medals = profile.medals && typeof profile.medals === 'object' ? profile.medals : {};
+  for (const medal of newly) {
+    profile.medals[medal.id] = (profile.medals[medal.id] || 0) + 1;
+  }
+  return newly;
+}
 
 export function dailyStreakRewardForDay(day) {
   return DAILY_STREAK_REWARDS.find((r) => r.day === Number(day)) || null;
