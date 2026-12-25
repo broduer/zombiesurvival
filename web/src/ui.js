@@ -25,6 +25,7 @@ import {
   ENDLESS_PERKS,
   ENDLESS_PERK_ORDER,
   ENDLESS_PERK_INTERVAL,
+  ENDLESS_WEATHER_INTERVAL,
   COMPONENTS,
   COMPONENT_ORDER,
   WEAPON_VARIANTS,
@@ -856,7 +857,7 @@ export class UI {
     if (this.deploy.mode === 'zombie') {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}`;
     } else if (this.deploy.mode === 'endless') {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${coopLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices, and the weather shifts to a new front every ${ENDLESS_WEATHER_INTERVAL} waves. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${coopLine}`;
     } else if (this.deploy.mode === 'bossrush') {
       const lineup = BOSS_RUSH_ROUNDS.map((r) => `${BOSSES[r.bossId]?.name || r.bossId} · ${BOSS_RUSH_MODIFIERS[r.modifier]?.name || r.modifier}`).join(' → ');
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Boss Rush</b>: ${BOSS_RUSH_ROUNDS.length} short timed rounds against The Butcher, Nightmare and Bonemesh, each twisted by a rotating modifier and backed by support zombies. Kill the boss before its timer runs out to clear the round — each kill is followed by a brief ${INTERMISSION_TIME}s intermission. Lose the boss timer or the whole squad and the gauntlet ends. Solo only; best clear times and rounds cleared are tracked per map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, XP ×${diff.xp}. Lineup: ${esc(lineup)}.${weatherLine}${subwayLine}${harborLine}`;
@@ -1065,7 +1066,7 @@ export class UI {
     const mapName = MAP_LIST.find((m) => m.id === this.deploy.mapId)?.name || this.deploy.mapId;
     const diff = DIFFICULTIES[this.deploy.difficultyId];
     const modeLine = isEndless
-      ? `Endless Horde · no wave cap · perk draft every ${ENDLESS_PERK_INTERVAL} waves`
+      ? `Endless Horde · no wave cap · perk draft every ${ENDLESS_PERK_INTERVAL} waves · weather fronts shift every ${ENDLESS_WEATHER_INTERVAL} waves`
       : isBossRush
         ? `Boss Rush · ${BOSS_RUSH_ROUNDS.length} boss rounds · brief intermissions`
         : `${NUMBER_OF_WAVES} waves`;

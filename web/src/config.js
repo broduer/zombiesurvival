@@ -1284,6 +1284,7 @@ export const BOUNTY_POOLS = {
 
 // ---------- Endless Horde mode ----------
 export const ENDLESS_PERK_INTERVAL = 3;
+export const ENDLESS_WEATHER_INTERVAL = 3;
 export const ENDLESS_PERKS = {
   fury: {
     id: 'fury',

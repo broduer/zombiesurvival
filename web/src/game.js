@@ -32,6 +32,7 @@ import {
   ZOMBIE_RESPAWN_TIME,
   EVOLUTIONS,
   ENDLESS_PERK_INTERVAL,
+  ENDLESS_WEATHER_INTERVAL,
   ENDLESS_PERKS,
   ENDLESS_PERK_ORDER,
   BOUNTY_COUNT,
@@ -43,6 +44,7 @@ import {
   mutatorXpMultiplier,
   ROLES,
   WEATHERS,
+  WEATHER_ORDER,
   getPerkEffects,
 } from './config.js';
 import {
@@ -176,6 +178,7 @@ export class Game {
     this.hooks = hooks || {};
     this.map = getMap(mapId);
     this.weatherId = WEATHERS[weather] ? weather : 'clear';
+    this.startingWeatherId = this.weatherId;
     this.weather = WEATHERS[this.weatherId];
     this.usedServiceRoom = false;
     this.airdrop = {
@@ -1716,6 +1719,27 @@ export class Game {
     this.hooks.banner?.(title, sub, 'wave');
     if (blackout) this.hooks.notify?.(`Blackout! Wave ${waveNum} — the lights are dead.`, 'red');
     else this.hooks.notify?.(`Wave ${waveNum} has begun!`, 'red');
+    if (this.endless) this.applyEndlessWeatherFront(waveNum);
+  }
+
+  applyEndlessWeatherFront(waveNum) {
+    if (!this.endless) return false;
+    const block = Math.floor((Math.max(1, waveNum) - 1) / ENDLESS_WEATHER_INTERVAL);
+    const startIdx = WEATHER_ORDER.indexOf(this.startingWeatherId || this.weatherId);
+    const base = startIdx >= 0 ? startIdx : 0;
+    const nextId = WEATHER_ORDER[(base + block) % WEATHER_ORDER.length];
+    if (!WEATHERS[nextId] || nextId === this.weatherId) return false;
+    this.weatherId = nextId;
+    this.weather = WEATHERS[nextId];
+    this.audio.setWeather?.(nextId);
+    this.lightningTimer = this.weather.lightning ? rand(1.2, 3.4) : 0;
+    this.lightningFlash = 0;
+    this.lightningBolt = null;
+    const def = this.weather;
+    this.hooks.banner?.(`WEATHER FRONT: ${def.name.toUpperCase()}`, `${def.desc} — ${def.effectDesc}`, 'wave');
+    this.hooks.notify?.(`Weather front: ${def.name} — ${def.effectDesc}`, 'teal');
+    this.hooks.updateHud?.(this);
+    return true;
   }
 
   waveCleared() {
