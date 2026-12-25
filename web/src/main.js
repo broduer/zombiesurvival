@@ -254,6 +254,11 @@ class App {
       const n = Math.max(0, Number(count) || 0);
       if (n > 0) career.killsByType[enemyId] = (career.killsByType[enemyId] || 0) + n;
     }
+    career.eliteKills += Math.max(0, Number(result.eliteKills) || 0);
+    for (const [affixId, count] of Object.entries(result.eliteKillsByAffix || {})) {
+      const n = Math.max(0, Number(count) || 0);
+      if (n > 0) career.eliteKillsByAffix[affixId] = (career.eliteKillsByAffix[affixId] || 0) + n;
+    }
     career.shotsFired += Math.max(0, Number(result.bulletsFired) || 0);
     career.shotsHit += Math.max(0, Number(result.bulletsHit) || 0);
     career.pointsEarned += Math.max(0, Number(result.pointsEarned) || 0);

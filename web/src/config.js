@@ -1111,6 +1111,38 @@ export const ZOMBIES = {
   },
 };
 
+// ---------- Elite zombie affixes ----------
+export const ELITE_AFFIXES = {
+  armored: {
+    id: 'armored',
+    name: 'Armored',
+    desc: 'Takes 35% less damage and moves slightly slower.',
+    color: '#9cc7e8',
+    damageResist: 0.35,
+    speedMul: 0.85,
+  },
+  frenzied: {
+    id: 'frenzied',
+    name: 'Frenzied',
+    desc: 'Moves and attacks much faster.',
+    color: '#ff8a5c',
+    speedMul: 1.35,
+    attackDelayMul: 0.65,
+  },
+  volatile: {
+    id: 'volatile',
+    name: 'Volatile',
+    desc: 'Explodes in a damaging burst when killed.',
+    color: '#ffd35c',
+    explosionRadius: 92,
+    explosionDamage: 26,
+    explosionZombieDamage: 20,
+  },
+};
+export const ELITE_AFFIX_ORDER = ['armored', 'frenzied', 'volatile'];
+export const ELITE_SPAWN_CHANCE = 0.06;
+export const ELITE_KILL_POINT_BONUS = 6;
+
 export const BOSSES = {
   butcher: {
     id: 'butcher',

@@ -11,6 +11,8 @@ import {
   ZOMBIES,
   BOSSES,
   BESTIARY_ORDER,
+  ELITE_AFFIXES,
+  ELITE_AFFIX_ORDER,
   TIPS,
   WAVE_LENGTHS,
   PREP_TIME,
@@ -5248,13 +5250,33 @@ export class UI {
           })
           .join('')
       : '<div class="stats-empty">No enemy kills recorded yet.</div>';
+    const eliteTotal = Number(c.eliteKills) || 0;
+    const eliteRows = ELITE_AFFIX_ORDER.map((id) => ({
+      id,
+      name: ELITE_AFFIXES[id]?.name || id,
+      count: Number(c.eliteKillsByAffix?.[id]) || 0,
+    })).filter((row) => row.count > 0);
+    const eliteHtml =
+      eliteTotal > 0 || eliteRows.length
+        ? `<div class="stats-card-head stats-enemy-head"><span class="stats-card-title">Elite kills</span><span class="stats-card-note">${fmtNum(eliteTotal || eliteRows.reduce((s, r) => s + r.count, 0))} elite${(eliteTotal || eliteRows.reduce((s, r) => s + r.count, 0)) === 1 ? '' : 's'}</span></div>
+          ${eliteRows
+            .map((e) => {
+              const pct = eliteTotal > 0 ? Math.round((e.count / eliteTotal) * 100) : 0;
+              return `<div class="stats-enemy-row stats-elite-row" data-enemy="elite_${esc(e.id)}" data-elite="${esc(e.id)}">
+                <div class="stats-breakdown-top"><span class="stats-breakdown-name">${esc(e.name)} Elite</span><span class="stats-breakdown-val">${fmtNum(e.count)} <small>${pct}%</small></span></div>
+                <div class="stats-bar-track"><div class="stats-bar-fill" style="width:${pct}%"></div></div>
+              </div>`;
+            })
+            .join('')}`
+        : '';
 
     $id('stats-favourites').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Favourites</span><span class="stats-card-note">Lifetime picks</span></div>
       ${this.statsFavCard('role', 'Favourite role', roleFav, 'No role runs yet', 'run', 'of role runs')}
       ${this.statsFavCard('mutator', 'Favourite mutator', mutFav, 'No mutator runs yet', 'pick', 'of mutator picks')}
       ${this.statsFavCard('weather', 'Favourite weather', wxFav, 'No weather runs yet', 'run', 'of all runs')}
       <div class="stats-card-head stats-enemy-head"><span class="stats-card-title">Enemy breakdown</span><span class="stats-card-note">${fmtNum(enemyTotal)} kill${enemyTotal === 1 ? '' : 's'}</span></div>
-      ${enemyHtml}`;
+      ${enemyHtml}
+      ${eliteHtml}`;
   }
 
   statsModeCard(id, name, runs, wins, pct, caption, bestText) {

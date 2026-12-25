@@ -1746,6 +1746,12 @@ export class Renderer {
       const srPulse = 0.5 + 0.5 * Math.sin(game.time * 5 + sr.seed);
       cutLight(sr.x, sr.y, 96, 0.34 + srPulse * 0.28);
     }
+    // Elite affix auras glow faintly in the dark
+    for (const ez of game.zombies) {
+      if (ez.dead || !ez.eliteDef) continue;
+      const ezPulse = 0.5 + 0.5 * Math.sin(game.time * 4.6 + ez.seed);
+      cutLight(ez.x, ez.y, 86, 0.25 + ezPulse * 0.2);
+    }
     // Dropped supply bundles glow in the dark
     for (const pk of game.pickups || []) {
       if (pk.type === 'supply_pack') cutLight(pk.x, pk.y, 128, 0.85);
@@ -1924,6 +1930,22 @@ export class Renderer {
       g.addColorStop(0, `rgba(255,220,115,${0.3 * pulse})`);
       g.addColorStop(0.5, `rgba(255,180,70,${0.12 * pulse})`);
       g.addColorStop(1, 'rgba(255,165,55,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const ez of game.zombies) {
+      if (ez.dead || !ez.eliteDef) continue;
+      const p = toScreen(ez.x, ez.y);
+      if (p.x < -80 || p.x > w + 80 || p.y < -80 || p.y > h + 80) continue;
+      const pulse = 0.6 + 0.4 * Math.sin(game.time * 4.6 + ez.seed);
+      const rr = (36 + pulse * 9) * z;
+      const col = ez.eliteDef.color || '#f0b541';
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+      g.addColorStop(0, this.rgba(col, 0.26 * pulse));
+      g.addColorStop(0.5, this.rgba(col, 0.12 * pulse));
+      g.addColorStop(1, this.rgba(col, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
@@ -5001,6 +5023,31 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+    // Elite affix aura and ring
+    if (z.eliteDef) {
+      const pulse = 0.55 + Math.sin(t * 4.6 + z.seed) * 0.25;
+      const col = z.eliteDef.color || '#f0b541';
+      ctx.save();
+      const aura = ctx.createRadialGradient(z.x, z.y + 2, r * 0.35, z.x, z.y + 2, r * 2.6);
+      aura.addColorStop(0, this.rgba(col, 0.3 * pulse));
+      aura.addColorStop(0.55, this.rgba(col, 0.14 * pulse));
+      aura.addColorStop(1, this.rgba(col, 0));
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = this.rgba(col, 0.5 + pulse * 0.35);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = this.rgba(col, 0.24);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 1.85, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(z.x, z.y);
@@ -5619,6 +5666,25 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
       ctx.fillRect(bx + 1, by + 0.7, Math.max(0, bw * ratio - 2), 1);
+    }
+    if (z.eliteDef) {
+      const col = z.eliteDef.color || '#f0b541';
+      const label = (z.eliteDef.name || z.eliteAffix || 'Elite').toUpperCase();
+      const ty = z.y - r - 29;
+      ctx.save();
+      ctx.font = 'bold 8px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = Math.max(34, ctx.measureText(label).width + 10);
+      ctx.fillStyle = 'rgba(8, 9, 12, 0.84)';
+      this.roundRect(ctx, z.x - tw / 2, ty - 6.5, tw, 13, 4);
+      ctx.fill();
+      ctx.strokeStyle = this.rgba(col, 0.85);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.fillText(label, z.x, ty + 0.3);
+      ctx.restore();
     }
   }
 

@@ -19,6 +19,10 @@ import {
   SHOP_AMMO,
   ZOMBIES,
   BOSSES,
+  ELITE_AFFIXES,
+  ELITE_AFFIX_ORDER,
+  ELITE_SPAWN_CHANCE,
+  ELITE_KILL_POINT_BONUS,
   WAVE_PRESSURE,
   WAVE_BOSSES,
   BOSS_RUSH_MODIFIERS,
@@ -307,6 +311,8 @@ export class Game {
     this.stats = {
       kills: 0,
       killsByType: {},
+      eliteKills: 0,
+      eliteKillsByAffix: {},
       bossKills: 0,
       damageDealt: 0,
       pointsEarned: 0,
@@ -4420,6 +4426,7 @@ export class Game {
     if (this.endless && (opts.source === 'player' || opts.source === 'bot' || opts.source === 'turret')) {
       dmg *= this.getEndlessDamageMul();
     }
+    if (z.eliteDamageTakenMul && z.eliteDamageTakenMul !== 1) dmg *= z.eliteDamageTakenMul;
     z.hp -= dmg;
     z.hitFlash = 0.1;
     if (z.isPlayerZombie) {
@@ -4515,6 +4522,8 @@ export class Game {
     }
     if (z.isBoss) {
       this.pushFeedEvent(`Boss slain: ${z.name}`, 'boss-kill');
+    } else if (z.isElite) {
+      this.pushFeedEvent(`Elite slain: ${z.name}`, 'elite');
     } else {
       this.pushFeedEvent(`Killed ${z.name}`, 'kill');
     }
@@ -4522,6 +4531,11 @@ export class Game {
       this.stats.kills++;
       const typeId = z.def?.id || 'unknown';
       this.stats.killsByType[typeId] = (this.stats.killsByType[typeId] || 0) + 1;
+      if (z.isElite && z.eliteAffix) {
+        this.stats.eliteKills = (this.stats.eliteKills || 0) + 1;
+        if (!this.stats.eliteKillsByAffix) this.stats.eliteKillsByAffix = {};
+        this.stats.eliteKillsByAffix[z.eliteAffix] = (this.stats.eliteKillsByAffix[z.eliteAffix] || 0) + 1;
+      }
       if (opts.source === 'player' && opts.melee) this.recordBounty('meleeKills', 1);
       const pts = Math.max(1, z.killPoints || z.def.killPoints || 1);
       const comboMul = this.getComboPointsMul();
@@ -4559,6 +4573,25 @@ export class Game {
         damageBarricades: false,
         timer: 0.07,
         big: false,
+      });
+    }
+    // Volatile elite burst
+    if (z.eliteAffix === 'volatile' && z.eliteDef) {
+      const vol = z.eliteDef;
+      this.pendingExplosions.push({
+        x: z.x,
+        y: z.y,
+        radius: vol.explosionRadius || 92,
+        dmg: (vol.explosionDamage || 26) * this.humanDamageMul(),
+        zombieDmg: this.mode === 'zombie' ? 0 : (vol.explosionZombieDamage || 20) * this.humanDamageMul(),
+        source: 'volatile',
+        color: vol.color || '#ffd35c',
+        bile: false,
+        damageHumans: true,
+        damageBarricades: false,
+        timer: 0.08,
+        big: false,
+        humanKnock: 150,
       });
     }
     // Lacerator drops a headcrab
@@ -4915,7 +4948,32 @@ export class Game {
     const hp = Math.round(def.hp * (this.mode === 'zombie' ? 1 : this.difficulty.hp));
     const z = this.createZombie(def, sp.x + rand(-6, 6), sp.y + rand(-6, 6), hp, {});
     this.zombies.push(z);
+    if (this.canSpawnElite(def) && Math.random() < ELITE_SPAWN_CHANCE) {
+      this.makeElite(z, pick(ELITE_AFFIX_ORDER));
+    }
     this.spawnMist(sp.x, sp.y, def.small ? 8 : 13);
+    return z;
+  }
+
+  canSpawnElite(def) {
+    return this.mode === 'survivor' && !this.bossRush && !!def && !def.isBoss && !def.supplyRunner;
+  }
+
+  makeElite(z, affixId) {
+    if (!z || z.isBoss || z.isPlayerZombie || this.mode === 'zombie' || this.bossRush) return z;
+    if (z.def?.supplyRunner) return z;
+    const affix = ELITE_AFFIXES[affixId];
+    if (!affix) return z;
+    z.isElite = true;
+    z.eliteAffix = affix.id;
+    z.eliteDef = affix;
+    z.name = `${affix.name} ${z.def.name}`;
+    z.killPoints = Math.max(1, (z.def.killPoints || z.killPoints || 2) + ELITE_KILL_POINT_BONUS);
+    if (affix.damageResist) z.eliteDamageTakenMul = Math.max(0.05, 1 - affix.damageResist);
+    if (affix.speedMul && affix.speedMul !== 1) z.speed *= affix.speedMul;
+    if (affix.attackDelayMul && affix.attackDelayMul !== 1) {
+      z.attackDelayMul = (z.attackDelayMul || 1) * affix.attackDelayMul;
+    }
     return z;
   }
 
@@ -6512,6 +6570,8 @@ export class Game {
         wavesSurvived: s.wavesSurvived || 0,
         kills: s.kills,
         killsByType: { ...s.killsByType },
+        eliteKills: s.eliteKills || 0,
+        eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
@@ -6571,6 +6631,8 @@ export class Game {
         wavesSurvived: s.wavesSurvived,
         kills: s.kills,
         killsByType: { ...s.killsByType },
+        eliteKills: s.eliteKills || 0,
+        eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
@@ -6621,6 +6683,8 @@ export class Game {
         pointsEarned: s.pointsEarned,
         pointsSpent: s.pointsSpent,
         killsByType: { ...s.killsByType },
+        eliteKills: s.eliteKills || 0,
+        eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         evolutionsBought: s.evolutionsBought || 0,
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
@@ -6667,6 +6731,8 @@ export class Game {
       wavesSurvived: s.wavesSurvived,
       kills: s.kills,
       killsByType: { ...s.killsByType },
+      eliteKills: s.eliteKills || 0,
+      eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
       bossKills: s.bossKills,
       damageDealt: Math.round(s.damageDealt),
       pointsEarned: s.pointsEarned,

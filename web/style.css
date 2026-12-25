@@ -3739,3 +3739,7 @@ body.touch-mode .extract-btn kbd { display: none; }
 @media (max-width: 760px) {
   .extraction-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ============ Elite Zombie Affixes ============ */
+.kill-feed-row.feed-elite { border-left-color: #ffb55c; color: #ffe3b0; background: rgba(38, 24, 10, 0.9); }
+.stats-elite-row .stats-bar-fill { background: linear-gradient(90deg, #b8702e, #ffc76a); }
