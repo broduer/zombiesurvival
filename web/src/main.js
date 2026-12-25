@@ -9,6 +9,7 @@ import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normali
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, applyDailyStreakRewards, dailyStreakRewardLabel } from './daily.js';
+import { getScrapRunBonuses } from './scrapExchange.js';
 
 class App {
   constructor() {
@@ -99,6 +100,10 @@ class App {
       this.profile.scrap = 0;
       saveProfile(this.profile);
     }
+    const suppliesEligible = !!dailyKey || cleanMode === 'survivor' || cleanMode === 'endless';
+    const scrapBonuses = suppliesEligible
+      ? getScrapRunBonuses(this.profile)
+      : { extraBoard: 0, extraMed: 0, extraGrenade: 0, shopVoucher: false };
     if (!daily) {
       this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole, weather: cleanWeather };
       saveLoadout(this.loadout);
@@ -126,6 +131,7 @@ class App {
       dailyDate: dailyKey,
       dailyCondition: daily?.zombieCondition || null,
       startingScrap,
+      scrapBonuses,
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {

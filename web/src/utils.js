@@ -1,5 +1,7 @@
 // Small shared helpers: math, RNG, storage, profile progression.
 
+import { defaultScrapExchange, normalizeScrapExchange } from './scrapExchange.js';
+
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const dist2 = (ax, ay, bx, by) => {
@@ -302,6 +304,7 @@ export function defaultProfile() {
     perks: {},
     mapWeather: {},
     loadoutPresets: [],
+    scrapExchange: defaultScrapExchange(),
     daily: {
       days: {},
       streak: 0,
@@ -374,6 +377,7 @@ export function loadProfile() {
               mutators: Array.isArray(p.mutators) ? p.mutators.filter((x) => typeof x === 'string') : [],
             }))
         : [],
+      scrapExchange: normalizeScrapExchange(data.scrapExchange),
       daily: {
         ...base.daily,
         ...dailyData,

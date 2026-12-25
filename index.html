@@ -211,6 +211,7 @@
           <button id="btn-play" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
           <button id="btn-training" class="btn ghost training-btn" type="button">TRAINING RANGE</button>
           <button id="btn-daily" class="btn ghost daily-btn" type="button">DAILY CHALLENGE</button>
+          <button id="btn-scrap-exchange" class="btn ghost scrap-btn" type="button">SCRAP EXCHANGE</button>
           <button id="btn-perks" class="btn ghost perks-btn" type="button">PROFILE PERKS</button>
           <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
           <button id="btn-field-guide" class="btn ghost" type="button">FIELD GUIDE</button>
@@ -399,7 +400,8 @@
             <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
             <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points), Scarce Supplies (half the scrap and pickups), Hardcore (downed squadmates stay down and your death ends the run immediately) and Blitz (waves are 25% shorter, zombies spawn faster and points earned are increased by 50%). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
             <li><b>Survivor roles:</b> pick a solo Survivor or Endless role before deploying — Assault (+25% weapon damage, extra starting ammo), Engineer (stronger boards, faster repairs, cheaper turrets, extra boards and turret kit), Medic (stronger heals, squad regeneration, extra medical charge) or Scout (+15% speed, shorter dash cooldown, extra ration). Your active role shows beside the squad HUD and on the result screen, and never changes Zombie mode or overwrites your unlocks.</li>
-            <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completing consecutive days advances a seven-day streak reward track with automatic rewards at day 3 (+150 XP and +10 scrap), day 5 (+1 bonus perk point) and day 7 (+400 XP and +25 scrap); claimed nodes and cycle progress are saved in your profile and the track resets when a day is missed. Each completed seven-day cycle awards a streak freeze token, which is spent automatically to bridge one missed day or failed daily attempt so the next completion resumes your previous streak and reward track progress; the remaining token count and explanation appear on the Daily board track and in the Records summary. Banked scrap is carried into your next Survivor run. Completed days are stamped gold and today's result appears in the Records summary.</li>
+            <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completing consecutive days advances a seven-day streak reward track with automatic rewards at day 3 (+150 XP and +10 scrap), day 5 (+1 bonus perk point) and day 7 (+400 XP and +25 scrap); claimed nodes and cycle progress are saved in your profile and the track resets when a day is missed. Each completed seven-day cycle awards a streak freeze token, which is spent automatically to bridge one missed day or failed daily attempt so the next completion resumes your previous streak and reward track progress; the remaining token count and explanation appear on the Daily board track and in the Records summary. Banked scrap can be spent in the Scrap Exchange or carried into your next Survivor run. Completed days are stamped gold and today's result appears in the Records summary.</li>
+            <li><b>Scrap Exchange:</b> open SCRAP EXCHANGE from the title screen or the Daily board to spend persistent banked scrap on permanent pre-run supply upgrades for Survivor, Endless and Daily runs — an extra starting board, an extra medical charge, an extra grenade and a one-time shop discount voucher. Each upgrade is a single purchase saved in your profile and applies automatically at run start; owned upgrades show as OWNED on the exchange cards, and purchases or insufficient scrap are confirmed in the detail panel. The Arsenal Voucher applies 25% off your first shop purchase each run and shows the discount on shop prices and messages.</li>
             <li><b>Profile perks:</b> open PROFILE PERKS from the title screen to spend one perk point earned per profile level on permanent passive nodes across three branches — Survival (max health, damage resistance), Combat (weapon damage, reload speed) and Scavenging (starting points, scrap gain, XP gain). Each node has multiple ranks and later nodes unlock through prerequisites; active perks apply to Survivor, Endless, Zombie and Daily runs without changing loadout unlocks.</li>
             <li><b>Weather variants:</b> each map has a selectable weather on the deployment screen — Clear, Rain, Fog, Ash and Storm — changing the lighting, fog density, rain or ash streaks, wet-floor sheen, lightning flashes and ambient sound. Each variant has a light gameplay effect: Rain masks footsteps, Fog shrinks the lamp radius, Ash slows reloads, and Storm lightning briefly reveals the map while periodic strike warnings mark a flashing ground circle before a lightning bolt hits zombies, survivors and damaged barricades in the zone — preparation warnings keep clear of the player spawn. Your chosen weather is shown on the map card, in the deployment brief and HUD, and remembered per map in your profile for Records and result summaries. In Endless Horde, the weather starts on your deployment choice and then shifts to a new front every three waves with a banner and toast, updating the HUD chip, ambient audio, lighting and effects live.</li>
             <li><b>Emergency airdrops:</b> during Survivor and Endless waves, an emergency supply airdrop is periodically called in at a marked landing zone. A smoke flare and minimap ping telegraph the drop for a few seconds before a crate lands; nearby zombies are drawn toward the noise. Interact with the crate to open it for points, ammo, boards and a random trinket pickup. Each run has a limited number of drops (Endless unlocks more as the waves climb), the HUD shows the next drop, and opened airdrops are listed on the result summary.</li>
@@ -621,7 +623,10 @@
       <div class="daily-wrap">
         <div class="daily-head-row">
           <div class="daily-date" id="daily-date">—</div>
-          <div class="daily-streak" id="daily-streak"></div>
+          <div class="daily-head-actions">
+            <div class="daily-streak" id="daily-streak"></div>
+            <button id="daily-scrap-exchange" class="btn ghost scrap-btn daily-scrap-btn" type="button">SCRAP EXCHANGE</button>
+          </div>
         </div>
         <div class="daily-strip" id="daily-strip" aria-label="Seven-day challenge calendar"></div>
         <div class="daily-track hud-card" id="daily-track" aria-label="Seven-day streak reward track"></div>
@@ -636,6 +641,31 @@
         <div class="daily-start-wrap">
           <button id="daily-start" class="btn primary big daily-start" type="button">START CHALLENGE →</button>
           <div class="daily-start-note" id="daily-start-note"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scrap Exchange -->
+    <section id="screen-scrap-exchange" class="screen">
+      <header class="screen-head scrap-screen-head">
+        <button id="scrap-exchange-back" class="btn text back-btn" type="button">← BACK</button>
+        <div class="scrap-head-title">
+          <div class="kicker">SURVIVOR QUARTERMASTER</div>
+          <h2>Scrap Exchange</h2>
+        </div>
+        <div class="scrap-balance" aria-label="Banked scrap">
+          <span class="scrap-balance-label">Banked scrap</span>
+          <span class="scrap-balance-value"><span class="scrap-glyph" aria-hidden="true">⚙</span><b id="scrap-exchange-balance">0</b></span>
+        </div>
+      </header>
+      <div class="scrap-wrap">
+        <div class="scrap-intro">
+          <div class="scrap-intro-title">Permanent pre-run upgrades</div>
+          <div class="scrap-intro-sub">Spend banked scrap on supplies that apply automatically at the start of Survivor, Endless and Daily runs. Each upgrade is a single permanent purchase.</div>
+        </div>
+        <div class="scrap-layout">
+          <div id="scrap-exchange-grid" class="scrap-grid" role="list" aria-label="Scrap Exchange upgrades"></div>
+          <aside id="scrap-exchange-detail" class="scrap-detail hud-card" aria-live="polite"></aside>
         </div>
       </div>
     </section>

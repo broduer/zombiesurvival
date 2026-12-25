@@ -78,6 +78,13 @@ import {
   applyDailyStreakRewards,
 } from './daily.js';
 import {
+  SCRAP_EXCHANGE_UPGRADES,
+  SCRAP_EXCHANGE_BY_ID,
+  SCRAP_EXCHANGE_ORDER,
+  buyScrapUpgrade,
+  getOwnedScrapUpgrades,
+} from './scrapExchange.js';
+import {
   $id,
   clamp,
   formatTime,
@@ -228,6 +235,8 @@ function iconSvg(name) {
       return base + '<path d="M3 6h18v4H3zm2 6h5v7H5zm7 0h7v2h-7zm0 4h7v2h-7z"/></svg>';
     case 'scrap':
       return base + '<path d="M4 6l5 2-2 5 5-2 1 5 4-5 3 2-6 8-2-4-5 2 1-5-5 1z"/></svg>';
+    case 'voucher':
+      return base + '<path fill-rule="evenodd" d="M3 5h18v4.2a2.8 2.8 0 0 0 0 5.6V19H3v-4.2a2.8 2.8 0 0 0 0-5.6zm5 3v8h2V8zm4 1h6v2h-6zm0 4h4v2h-4z"/></svg>';
     case 'heart':
       return base + '<path d="M12 21s-7-4.6-9.2-8.8C1 8.7 3 5 6.6 5c2 0 3.4 1 4.4 2.4l1 1.4 1-1.4C14 6 15.4 5 17.4 5 21 5 23 8.7 21.2 12.2 19 16.4 12 21 12 21z"/></svg>';
     case 'target':
@@ -485,6 +494,9 @@ export class UI {
     this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic' };
     this.trainingStatsCache = null;
     this.perksFocus = null;
+    this.scrapExchangeReturn = 'title';
+    this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
+    this.scrapExchangeFeedback = null;
     this.squadRows = [];
     this.shopToastTimer = null;
     this.bannerTimer = null;
@@ -521,6 +533,7 @@ export class UI {
     this.initStats();
     this.initMilestones();
     this.initDaily();
+    this.initScrapExchange();
     this.initProfilePerks();
     this.initTraining();
     this.initTouch();
@@ -1661,6 +1674,13 @@ export class UI {
         if (e.code === 'Escape') {
           e.preventDefault();
           this.closeDaily();
+        }
+        return;
+      }
+      if (this.currentScreen === 'scrap-exchange') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeScrapExchange();
         }
         return;
       }
@@ -3500,7 +3520,10 @@ export class UI {
             canBuy = false;
             btnLabel = opts.disabledLabel;
           } else {
-            const priceTxt = `◆ ${disc.finalCost}${disc.discount > 0 ? ` (−${disc.discount} scrap)` : ''}`;
+            const discountBits = [];
+            if (disc.voucherDiscount > 0) discountBits.push(`−${disc.voucherDiscount} voucher`);
+            if (disc.discount > 0) discountBits.push(`−${disc.discount} scrap`);
+            const priceTxt = `◆ ${disc.finalCost}${discountBits.length ? ` (${discountBits.join(', ')})` : ''}`;
             btnLabel = opts.owned ? `REFILL + AMMO · ${priceTxt}` : `BUY · ${priceTxt}`;
           }
         }
@@ -3650,6 +3673,7 @@ export class UI {
       ['Turret kits', p.turretKits],
       ['Trinkets', p.trinkets.length ? p.trinkets.map((t) => TRINKETS[t]?.name || t).join(', ') : 'None'],
     ];
+    if (p.shopVoucher) kitRows.splice(3, 0, ['Voucher', '25% off next purchase']);
     $id('shop-current').innerHTML = kitRows.map(([k, v]) => `<div class="shop-current-row"><span>${esc(k)}</span><span>${esc(String(v))}</span></div>`).join('');
   }
 
@@ -3787,7 +3811,7 @@ export class UI {
         <span class="dtf-title">STREAK FREEZE TOKENS <b>${freezeTokens}</b></span>
         <span class="dtf-desc">${freezeTokens > 0 ? 'Spent automatically to bridge one missed or failed day, keeping your streak and reward track progress.' : 'Complete a seven-day streak cycle to earn a token that bridges a missed or failed day.'}</span>
       </div>
-      ${bankedScrap > 0 ? `<div class="daily-track-bank">Banked scrap: <b>${bankedScrap}</b> — carried into your next Survivor run</div>` : ''}`;
+      ${bankedScrap > 0 ? `<div class="daily-track-bank">Banked scrap: <b>${bankedScrap}</b> — spend in Scrap Exchange or carry into your next Survivor run</div>` : ''}`;
 
     const condRows = [['Objective', challenge.objective]];
     if (challenge.mode === 'zombie') {
@@ -3889,6 +3913,165 @@ export class UI {
     } else {
       startBtn.innerHTML = 'START CHALLENGE <span class="arrow">→</span>';
       note.textContent = "One attempt only · all modifiers and rewards are fixed for today's seed.";
+    }
+  }
+
+  // ================= Scrap Exchange =================
+  initScrapExchange() {
+    $id('btn-scrap-exchange').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openScrapExchange('title');
+    });
+    $id('daily-scrap-exchange').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openScrapExchange('daily');
+    });
+    $id('scrap-exchange-back').addEventListener('click', () => this.closeScrapExchange());
+    $id('scrap-exchange-grid').addEventListener('click', (e) => {
+      const buy = e.target.closest('[data-buy-scrap]');
+      if (buy) {
+        this.buyScrapExchangeUpgrade(buy.dataset.buyScrap);
+        return;
+      }
+      const card = e.target.closest('[data-scrap-upgrade]');
+      if (!card) return;
+      this.selectScrapExchangeUpgrade(card.dataset.scrapUpgrade);
+    });
+    $id('scrap-exchange-detail').addEventListener('click', (e) => {
+      const buy = e.target.closest('[data-buy-scrap]');
+      if (buy) this.buyScrapExchangeUpgrade(buy.dataset.buyScrap);
+    });
+  }
+
+  openScrapExchange(from = 'title') {
+    this.scrapExchangeReturn = from === 'daily' ? 'daily' : 'title';
+    if (!SCRAP_EXCHANGE_BY_ID[this.scrapExchangeSelected]) this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
+    this.scrapExchangeFeedback = null;
+    this.renderScrapExchange();
+    this.showScreen('scrap-exchange');
+    const el = $id('screen-scrap-exchange');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeScrapExchange() {
+    this.app.audio.uiClick();
+    if (this.scrapExchangeReturn === 'daily') {
+      this.renderDaily();
+      this.showScreen('daily');
+      const el = $id('screen-daily');
+      if (el) el.scrollTop = 0;
+    } else {
+      this.showScreen('title');
+    }
+  }
+
+  selectScrapExchangeUpgrade(id) {
+    if (!SCRAP_EXCHANGE_BY_ID[id] || this.scrapExchangeSelected === id) return;
+    this.scrapExchangeSelected = id;
+    this.scrapExchangeFeedback = null;
+    this.app.audio.uiClick();
+    this.renderScrapExchange();
+  }
+
+  buyScrapExchangeUpgrade(id) {
+    const res = buyScrapUpgrade(this.profile, id);
+    if (res.ok) {
+      this.scrapExchangeSelected = id;
+      this.scrapExchangeFeedback = {
+        tone: 'success',
+        text: `Purchased ${res.upgrade.name} for ${res.upgrade.price} scrap. Banked scrap: ${res.balance}.`,
+      };
+      saveProfile(this.profile);
+      this.app.audio.buy?.();
+      this.renderScrapExchange();
+      return true;
+    }
+    if (res.reason === 'owned') {
+      this.scrapExchangeSelected = id;
+      this.scrapExchangeFeedback = {
+        tone: 'owned',
+        text: `${res.upgrade.name} is already owned and applies automatically at run start.`,
+      };
+      this.app.audio.deny?.();
+      this.renderScrapExchange();
+      return false;
+    }
+    if (res.reason === 'scrap') {
+      this.scrapExchangeSelected = id;
+      this.scrapExchangeFeedback = {
+        tone: 'error',
+        text: `Not enough scrap — need ${res.shortfall} more for ${res.upgrade.name} (price ${res.upgrade.price}, banked ${res.balance}).`,
+      };
+      this.app.audio.deny?.();
+      this.renderScrapExchange();
+      return false;
+    }
+    return false;
+  }
+
+  renderScrapExchange() {
+    const p = this.profile;
+    const balance = Math.max(0, Math.floor(Number(p.scrap) || 0));
+    const owned = getOwnedScrapUpgrades(p);
+    if (!SCRAP_EXCHANGE_BY_ID[this.scrapExchangeSelected]) this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
+    const selected = SCRAP_EXCHANGE_BY_ID[this.scrapExchangeSelected];
+    const balanceEl = $id('scrap-exchange-balance');
+    if (balanceEl) balanceEl.textContent = fmtNum(balance);
+    const grid = $id('scrap-exchange-grid');
+    if (grid) {
+      grid.innerHTML = SCRAP_EXCHANGE_UPGRADES.map((u) => {
+        const isOwned = !!owned[u.id];
+        const canAfford = balance >= u.price;
+        const isSelected = this.scrapExchangeSelected === u.id;
+        const state = isOwned ? 'owned' : canAfford ? 'available' : 'short';
+        return `<article class="scrap-card hud-card ${isSelected ? 'selected' : ''} ${isOwned ? 'owned' : ''} ${canAfford ? '' : 'cant'}" data-scrap-upgrade="${esc(u.id)}" data-owned="${isOwned ? 'true' : 'false'}" data-state="${state}" role="listitem" tabindex="0">
+          <div class="scrap-card-head">
+            <span class="scrap-card-icon">${iconSvg(u.icon)}</span>
+            <div class="scrap-card-title-wrap">
+              <h3 class="scrap-card-name">${esc(u.name)}</h3>
+              <div class="scrap-card-effect">${esc(u.short)}</div>
+            </div>
+          </div>
+          <div class="scrap-card-foot">
+            <span class="scrap-price"><span aria-hidden="true">⚙</span> <b>${u.price}</b><small>scrap</small></span>
+            ${isOwned ? '<span class="scrap-owned-tag">✓ OWNED</span>' : `<button class="btn primary scrap-card-buy" data-buy-scrap="${esc(u.id)}" type="button">BUY</button>`}
+          </div>
+        </article>`;
+      }).join('');
+    }
+    const detail = $id('scrap-exchange-detail');
+    if (detail) {
+      const isOwned = !!owned[selected.id];
+      const shortfall = Math.max(0, selected.price - balance);
+      const fb = this.scrapExchangeFeedback;
+      let statusCls = 'available';
+      let statusTxt = 'Ready to purchase';
+      if (isOwned) {
+        statusCls = 'owned';
+        statusTxt = '✓ OWNED — applies automatically at run start';
+      } else if (shortfall > 0) {
+        statusCls = 'short';
+        statusTxt = `Need ${shortfall} more scrap`;
+      }
+      detail.innerHTML = `<div class="scrap-detail-head">
+          <span class="scrap-detail-icon">${iconSvg(selected.icon)}</span>
+          <div>
+            <div class="section-label">SELECTED UPGRADE</div>
+            <h3 class="scrap-detail-title">${esc(selected.name)}</h3>
+            <div class="scrap-detail-effect">${esc(selected.short)}</div>
+          </div>
+        </div>
+        <p class="scrap-detail-desc">${esc(selected.desc)}</p>
+        <div class="scrap-detail-stats">
+          <div><small>Price</small><b><span aria-hidden="true">⚙</span> ${selected.price} scrap</b></div>
+          <div><small>Banked scrap</small><b><span aria-hidden="true">⚙</span> ${fmtNum(balance)}</b></div>
+        </div>
+        <div class="scrap-detail-status ${statusCls}">${esc(statusTxt)}</div>
+        ${fb ? `<div class="scrap-feedback ${esc(fb.tone)}">${esc(fb.text)}</div>` : ''}
+        <button class="btn primary scrap-confirm" data-buy-scrap="${esc(selected.id)}" type="button" ${isOwned ? 'disabled' : ''}>${isOwned ? 'OWNED' : `BUY · ⚙ ${selected.price} SCRAP`}</button>
+        <p class="scrap-detail-hint">Owned upgrades apply automatically at the start of Survivor, Endless and Daily runs.</p>`;
     }
   }
 

@@ -185,7 +185,7 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, weather, dailyDate, dailyCondition, startingScrap }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, weather, dailyDate, dailyCondition, startingScrap, scrapBonuses }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
@@ -201,6 +201,12 @@ export class Game {
     this.dailyDate = typeof dailyDate === 'string' ? dailyDate : null;
     this.dailyCondition = typeof dailyCondition === 'string' ? dailyCondition : null;
     this.startingScrap = Math.max(0, Math.floor(Number(startingScrap) || 0));
+    this.scrapBonuses = {
+      extraBoard: Math.max(0, Math.floor(Number(scrapBonuses?.extraBoard) || 0)),
+      extraMed: Math.max(0, Math.floor(Number(scrapBonuses?.extraMed) || 0)),
+      extraGrenade: Math.max(0, Math.floor(Number(scrapBonuses?.extraGrenade) || 0)),
+      shopVoucher: !!scrapBonuses?.shopVoucher,
+    };
     this.squadOrder = 'follow';
     this.squadOrderNoDoorway = false;
     this._guardSlotSig = null;
@@ -456,6 +462,7 @@ export class Game {
       ammoReserves: { pistol: 0, shotgun: 0, smg: 0, rifle: 0, bolts: 0 },
       components: { barrel: 0, sawblade: 0, energy_core: 0, propane: 0 },
       scrap: 0,
+      shopVoucher: false,
       boards: 3,
       medCharges: 1,
       rations: 1,
@@ -660,7 +667,13 @@ export class Game {
     p.molotovs = 0;
     p.turretKits = (fx.startTurrets || 0) + (roleStart.turrets || 0);
     p.traps = 0;
-    if (p === this.player && this.startingScrap > 0) p.scrap = (p.scrap || 0) + this.startingScrap;
+    if (p === this.player) {
+      if (this.scrapBonuses.extraBoard) p.boards += this.scrapBonuses.extraBoard;
+      if (this.scrapBonuses.extraMed) p.medCharges += this.scrapBonuses.extraMed;
+      if (this.scrapBonuses.extraGrenade) p.grenades += this.scrapBonuses.extraGrenade;
+      if (this.scrapBonuses.shopVoucher) p.shopVoucher = true;
+      if (this.startingScrap > 0) p.scrap = (p.scrap || 0) + this.startingScrap;
+    }
   }
 
   recomputeMultipliers(initial = false, p = this.player) {
@@ -4672,8 +4685,11 @@ export class Game {
   // ---------- Workbench: crafting, scrapping & scrap discounts ----------
   getScrapDiscount(cost, p = this.player) {
     const scrap = p?.scrap || 0;
-    const discount = Math.min(scrap, Math.floor(cost * 0.5));
-    return { finalCost: Math.max(0, cost - discount), discount };
+    const baseCost = Math.max(0, Number(cost) || 0);
+    const voucherDiscount = p?.shopVoucher ? Math.floor(baseCost * 0.25) : 0;
+    const afterVoucher = Math.max(0, baseCost - voucherDiscount);
+    const discount = Math.min(scrap, Math.floor(afterVoucher * 0.5));
+    return { finalCost: Math.max(0, afterVoucher - discount), discount, voucherDiscount };
   }
 
   getScrapValue(def) {
@@ -4802,18 +4818,22 @@ export class Game {
       return { ok: false, msg };
     };
     const charge = (baseCost) => {
-      const { finalCost, discount } = this.getScrapDiscount(baseCost, p);
+      const { finalCost, discount, voucherDiscount } = this.getScrapDiscount(baseCost, p);
       if (this.points < finalCost) return null;
       this.points -= finalCost;
       this.stats.pointsSpent += finalCost;
+      if (voucherDiscount > 0) p.shopVoucher = false;
       if (discount > 0) p.scrap = Math.max(0, (p.scrap || 0) - discount);
-      return { paid: finalCost, discount };
+      return { paid: finalCost, discount, voucherDiscount };
     };
     const done = (msg, info) => {
       this.audio.buy();
+      const notes = [];
+      if (info && info.voucherDiscount > 0) notes.push(`−${info.voucherDiscount} voucher`);
+      if (info && info.discount > 0) notes.push(`−${info.discount} scrap`);
       return {
         ok: true,
-        msg: info && info.discount > 0 ? `${msg} (−${info.discount} scrap)` : msg,
+        msg: notes.length ? `${msg} (${notes.join(', ')})` : msg,
       };
     };
     // Weapons
