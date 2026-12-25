@@ -5509,7 +5509,7 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
     }
-    if (z.hp < z.hpMax || z.isBoss || def.radius > 15) {
+    if (!z.hideHealthBar && (z.hp < z.hpMax || z.isBoss || def.radius > 15)) {
       const bw = z.isBoss ? 62 : r * 2.6;
       const bh = z.isBoss ? 5 : 4;
       const bx = z.x - bw / 2;

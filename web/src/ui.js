@@ -85,6 +85,7 @@ import {
   normalizeCareer,
   prefersTouch,
 } from './utils.js';
+import { TrainingRange } from './training.js';
 
 function esc(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,6 +134,24 @@ const RUN_HISTORY_MODE_NAMES = {
   endless: 'Endless',
   bossrush: 'Boss Rush',
   zombie: 'Zombie',
+};
+
+const TRAINING_TABS = ['weapon', 'role', 'trinket', 'target'];
+const TRAINING_ROLE_ICONS = {
+  assault: 'pistol',
+  engineer: 'hammer',
+  medic: 'medical',
+  scout: 'boot',
+};
+const TRAINING_TRINKET_ICONS = {
+  kevlar: 'shield',
+  speed_boots: 'boot',
+  scavenger: 'magnet',
+  ammo_vest: 'ammo',
+  quick_hands: 'reload',
+  thick_skin: 'heart',
+  regeneration: 'heart',
+  vitality: 'heart',
 };
 
 function formatHistoryDate(ts) {
@@ -453,6 +472,10 @@ export class UI {
     this.statsReturn = 'title';
     this.milestonesReturn = 'title';
     this.activeMilestoneTab = 'combat';
+    this.training = null;
+    this.trainingTab = 'weapon';
+    this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic' };
+    this.trainingStatsCache = null;
     this.perksFocus = null;
     this.squadRows = [];
     this.shopToastTimer = null;
@@ -491,6 +514,7 @@ export class UI {
     this.initMilestones();
     this.initDaily();
     this.initProfilePerks();
+    this.initTraining();
     this.initTouch();
     this.initKeyboard();
     this.renderProfile();
@@ -1626,6 +1650,13 @@ export class UI {
         if (e.code === 'Escape') {
           e.preventDefault();
           this.closeDaily();
+        }
+        return;
+      }
+      if (this.currentScreen === 'training') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeTraining();
         }
         return;
       }
@@ -5202,6 +5233,277 @@ export class UI {
       <div class="stats-progress-label">${esc(caption)}</div>
       <div class="stats-mode-best"><small>Best record</small><b>${esc(bestText)}</b></div>
     </div>`;
+  }
+
+  // ================= Training Range =================
+  initTraining() {
+    $id('btn-training').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openTraining();
+    });
+    $id('training-back').addEventListener('click', () => this.closeTraining());
+    $id('training-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-training-tab]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.setTrainingTab(btn.dataset.trainingTab);
+    });
+    $id('training-list').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-training-kind]');
+      if (!card) return;
+      this.selectTrainingItem(card.dataset.trainingKind, card.dataset.trainingId);
+    });
+    $id('training-reset-target').addEventListener('click', () => {
+      if (!this.training) return;
+      this.app.audio.uiClick();
+      this.training.resetTarget();
+    });
+    $id('training-respawn').addEventListener('click', () => {
+      if (!this.training) return;
+      this.app.audio.uiClick();
+      this.training.respawnTarget();
+    });
+    $id('training-reset-stats').addEventListener('click', () => {
+      if (!this.training) return;
+      this.app.audio.uiClick();
+      this.training.resetStats();
+    });
+  }
+
+  openTraining() {
+    this.app.audio.ensure();
+    if (!this.training) {
+      this.training = new TrainingRange($id('training-canvas'), {
+        audio: this.app.audio,
+        onStats: (stats) => this.updateTrainingStats(stats),
+      });
+    }
+    this.training.setLoadout(this.trainingState, { reset: true });
+    this.renderTraining();
+    this.showScreen('training');
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const el = $id('screen-training');
+    if (el) el.scrollTop = 0;
+    this.training.start();
+  }
+
+  closeTraining() {
+    this.app.audio.uiClick();
+    if (this.training) this.training.stop();
+    this.showScreen('title');
+  }
+
+  setTrainingTab(tab) {
+    if (!TRAINING_TABS.includes(tab)) tab = 'weapon';
+    this.trainingTab = tab;
+    this.renderTraining();
+  }
+
+  selectTrainingItem(kind, id) {
+    const state = this.trainingState;
+    if (kind === 'weapon') {
+      if (!WEAPONS[id] || state.weaponId === id) return;
+      this.app.audio.uiClick();
+      state.weaponId = id;
+    } else if (kind === 'role') {
+      if (!ROLES[id] || state.roleId === id) return;
+      this.app.audio.uiClick();
+      state.roleId = id;
+    } else if (kind === 'trinket') {
+      if (!TRINKETS[id]) return;
+      const list = Array.isArray(state.trinketIds) ? [...state.trinketIds] : [];
+      const idx = list.indexOf(id);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        this.app.audio.uiClick();
+      } else if (list.length >= MAX_TRINKETS_IN_RUN) {
+        this.app.audio.deny?.();
+        return;
+      } else {
+        list.push(id);
+        this.app.audio.uiClick();
+      }
+      state.trinketIds = list;
+    } else if (kind === 'target') {
+      if (!(ZOMBIES[id] || BOSSES[id]) || state.targetId === id) return;
+      this.app.audio.uiClick();
+      state.targetId = id;
+    } else {
+      return;
+    }
+    if (this.training) this.training.setLoadout(state);
+    this.renderTraining();
+  }
+
+  trainingCard({ kind, id, name, meta, iconHtml, lineIcon, selected, badge }) {
+    return `<button class="training-card${selected ? ' selected' : ''}" data-training-kind="${esc(kind)}" data-training-id="${esc(id)}" type="button" aria-pressed="${selected ? 'true' : 'false'}">
+      <span class="training-card-icon ${lineIcon ? 'line' : 'fill'}">${iconHtml}</span>
+      <span class="training-card-body">
+        <span class="training-card-name">${esc(name)}${badge ? ` <em>${esc(badge)}</em>` : ''}</span>
+        <small>${esc(meta)}</small>
+      </span>
+      ${selected ? '<span class="training-card-check" aria-hidden="true">✓</span>' : ''}
+    </button>`;
+  }
+
+  trainingListHtml() {
+    const state = this.trainingState;
+    if (this.trainingTab === 'role') {
+      return ROLE_ORDER.map((id) => {
+        const role = ROLES[id];
+        if (!role) return '';
+        return this.trainingCard({
+          kind: 'role',
+          id,
+          name: role.name,
+          meta: role.desc,
+          iconHtml: iconSvg(TRAINING_ROLE_ICONS[id] || 'shield'),
+          selected: state.roleId === id,
+        });
+      }).join('');
+    }
+    if (this.trainingTab === 'trinket') {
+      return Object.keys(TRINKETS)
+        .map((id) => {
+          const tr = TRINKETS[id];
+          if (!tr) return '';
+          return this.trainingCard({
+            kind: 'trinket',
+            id,
+            name: tr.name,
+            meta: tr.desc,
+            iconHtml: iconSvg(TRAINING_TRINKET_ICONS[id] || 'trinket'),
+            selected: state.trinketIds.includes(id),
+            badge: state.trinketIds.includes(id) ? 'EQUIPPED' : '',
+          });
+        })
+        .join('');
+    }
+    if (this.trainingTab === 'target') {
+      const enemyIds = BESTIARY_ORDER.filter((id) => ZOMBIES[id]);
+      const bossIds = Object.keys(BOSSES);
+      return [...enemyIds, ...bossIds]
+        .map((id) => {
+          const isBoss = !!BOSSES[id];
+          const def = isBoss ? BOSSES[id] : ZOMBIES[id];
+          if (!def) return '';
+          const meta = isBoss ? `${def.title || 'Boss'} · HP ${def.hp}` : `HP ${def.hp} · Speed ${def.speed}`;
+          return this.trainingCard({
+            kind: 'target',
+            id,
+            name: def.name,
+            meta,
+            iconHtml: codexIconSvg('enemies', id),
+            lineIcon: true,
+            selected: state.targetId === id,
+            badge: isBoss ? 'BOSS' : 'ENEMY',
+          });
+        })
+        .join('');
+    }
+    const baseIds = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].isVariant);
+    const variantIds = WEAPON_VARIANT_ORDER.filter((id) => WEAPONS[id]);
+    return [...baseIds, ...variantIds]
+      .map((id) => {
+        const w = WEAPONS[id];
+        if (!w) return '';
+        const meta =
+          w.class === 'melee'
+            ? `Melee · DMG ${w.dmg} · Range ${w.range}`
+            : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
+        return this.trainingCard({
+          kind: 'weapon',
+          id,
+          name: w.name,
+          meta,
+          iconHtml: iconSvg(w.icon),
+          selected: state.weaponId === id,
+          badge: w.isVariant ? 'CRAFTED' : '',
+        });
+      })
+      .join('');
+  }
+
+  trainingLoadoutHtml() {
+    const state = this.trainingState;
+    const w = WEAPONS[state.weaponId] || WEAPONS.battleaxe_pistol;
+    const role = ROLES[state.roleId] || ROLES.assault;
+    const targetDef = BOSSES[state.targetId] || ZOMBIES[state.targetId] || ZOMBIES.classic;
+    const isBoss = !!BOSSES[state.targetId];
+    const trinketNames = state.trinketIds.map((id) => TRINKETS[id]?.name).filter(Boolean);
+    const weaponMeta =
+      w.class === 'melee'
+        ? `Melee · DMG ${w.dmg} · Range ${w.range}`
+        : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
+    const targetMeta = isBoss ? `${targetDef.title || 'Boss'} · HP ${targetDef.hp}` : `Enemy · HP ${targetDef.hp}`;
+    return `<div class="training-loadout-row">
+        <span>Weapon</span>
+        <b>${esc(w.name)}${w.isVariant ? ' <em>CRAFTED</em>' : ''}</b>
+        <small>${esc(weaponMeta)}</small>
+      </div>
+      <div class="training-loadout-row">
+        <span>Role</span>
+        <b>${esc(role.name)}</b>
+        <small>${esc(role.desc)}</small>
+      </div>
+      <div class="training-loadout-row">
+        <span>Trinkets</span>
+        <b>${esc(trinketNames.length ? trinketNames.join(', ') : 'None')}</b>
+        <small>${esc(`${state.trinketIds.length} / ${MAX_TRINKETS_IN_RUN} equipped`)}</small>
+      </div>
+      <div class="training-loadout-row">
+        <span>Target</span>
+        <b>${esc(targetDef.name)}</b>
+        <small>${esc(targetMeta)}</small>
+      </div>`;
+  }
+
+  renderTraining() {
+    const state = this.trainingState;
+    if (!WEAPONS[state.weaponId]) state.weaponId = 'battleaxe_pistol';
+    if (!ROLES[state.roleId]) state.roleId = 'assault';
+    state.trinketIds = (Array.isArray(state.trinketIds) ? state.trinketIds : [])
+      .filter((id) => TRINKETS[id])
+      .slice(0, MAX_TRINKETS_IN_RUN);
+    if (!ZOMBIES[state.targetId] && !BOSSES[state.targetId]) state.targetId = 'classic';
+    if (!TRAINING_TABS.includes(this.trainingTab)) this.trainingTab = 'weapon';
+
+    $id('training-tabs')
+      .querySelectorAll('[data-training-tab]')
+      .forEach((btn) => {
+        const active = btn.dataset.trainingTab === this.trainingTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    const notes = {
+      weapon: 'Any weapon is unlocked here, including all crafted variants.',
+      role: 'Role passive bonuses apply inside the range.',
+      trinket: `Choose up to ${MAX_TRINKETS_IN_RUN} trinkets · ${state.trinketIds.length} / ${MAX_TRINKETS_IN_RUN} selected`,
+      target: 'Pick any enemy or boss as the practice target.',
+    };
+    $id('training-rail-note').textContent = notes[this.trainingTab];
+    $id('training-list').innerHTML = this.trainingListHtml();
+    $id('training-loadout').innerHTML = this.trainingLoadoutHtml();
+  }
+
+  updateTrainingStats(stats) {
+    if (stats) this.trainingStatsCache = stats;
+    const s = stats || this.trainingStatsCache;
+    if (!s) return;
+    const timeText = formatTime(s.timeOnTarget || 0);
+    const dpsText = fmtNum(s.dps || 0);
+    const killsText = fmtNum(s.kills || 0);
+    $id('training-pill-dps').textContent = dpsText;
+    $id('training-pill-kills').textContent = killsText;
+    $id('training-pill-time').textContent = timeText;
+    $id('training-stat-damage').textContent = fmtNum(s.totalDamage || 0);
+    $id('training-stat-dps').textContent = dpsText;
+    $id('training-stat-kills').textContent = killsText;
+    $id('training-stat-time').textContent = timeText;
+    $id('training-stat-hits').textContent = fmtNum(s.hits || 0);
+    $id('training-stat-accuracy').textContent =
+      s.shotsFired > 0 ? `${Math.round(clamp(s.accuracy || 0, 0, 1) * 100)}%` : '—';
   }
 
   // ================= Results =================

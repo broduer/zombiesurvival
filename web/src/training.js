@@ -1,0 +1,1085 @@
+// Solo Training Range: standalone live-fire sandbox with practice targets.
+
+import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, MAX_TRINKETS_IN_RUN } from './config.js';
+import { clamp, angleDiff, rand, dist2 } from './utils.js';
+import { Renderer } from './render.js';
+
+const ARENA_W = 520;
+const ARENA_H = 325;
+const PLAYER_START = { x: 145, y: 162 };
+const TARGET_START = { x: 375, y: 162 };
+const MELEE_GAP = 36;
+const PLAYER_RADIUS = 12;
+const BASE_MOVE_SPEED = 190;
+const RESPAWN_DELAY = 1.25;
+const MAX_FLOATERS = 42;
+const MAX_PARTICLES = 180;
+
+export class TrainingRange {
+  constructor(canvas, opts = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.audio = opts.audio || null;
+    this.onStats = opts.onStats || (() => {});
+    this.drawTools = Object.create(Renderer.prototype);
+    this.drawGame = { time: 0, coop: false };
+
+    this.running = false;
+    this.raf = 0;
+    this.lastTs = 0;
+    this.time = 0;
+    this.cssW = 0;
+    this.cssH = 0;
+    this.dpr = 1;
+    this.scale = 1;
+    this.offsetX = 0;
+    this.offsetY = 0;
+
+    this.state = {
+      weaponId: 'battleaxe_pistol',
+      roleId: 'assault',
+      trinketIds: [],
+      targetId: 'classic',
+    };
+    this.weapon = WEAPONS.battleaxe_pistol;
+    this.role = ROLES.assault;
+    this.trinkets = [];
+    this.mult = { dmgMul: 1, speedMul: 1, reloadMul: 1, attackSpeedMul: 1 };
+
+    this.keys = new Set();
+    this.pointer = { x: TARGET_START.x, y: TARGET_START.y, down: false, active: false, id: null };
+    this.triggerQueued = false;
+
+    this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
+    this.floating = [];
+    this.particles = [];
+    this.bullets = [];
+    this.slashes = [];
+    this.muzzle = null;
+    this.deadTimer = 0;
+    this.hitFlash = 0;
+    this.recoil = 0;
+    this.shake = 0;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.reloadTotal = 0;
+    this.clip = 0;
+    this.attackCd = 0;
+    this._lastStatsEmit = 0;
+
+    this.target = null;
+    this.human = null;
+    this._initHuman();
+    this._bindEvents();
+    this._applyLoadout();
+    this.resetSession();
+  }
+
+  // ---------- Setup & lifecycle ----------
+  _initHuman() {
+    this.human = {
+      isPlayer: true,
+      playerIndex: 0,
+      name: 'You',
+      x: PLAYER_START.x,
+      y: PLAYER_START.y,
+      radius: PLAYER_RADIUS,
+      seed: 0.7,
+      jacketColor: '#d9a441',
+      aimAngle: 0,
+      moving: false,
+      walkPhase: 0,
+      swingAnim: 0,
+      swingDur: 0.2,
+      activeSlot: 'melee',
+      gun: null,
+      melee: WEAPONS.crowbar,
+      weapons: { melee: 'crowbar', gun: null },
+    };
+  }
+
+  _bindEvents() {
+    this._onPointerDown = (e) => {
+      if (!this.running) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      this.pointer.id = e.pointerId;
+      this._updatePointerFromEvent(e);
+      this.pointer.down = true;
+      this.triggerQueued = true;
+      try {
+        this.canvas.setPointerCapture?.(e.pointerId);
+      } catch (err) {
+        /* ignore */
+      }
+      this.audio?.ensure?.();
+    };
+    this._onPointerMove = (e) => {
+      if (!this.running) return;
+      if (this.pointer.down && this.pointer.id != null && e.pointerId !== this.pointer.id) return;
+      this._updatePointerFromEvent(e);
+    };
+    this._onPointerUp = (e) => {
+      if (this.pointer.id != null && e.pointerId !== this.pointer.id) return;
+      this.pointer.down = false;
+      this.pointer.id = null;
+      try {
+        this.canvas.releasePointerCapture?.(e.pointerId);
+      } catch (err) {
+        /* ignore */
+      }
+    };
+    this._onPointerLeave = (e) => {
+      if (e.pointerType === 'mouse' && !this.pointer.down) this.pointer.active = false;
+    };
+    this._onContextMenu = (e) => e.preventDefault();
+    this._onKeyDown = (e) => {
+      if (!this.running) return;
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const tracked = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyR'];
+      if (!tracked.includes(e.code)) return;
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      this.keys.add(e.code);
+      if (e.code === 'KeyR' && !e.repeat) this._startReload();
+    };
+    this._onKeyUp = (e) => {
+      this.keys.delete(e.code);
+    };
+    this._onBlur = () => {
+      this.keys.clear();
+      this.pointer.down = false;
+      this.pointer.id = null;
+      this.triggerQueued = false;
+    };
+    this.canvas.addEventListener('pointerdown', this._onPointerDown, { passive: false });
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('pointercancel', this._onPointerUp);
+    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
+    this.canvas.addEventListener('contextmenu', this._onContextMenu);
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+  }
+
+  _updatePointerFromEvent(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const wx = (sx - this.offsetX) / (this.scale || 1);
+    const wy = (sy - this.offsetY) / (this.scale || 1);
+    this.pointer.x = clamp(wx, 0, ARENA_W);
+    this.pointer.y = clamp(wy, 0, ARENA_H);
+    this.pointer.active = true;
+  }
+
+  start() {
+    if (this.running) return;
+    this.resize();
+    this.lastTs = 0;
+    this.running = true;
+    this._emitStats(true);
+    this.raf = requestAnimationFrame(this._frame);
+  }
+
+  stop() {
+    this.running = false;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.keys.clear();
+    this.pointer.down = false;
+    this.pointer.id = null;
+    this.triggerQueued = false;
+  }
+
+  destroy() {
+    this.stop();
+    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('pointermove', this._onPointerMove);
+    this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    this.canvas.removeEventListener('pointercancel', this._onPointerUp);
+    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
+    this.canvas.removeEventListener('contextmenu', this._onContextMenu);
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+  }
+
+  resize() {
+    const w = Math.max(1, this.canvas.clientWidth || 1);
+    const h = Math.max(1, this.canvas.clientHeight || 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cssW = w;
+    this.cssH = h;
+    this.dpr = dpr;
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (this.canvas.width !== pw) this.canvas.width = pw;
+    if (this.canvas.height !== ph) this.canvas.height = ph;
+    const fit = Math.min(w / ARENA_W, h / ARENA_H);
+    this.scale = Math.max(0.05, fit);
+    this.offsetX = (w - ARENA_W * this.scale) / 2;
+    this.offsetY = (h - ARENA_H * this.scale) / 2;
+  }
+
+  // ---------- Loadout & session controls ----------
+  setLoadout(next = {}, opts = {}) {
+    const reset = opts.reset !== false;
+    let changed = false;
+    const weaponId = WEAPONS[next.weaponId] ? next.weaponId : this.state.weaponId;
+    const roleId = ROLES[next.roleId] ? next.roleId : this.state.roleId;
+    const targetId = BOSSES[next.targetId] || ZOMBIES[next.targetId] ? next.targetId : this.state.targetId;
+    const trinketIds = (Array.isArray(next.trinketIds) ? next.trinketIds : this.state.trinketIds)
+      .filter((id) => TRINKETS[id])
+      .slice(0, MAX_TRINKETS_IN_RUN);
+    if (
+      weaponId !== this.state.weaponId ||
+      roleId !== this.state.roleId ||
+      targetId !== this.state.targetId ||
+      trinketIds.join('|') !== this.state.trinketIds.join('|')
+    ) {
+      changed = true;
+    }
+    this.state = { weaponId, roleId, trinketIds, targetId };
+    this._applyLoadout();
+    if (reset || changed) this.resetSession();
+  }
+
+  _applyLoadout() {
+    this.weapon = WEAPONS[this.state.weaponId] || WEAPONS.crowbar;
+    this.role = ROLES[this.state.roleId] || ROLES.assault;
+    this.trinkets = this.state.trinketIds.map((id) => TRINKETS[id]).filter(Boolean);
+    const mult = { dmgMul: 1, speedMul: 1, reloadMul: 1, attackSpeedMul: 1 };
+    const applyEffects = (effects) => {
+      if (!effects) return;
+      if (effects.dmgMul) mult.dmgMul *= effects.dmgMul;
+      if (effects.speedMul) mult.speedMul *= effects.speedMul;
+      if (effects.reloadMul) mult.reloadMul *= effects.reloadMul;
+      if (effects.attackSpeedMul) mult.attackSpeedMul *= effects.attackSpeedMul;
+    };
+    applyEffects(this.role.effects);
+    for (const tr of this.trinkets) applyEffects(tr.effects);
+    this.mult = mult;
+
+    const h = this.human;
+    const isGun = this.weapon.class === 'gun';
+    h.activeSlot = isGun ? 'gun' : 'melee';
+    h.gun = isGun ? { def: this.weapon, clip: this.weapon.clip || 1 } : null;
+    h.melee = isGun ? WEAPONS.crowbar : this.weapon;
+    h.weapons = { melee: isGun ? 'crowbar' : this.weapon.id, gun: isGun ? this.weapon.id : null };
+    h.swingAnim = 0;
+    h.swingDur = 0.2;
+    this.clip = isGun ? this.weapon.clip || 1 : 0;
+    if (h.gun) h.gun.clip = this.clip;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.reloadTotal = 0;
+    this.attackCd = 0;
+  }
+
+  resetSession() {
+    this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
+    this._clearTransient();
+    this._spawnTarget();
+    this._resetPlayer();
+    this._emitStats(true);
+  }
+
+  _resetPlayer() {
+    const h = this.human;
+    const isMelee = this.weapon.class === 'melee';
+    h.x = isMelee && this.target ? this.target.x - MELEE_GAP : PLAYER_START.x;
+    h.y = TARGET_START.y;
+    h.moving = false;
+    h.walkPhase = 0;
+    h.swingAnim = 0;
+    h.reloading = false;
+    this.reloading = false;
+    this.reloadTimer = 0;
+    this.attackCd = 0;
+    this.clip = this.weapon.class === 'gun' ? this.weapon.clip || 1 : 0;
+    if (h.gun) h.gun.clip = this.clip;
+    const aimX = this.target ? this.target.x : TARGET_START.x;
+    const aimY = this.target ? this.target.y : TARGET_START.y;
+    h.aimAngle = Math.atan2(aimY - h.y, aimX - h.x);
+    this.pointer.x = aimX;
+    this.pointer.y = aimY;
+    this.pointer.active = false;
+    this.pointer.down = false;
+    this.pointer.id = null;
+    this.triggerQueued = false;
+  }
+
+  _spawnTarget() {
+    const isBoss = !!BOSSES[this.state.targetId];
+    const def = isBoss ? BOSSES[this.state.targetId] : ZOMBIES[this.state.targetId];
+    if (!def) {
+      this.target = null;
+      return;
+    }
+    const hpMax = Math.max(1, Number(def.hp) || 100);
+    this.target = {
+      id: this.state.targetId,
+      def,
+      isBoss,
+      bossType: isBoss ? def.id : null,
+      name: def.name,
+      x: TARGET_START.x,
+      y: TARGET_START.y,
+      radius: def.radius || 14,
+      hp: hpMax,
+      hpMax,
+      angle: Math.PI,
+      seed: Math.random() * 10,
+      hitFlash: 0,
+      moving: false,
+      walkPhase: 0,
+      slowTimer: 0,
+      rootTimer: 0,
+      slowed: 0,
+      attackCd: 0,
+      lungeCd: 1,
+      lungeTimer: 0,
+      specialCd: 3,
+      summonCd: 4,
+      windup: 0,
+      windupType: null,
+      telegraph: 0,
+      telegraphR: 0,
+      isPlayerZombie: false,
+      hideHealthBar: true,
+      dead: false,
+      spawnT: 0,
+      killPoints: def.killPoints || 2,
+    };
+    this.deadTimer = 0;
+    if (this.human) this.target.angle = Math.atan2(this.human.y - this.target.y, this.human.x - this.target.x);
+  }
+
+  resetTarget() {
+    this._clearTransient();
+    if (!this.target || this.target.dead) {
+      this._spawnTarget();
+      if (this.weapon.class === 'melee') this._resetPlayer();
+    } else {
+      this.target.hp = this.target.hpMax;
+      this.target.hitFlash = 0;
+      this.deadTimer = 0;
+    }
+    this._emitStats(true);
+  }
+
+  respawnTarget() {
+    this._clearTransient();
+    this._spawnTarget();
+    if (this.weapon.class === 'melee') this._resetPlayer();
+    this._emitStats(true);
+  }
+
+  resetStats() {
+    this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
+    this.bullets.length = 0;
+    this.floating.length = 0;
+    this.slashes.length = 0;
+    this.muzzle = null;
+    this.shake = 0;
+    this.recoil = 0;
+    this._emitStats(true);
+  }
+
+  _clearTransient() {
+    this.bullets.length = 0;
+    this.floating.length = 0;
+    this.particles.length = 0;
+    this.slashes.length = 0;
+    this.muzzle = null;
+    this.deadTimer = 0;
+    this.hitFlash = 0;
+    this.shake = 0;
+    this.recoil = 0;
+  }
+
+  _emitStats(force = false) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!force && now - this._lastStatsEmit < 60) return;
+    this._lastStatsEmit = now;
+    const accuracy = this.stats.shotsFired > 0 ? this.stats.hits / this.stats.shotsFired : 0;
+    const dps = this.stats.timeOnTarget > 0 ? this.stats.totalDamage / Math.max(0.1, this.stats.timeOnTarget) : 0;
+    this.onStats({
+      totalDamage: Math.round(this.stats.totalDamage),
+      dps: Math.round(dps),
+      kills: this.stats.kills,
+      timeOnTarget: this.stats.timeOnTarget,
+      hits: this.stats.hits,
+      shotsFired: this.stats.shotsFired,
+      accuracy,
+      targetHp: this.target ? Math.max(0, Math.ceil(this.target.hp)) : 0,
+      targetHpMax: this.target ? this.target.hpMax : 0,
+      targetName: this.target?.name || '',
+      targetDead: !!(this.target && this.target.dead),
+      respawnIn: Math.max(0, this.deadTimer),
+      clip: this.clip,
+      clipSize: this.weapon.class === 'gun' ? this.weapon.clip || 0 : 0,
+      reloading: this.reloading,
+    });
+  }
+
+  // ---------- Simulation ----------
+  _frame = (ts) => {
+    if (!this.running) return;
+    this.raf = requestAnimationFrame(this._frame);
+    if (this.canvas.clientWidth !== this.cssW || this.canvas.clientHeight !== this.cssH) this.resize();
+    if (!this.lastTs) this.lastTs = ts;
+    let dt = (ts - this.lastTs) / 1000;
+    this.lastTs = ts;
+    if (!Number.isFinite(dt) || dt <= 0) dt = 0.016;
+    if (dt > 0.05) dt = 0.05;
+    this.time += dt;
+    this.drawGame.time = this.time;
+    this._update(dt);
+    this._draw();
+    this._emitStats();
+  };
+
+  _update(dt) {
+    const h = this.human;
+    this.attackCd = Math.max(0, this.attackCd - dt);
+    h.swingAnim = Math.max(0, h.swingAnim - dt);
+    if (this.target) this.target.hitFlash = Math.max(0, this.target.hitFlash - dt);
+    this.hitFlash = Math.max(0, this.hitFlash - dt);
+    this.recoil = Math.max(0, this.recoil - dt * 7);
+    this.shake = Math.max(0, this.shake - dt * 24);
+    if (this.muzzle) {
+      this.muzzle.life -= dt;
+      if (this.muzzle.life <= 0) this.muzzle = null;
+    }
+    if (this.target && this.target.dead) {
+      this.deadTimer -= dt;
+      if (this.deadTimer <= 0) this._spawnTarget();
+    }
+
+    // Movement
+    const moveX =
+      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const moveY =
+      (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0) -
+      (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0);
+    const moveLen = Math.hypot(moveX, moveY);
+    if (moveLen > 0) {
+      const sp = BASE_MOVE_SPEED * this.mult.speedMul;
+      h.x += (moveX / moveLen) * sp * dt;
+      h.y += (moveY / moveLen) * sp * dt;
+      h.moving = true;
+      h.walkPhase += dt * 9;
+    } else {
+      h.moving = false;
+    }
+    h.x = clamp(h.x, 34, ARENA_W - 34);
+    h.y = clamp(h.y, 34, ARENA_H - 34);
+    if (this.target && !this.target.dead) {
+      const minD = h.radius + this.target.radius - 2;
+      const dx = h.x - this.target.x;
+      const dy = h.y - this.target.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 0.001 && d2 < minD * minD) {
+        const d = Math.sqrt(d2);
+        const push = (minD - d) * 0.5;
+        h.x += (dx / d) * push;
+        h.y += (dy / d) * push;
+      }
+      this.target.angle = Math.atan2(h.y - this.target.y, h.x - this.target.x);
+      this.stats.timeOnTarget += dt;
+    }
+
+    // Aim toward the pointer or default target position
+    const aimX = this.pointer.x;
+    const aimY = this.pointer.y;
+    h.aimAngle = Math.atan2(aimY - h.y, aimX - h.x);
+
+    // Reload
+    if (this.reloading) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) {
+        this.reloading = false;
+        this.reloadTimer = 0;
+        this.clip = this.weapon.clip || 1;
+        if (h.gun) h.gun.clip = this.clip;
+      }
+    }
+
+    // Attack input
+    const trigger = this.pointer.down || this.keys.has('Space') || this.triggerQueued;
+    if (trigger) {
+      if (this.weapon.class === 'melee') {
+        if (this.attackCd <= 0) this._doMeleeAttack();
+      } else if (!this.reloading) {
+        if (this.clip <= 0) this._startReload();
+        else if (this.attackCd <= 0) this._fireGun();
+      }
+    }
+    this.triggerQueued = false;
+
+    // Bullets
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      if (b.x < 8 || b.x > ARENA_W - 8 || b.y < 8 || b.y > ARENA_H - 8 || b.life <= 0) {
+        this.bullets.splice(i, 1);
+        continue;
+      }
+      if (this.target && !this.target.dead) {
+        const rr = this.target.radius + b.radius;
+        if (dist2(b.x, b.y, this.target.x, this.target.y) <= rr * rr) {
+          this.stats.hits += 1;
+          let dmg = b.dmg;
+          if (b.explosive) dmg += b.explosive.dmg || 0;
+          this._applyDamage(dmg, b);
+          if (b.explosive) this._spawnExplosion(b.x, b.y, b.explosive.radius || 60);
+          else this._spawnHitParticles(b.x, b.y, Math.atan2(b.vy, b.vx), b.bolt ? '#bfe9ff' : '#ffd58a');
+          this.bullets.splice(i, 1);
+        }
+      }
+    }
+
+    // Floating damage numbers
+    for (let i = this.floating.length - 1; i >= 0; i--) {
+      const f = this.floating[i];
+      f.life -= dt;
+      f.y += f.vy * dt;
+      f.vy += 34 * dt;
+      if (f.life <= 0) this.floating.splice(i, 1);
+    }
+    // Particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-3.2 * dt);
+      p.vy *= Math.exp(-3.2 * dt);
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    // Slash arcs
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      const s = this.slashes[i];
+      s.life -= dt;
+      if (s.life <= 0) this.slashes.splice(i, 1);
+    }
+  }
+
+  _doMeleeAttack() {
+    const h = this.human;
+    const def = this.weapon;
+    const speedMul = this.mult.attackSpeedMul || 1;
+    this.attackCd = Math.max(0.05, (def.delay || 0.5) / speedMul);
+    h.swingDur = 0.2;
+    h.swingAnim = 0.2;
+    this.stats.shotsFired += 1;
+    this.audio?.melee?.(def.sfx === 'heavy' ? 'heavy' : 'light');
+    this.slashes.push({
+      x: h.x,
+      y: h.y,
+      angle: h.aimAngle,
+      range: def.range || 46,
+      arc: def.arc || 1.5,
+      life: 0.16,
+      maxLife: 0.16,
+      heavy: def.sfx === 'heavy',
+    });
+    if (!this.target || this.target.dead) return;
+    const dx = this.target.x - h.x;
+    const dy = this.target.y - h.y;
+    const d = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    if (d > (def.range || 46) + this.target.radius) return;
+    if (Math.abs(angleDiff(ang, h.aimAngle)) > (def.arc || 1.5) / 2 + 0.12) return;
+    let dmg = (def.dmg || 10) * this.mult.dmgMul;
+    if (def.headcrabMul && this.state.targetId === 'headcrab') dmg *= def.headcrabMul;
+    if (def.executeBonus && this.target.hp / this.target.hpMax < 0.35) dmg *= def.executeBonus;
+    this.stats.hits += 1;
+    this._applyDamage(dmg, { vx: dx, vy: dy, melee: true });
+    this._spawnHitParticles(this.target.x - Math.cos(ang) * 6, this.target.y - Math.sin(ang) * 6, ang, '#ffbfa0');
+    this.audio?.meleeHit?.();
+    this.shake = Math.min(10, this.shake + (def.sfx === 'heavy' ? 3 : 1.2));
+  }
+
+  _fireGun() {
+    const h = this.human;
+    const def = this.weapon;
+    const pellets = Math.max(1, def.pellets || 1);
+    this.clip = Math.max(0, this.clip - 1);
+    if (h.gun) h.gun.clip = this.clip;
+    const delay = Math.max(0.05, (def.delay || 0.2) / (this.mult.attackSpeedMul || 1));
+    this.attackCd = delay;
+    h.swingAnim = Math.min(0.14, delay * 0.7);
+    h.swingDur = Math.max(0.05, h.swingAnim);
+    const originX = h.x + Math.cos(h.aimAngle) * 16;
+    const originY = h.y + Math.sin(h.aimAngle) * 16;
+    let baseDmg = (def.dmg || 10) * this.mult.dmgMul;
+    if (def.eraseBonus) {
+      const clipMax = def.clip || 1;
+      const missing = clipMax - this.clip;
+      baseDmg += (def.eraseBonus * missing) / clipMax;
+    }
+    for (let n = 0; n < pellets; n++) {
+      const spreadRad = ((def.spread ?? 2) * Math.PI) / 180;
+      const a = h.aimAngle + (Math.random() - 0.5) * 2 * spreadRad;
+      const speed = def.speed || 900;
+      const range = def.range || 620;
+      this.bullets.push({
+        x: originX,
+        y: originY,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        dmg: baseDmg,
+        life: range / speed,
+        radius: def.projectile === 'bolt' ? 4 : 2.2,
+        bolt: def.projectile === 'bolt',
+        explosive: def.explosive || null,
+        seed: Math.random() * 10,
+      });
+    }
+    this.stats.shotsFired += pellets;
+    this.muzzle = {
+      x: originX,
+      y: originY,
+      angle: h.aimAngle,
+      life: 0.06,
+      maxLife: 0.06,
+      size: def.sfx === 'shotgun' ? 22 : def.sfx === 'heavyPistol' ? 19 : 14,
+    };
+    this.audio?.shoot?.(def.sfx || 'pistol');
+    this.shake = Math.min(10, this.shake + (def.sfx === 'shotgun' ? 3.2 : def.sfx === 'heavyPistol' ? 2.4 : 0.8));
+    if (this.clip <= 0) this._startReload();
+  }
+
+  _startReload() {
+    if (this.weapon.class !== 'gun') return;
+    if (this.reloading) return;
+    if (this.clip >= (this.weapon.clip || 1)) return;
+    this.reloading = true;
+    this.reloadTotal = Math.max(0.15, (this.weapon.reload || 1) * this.mult.reloadMul);
+    this.reloadTimer = this.reloadTotal;
+    this.audio?.reload?.();
+  }
+
+  _applyDamage(dmg, source = {}) {
+    const t = this.target;
+    if (!t || t.dead) return;
+    const amount = Math.max(0, Number(dmg) || 0);
+    if (amount <= 0) return;
+    t.hp -= amount;
+    t.hitFlash = 0.12;
+    this.stats.totalDamage += amount;
+    const angle = Math.atan2(source?.vy || 0, source?.vx || 0);
+    const ox = source?.melee ? Math.cos(angle) * 10 : rand(-10, 10);
+    const oy = source?.melee ? Math.sin(angle) * 10 : rand(-8, 8);
+    this._addFloater(t.x + ox, t.y - t.radius - 6 + oy, `${Math.round(amount)}`, source?.melee ? '#ffd08a' : '#fff1c6');
+    if (t.hp <= 0) this._killTarget();
+  }
+
+  _killTarget() {
+    const t = this.target;
+    if (!t || t.dead) return;
+    t.dead = true;
+    t.hp = 0;
+    this.stats.kills += 1;
+    this.deadTimer = RESPAWN_DELAY;
+    this._addFloater(t.x, t.y - t.radius - 22, 'KILL', '#ffd678', true);
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(30, 150);
+      this.particles.push({
+        x: t.x,
+        y: t.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: rand(0.25, 0.55),
+        maxLife: 0.55,
+        size: rand(1.6, 3.4),
+        color: i % 3 === 0 ? '#ffd678' : '#8f2a2a',
+      });
+    }
+    this.audio?.zombieDie?.(t.def?.id || 'classic');
+    this.shake = Math.min(14, this.shake + 4);
+    this._emitStats(true);
+  }
+
+  _spawnHitParticles(x, y, angle, color = '#ffd58a') {
+    for (let i = 0; i < 5; i++) {
+      const a = angle + Math.PI + rand(-1.1, 1.1);
+      const sp = rand(30, 120);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: rand(0.16, 0.34),
+        maxLife: 0.34,
+        size: rand(1.2, 2.6),
+        color: color,
+      });
+    }
+  }
+
+  _spawnExplosion(x, y, radius) {
+    this.shake = Math.min(14, this.shake + 4);
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(40, 180);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: rand(0.2, 0.45),
+        maxLife: 0.45,
+        size: rand(1.6, 3.6),
+        color: i % 2 === 0 ? '#ffd678' : '#ff8a45',
+      });
+    }
+    this.floating.push({
+      x,
+      y: y - 8,
+      vy: -34,
+      life: 0.45,
+      maxLife: 0.45,
+      text: 'BLAST',
+      color: '#ffb066',
+      bold: true,
+    });
+    if (this.floating.length > MAX_FLOATERS) this.floating.splice(0, this.floating.length - MAX_FLOATERS);
+  }
+
+  _addFloater(x, y, text, color, bold = false) {
+    this.floating.push({ x, y, vy: -42, life: 0.75, maxLife: 0.75, text, color, bold });
+    if (this.floating.length > MAX_FLOATERS) this.floating.splice(0, this.floating.length - MAX_FLOATERS);
+  }
+
+  // ---------- Rendering ----------
+  _toScreen(wx, wy) {
+    return { x: this.offsetX + wx * this.scale, y: this.offsetY + wy * this.scale };
+  }
+
+  _draw() {
+    const ctx = this.ctx;
+    const dpr = this.dpr;
+    const w = this.cssW;
+    const h = this.cssH;
+    if (!w || !h) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    // Dark backdrop behind the range
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#08090c');
+    bg.addColorStop(1, '#0b0c10');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const shakeX = this.shake > 0.05 ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = this.shake > 0.05 ? (Math.random() - 0.5) * this.shake : 0;
+
+    // World-space scene
+    ctx.save();
+    ctx.translate(this.offsetX + shakeX, this.offsetY + shakeY);
+    ctx.scale(this.scale, this.scale);
+    const tools = this.drawTools;
+    tools.roundRect(ctx, 0, 0, ARENA_W, ARENA_H, 18);
+    ctx.clip();
+    const floor = ctx.createLinearGradient(0, 0, 0, ARENA_H);
+    floor.addColorStop(0, '#111419');
+    floor.addColorStop(0.5, '#17151a');
+    floor.addColorStop(1, '#0c0e12');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+    // subtle tile grid
+    ctx.strokeStyle = 'rgba(240, 181, 65, 0.055)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= ARENA_W; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, ARENA_H);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= ARENA_H; y += 48) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(ARENA_W, y);
+      ctx.stroke();
+    }
+    // firing lane and range ticks
+    ctx.strokeStyle = 'rgba(240, 181, 65, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([12, 12]);
+    ctx.beginPath();
+    ctx.moveTo(90, TARGET_START.y);
+    ctx.lineTo(ARENA_W - 70, TARGET_START.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(240, 181, 65, 0.09)';
+    ctx.lineWidth = 1;
+    for (let x = 120; x <= ARENA_W - 100; x += 60) {
+      ctx.beginPath();
+      ctx.moveTo(x, TARGET_START.y - 8);
+      ctx.lineTo(x, TARGET_START.y + 8);
+      ctx.stroke();
+    }
+    // target platform rings
+    if (this.target) {
+      const t = this.target;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.2 + t.seed);
+      ctx.save();
+      ctx.strokeStyle = `rgba(240, 181, 65, ${0.12 + pulse * 0.08})`;
+      ctx.lineWidth = 2;
+      for (let r = 34; r <= 76; r += 21) {
+        ctx.beginPath();
+        ctx.arc(TARGET_START.x, TARGET_START.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(240, 181, 65, 0.2)';
+      ctx.beginPath();
+      ctx.moveTo(TARGET_START.x - 84, TARGET_START.y);
+      ctx.lineTo(TARGET_START.x + 84, TARGET_START.y);
+      ctx.moveTo(TARGET_START.x, TARGET_START.y - 84);
+      ctx.lineTo(TARGET_START.x, TARGET_START.y + 84);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // shadows
+    const drawShadow = (x, y, rx, ry) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y + 6, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    if (this.target && !this.target.dead) drawShadow(this.target.x, this.target.y, this.target.radius * 1.25, this.target.radius * 0.8);
+    drawShadow(this.human.x, this.human.y, 14, 9);
+    // target
+    if (this.target && !this.target.dead) {
+      this.drawTools.drawZombie(ctx, this.target, this.drawGame);
+    }
+    // player
+    this.drawTools.drawHuman(ctx, this.human, this.drawGame);
+
+    // slash arcs
+    for (const s of this.slashes) {
+      const k = clamp(s.life / s.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + k * 0.55;
+      ctx.strokeStyle = s.heavy ? '#ffd27a' : '#fff0c2';
+      ctx.lineWidth = s.heavy ? 6 : 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.range * 0.82, s.angle - s.arc / 2, s.angle + s.arc / 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // bullets
+    for (const b of this.bullets) {
+      const len = b.bolt ? 16 : 10;
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      const dx = b.vx / sp;
+      const dy = b.vy / sp;
+      ctx.save();
+      ctx.strokeStyle = b.bolt ? 'rgba(191,233,255,0.95)' : 'rgba(255,232,170,0.9)';
+      ctx.lineWidth = b.bolt ? 2.4 : 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x - dx * len, b.y - dy * len);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // muzzle flash
+    if (this.muzzle && this.muzzle.life > 0) {
+      const k = clamp(this.muzzle.life / this.muzzle.maxLife, 0, 1);
+      ctx.save();
+      ctx.translate(this.muzzle.x, this.muzzle.y);
+      ctx.rotate(this.muzzle.angle);
+      ctx.globalAlpha = 0.55 + k * 0.45;
+      ctx.fillStyle = '#ffd58a';
+      ctx.beginPath();
+      ctx.moveTo(0, -this.muzzle.size * 0.28);
+      ctx.lineTo(this.muzzle.size, 0);
+      ctx.lineTo(0, this.muzzle.size * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    // particles
+    for (const p of this.particles) {
+      const k = clamp(p.life / p.maxLife, 0, 1);
+      ctx.globalAlpha = k;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+    // gold corners
+    ctx.strokeStyle = 'rgba(240, 181, 65, 0.5)';
+    ctx.lineWidth = 3;
+    const corner = 26;
+    for (const [cx, cy, sx, sy] of [
+      [10, 10, 1, 1],
+      [ARENA_W - 10, 10, -1, 1],
+      [10, ARENA_H - 10, 1, -1],
+      [ARENA_W - 10, ARENA_H - 10, -1, -1],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * corner, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + sy * corner);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Screen-space overlays (text, target bar, reticle, floating numbers)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this._drawOverlays(ctx, w, h);
+  }
+
+  _drawOverlays(ctx, w, h) {
+    const t = this.target;
+    const tools = this.drawTools;
+    if (t && !t.dead) {
+      const sp = this._toScreen(t.x, t.y);
+      const bw = t.isBoss ? 126 : 94;
+      const bh = 6;
+      const by = sp.y - t.radius * this.scale - (t.isBoss ? 34 : 26);
+      const bx = sp.x - bw / 2;
+      // Name
+      ctx.save();
+      ctx.font = '700 11px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.78)';
+      ctx.fillStyle = t.isBoss ? '#ffbfa8' : '#ffe3a3';
+      const label = t.isBoss ? `${t.name} · BOSS` : t.name;
+      ctx.strokeText(label, sp.x, by - 6);
+      ctx.fillText(label, sp.x, by - 6);
+      // Health bar
+      if (by > 4) {
+        ctx.fillStyle = 'rgba(0,0,0,0.74)';
+        tools.roundRect(ctx, bx - 1, by - 1, bw + 2, bh + 2, (bh + 2) / 2);
+        ctx.fill();
+        const ratio = clamp(t.hp / t.hpMax, 0, 1);
+        const fill = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+        fill.addColorStop(0, t.isBoss ? '#ff7a4a' : '#e2533c');
+        fill.addColorStop(1, t.isBoss ? '#ffd678' : '#ffb541');
+        ctx.fillStyle = ratio > 0.35 ? fill : '#ffb541';
+        tools.roundRect(ctx, bx, by, Math.max(2, bw * ratio), bh, bh / 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(bx + 2, by + 1, Math.max(0, bw * ratio - 4), 1.4);
+      }
+      ctx.restore();
+    }
+    // Reloading bar above player
+    if (this.reloading) {
+      const hp = this._toScreen(this.human.x, this.human.y);
+      const bw = 68;
+      const bh = 5;
+      const bx = hp.x - bw / 2;
+      const by = hp.y - 30;
+      const k = clamp(1 - this.reloadTimer / Math.max(0.01, this.reloadTotal), 0, 1);
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      tools.roundRect(ctx, bx - 1, by - 1, bw + 2, bh + 2, 4);
+      ctx.fill();
+      ctx.fillStyle = '#7fe3f5';
+      tools.roundRect(ctx, bx, by, Math.max(2, bw * k), bh, 2.5);
+      ctx.fill();
+      ctx.font = '700 9px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#b9f1ff';
+      ctx.fillText('RELOADING', hp.x, by - 5);
+      ctx.restore();
+    }
+    // Target down banner
+    if (t && t.dead) {
+      const cx = this.offsetX + ARENA_W * this.scale * 0.5;
+      const cy = this.offsetY + ARENA_H * this.scale * 0.5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 8, 11, 0.72)';
+      tools.roundRect(ctx, cx - 112, cy - 34, 224, 64, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(240, 181, 65, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '400 25px "Bebas Neue", Impact, "Arial Narrow", sans-serif';
+      ctx.fillStyle = '#ffd678';
+      ctx.fillText('TARGET DOWN', cx, cy - 8);
+      ctx.font = '700 10px "Trebuchet MS", system-ui, sans-serif';
+      ctx.fillStyle = '#cfc9bc';
+      ctx.fillText(`RESPAWNING IN ${Math.max(0, this.deadTimer).toFixed(1)}s`, cx, cy + 15);
+      ctx.restore();
+    }
+    // Floating damage numbers
+    for (const f of this.floating) {
+      const sp = this._toScreen(f.x, f.y);
+      if (sp.x < -20 || sp.x > w + 20 || sp.y < -20 || sp.y > h + 20) continue;
+      const k = clamp(f.life / f.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, k * 1.8);
+      ctx.font = `${f.bold ? '800 16px' : '700 14px'} "Trebuchet MS", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
+      ctx.strokeText(f.text, sp.x, sp.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, sp.x, sp.y);
+      ctx.restore();
+    }
+    // Crosshair
+    if (t || this.pointer.active || this.pointer.down) {
+      const ps = this._toScreen(this.pointer.x, this.pointer.y);
+      if (ps.x >= 0 && ps.x <= w && ps.y >= 0 && ps.y <= h) {
+        ctx.save();
+        ctx.strokeStyle = this.pointer.down ? 'rgba(255, 209, 110, 0.95)' : 'rgba(255, 224, 160, 0.7)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(ps.x, ps.y, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ps.x - 12, ps.y);
+        ctx.lineTo(ps.x - 4, ps.y);
+        ctx.moveTo(ps.x + 4, ps.y);
+        ctx.lineTo(ps.x + 12, ps.y);
+        ctx.moveTo(ps.x, ps.y - 12);
+        ctx.lineTo(ps.x, ps.y - 4);
+        ctx.moveTo(ps.x, ps.y + 4);
+        ctx.lineTo(ps.x, ps.y + 12);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 224, 160, 0.8)';
+        ctx.beginPath();
+        ctx.arc(ps.x, ps.y, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    // Bottom status strip
+    if (this.weapon.class === 'gun') {
+      ctx.save();
+      ctx.font = '700 10px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      // ammo pill in lower-left of the canvas
+      const ammoText = this.reloading ? 'RELOADING' : `AMMO ${this.clip} / ${this.weapon.clip || 0}`;
+      const bx = this.offsetX + 16;
+      const by = this.offsetY + ARENA_H * this.scale - 14;
+      ctx.fillStyle = 'rgba(7, 8, 11, 0.7)';
+      tools.roundRect(ctx, bx - 7, by - 15, 112, 20, 4);
+      ctx.fill();
+      ctx.fillStyle = this.reloading ? '#7fe3f5' : '#ffd678';
+      ctx.fillText(ammoText, bx, by);
+      ctx.restore();
+    }
+  }
+}
