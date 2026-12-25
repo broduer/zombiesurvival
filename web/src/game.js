@@ -108,6 +108,10 @@ const STORM_STRIKE_BARRICADE_DAMAGE = 80;
 const STORM_STRIKE_DAMAGED_BARRICADE_BONUS = 240;
 const COMBO_WINDOW = 3.5;
 const COMBO_MAX_TIER = 5;
+const SUPPLY_RUNNER_POINTS = 30;
+const SUPPLY_RUNNER_BOARDS = 3;
+const SUPPLY_RUNNER_AMMO_FRAC = 0.2;
+const SUPPLY_BUNDLE_PICKUP_LIFE = 35;
 const COMBO_TIER_BONUS = 0.1;
 const MOLOTOV_SPEED = 540;
 const MOLOTOV_MIN_RANGE = 110;
@@ -1909,6 +1913,8 @@ export class Game {
     const options = [];
     for (const def of Object.values(ZOMBIES)) {
       if (def.minWave > this.wave) continue;
+      if (def.maxAlive && this.zombies.filter((z) => !z.dead && z.def?.id === def.id).length >= def.maxAlive) continue;
+      if (def.supplyRunner && (this.mode !== 'survivor' || this.bossRush)) continue;
       const weight = def.weight * (1 + (this.wave - def.minWave) * def.growth);
       options.push({ id: def.id, def, weight, spawnCost: def.spawnCost });
     }
@@ -4523,6 +4529,10 @@ export class Game {
   }
 
   dropLoot(z) {
+    if (z.def?.supplyRunner) {
+      this.dropSupplyRunnerBundle(z);
+      return;
+    }
     if (z.isBoss) {
       this.spawnPickup(z.x - 14, z.y, 'health');
       this.spawnPickup(z.x + 14, z.y, 'ammo');
@@ -4536,6 +4546,43 @@ export class Game {
     else if (roll < 0.16 * lootMul) this.spawnPickup(z.x, z.y, 'health');
     else if (roll < 0.19 * lootMul) this.spawnPickup(z.x, z.y, 'points');
     else if (roll < 0.27 * lootMul) this.spawnComponentPickup(z.x, z.y);
+  }
+
+  dropSupplyRunnerBundle(z) {
+    const pk = this.spawnPickup(z.x, z.y, 'supply_pack');
+    if (pk) {
+      pk.life = SUPPLY_BUNDLE_PICKUP_LIFE;
+      pk.maxLife = SUPPLY_BUNDLE_PICKUP_LIFE;
+    }
+    this.addFloating(z.x, z.y - z.radius - 16, 'SUPPLY DROP!', '#ffd678', true);
+    this.hooks.notify?.(`${z.name} dropped a supply bundle — grab it for the squad!`, 'gold');
+  }
+
+  collectSupplyRunnerBundle(x, y) {
+    const scarceMul = this.getMutatorScarcityMul();
+    const points = Math.max(1, Math.round(SUPPLY_RUNNER_POINTS * scarceMul));
+    const boards = Math.max(1, Math.round(SUPPLY_RUNNER_BOARDS * scarceMul));
+    const compId = pick(COMPONENT_ORDER);
+    const comp = COMPONENTS[compId];
+    this.addPoints(points, x, y - 28, false);
+    for (const pl of this.players) {
+      if (!pl.alive) continue;
+      pl.boards = (pl.boards || 0) + boards;
+      for (const type of Object.keys(pl.ammoReserves || {})) {
+        const cap = this.maxReserve(type, pl);
+        if (cap <= 0) continue;
+        const add = Math.max(1, Math.round(cap * SUPPLY_RUNNER_AMMO_FRAC * scarceMul));
+        pl.ammoReserves[type] = Math.min(cap, (pl.ammoReserves[type] || 0) + add);
+      }
+      if (!pl.components) pl.components = {};
+      pl.components[compId] = (pl.components[compId] || 0) + 1;
+    }
+    this.addFloating(x, y - 38, 'SUPPLY BUNDLE', '#ffd678', true);
+    this.hooks.notify?.(
+      `Supply bundle collected: +${points} points, +${boards} boards, ammo and a ${comp?.name || 'weapon component'}!`,
+      'gold'
+    );
+    return true;
   }
 
   spawnComponentPickup(x, y, componentId) {
@@ -5965,6 +6012,8 @@ export class Game {
         const pts = Math.max(1, Math.round(12 * scarceMul));
         this.addPoints(pts, p.x, p.y - 24, false);
         this.hooks.notify?.(`Found a cache of points! +${pts}`, 'gold');
+      } else if (pk.type === 'supply_pack') {
+        this.collectSupplyRunnerBundle(pk.x, pk.y);
       } else if (pk.type.startsWith('comp_')) {
         const cid = pk.type.slice(5);
         const comp = COMPONENTS[cid];

@@ -253,6 +253,7 @@ const GUIDE_ENEMY_TIPS = {
   poison: 'Break line of sight or use cover — their globs are slow but toxic.',
   lurker: 'Watch the dark edges and keep your light swept across open flanks.',
   lacerator: 'Kill it cleanly and back away — a headcrab bursts out of the body.',
+  supply_runner: 'Chase it down first — its glowing pack drops a bonus bundle of points, boards, ammo and a weapon component for the squad.',
   butcher: 'Dodge the ground slam, keep moving, and repair barricades after he leaves.',
   nightmare: 'Keep your distance until the blink lands, then punish it before it strikes again.',
   bonemesh: 'Strafe the bone fan and thin out the summoned horde before focusing the boss.',
@@ -275,6 +276,7 @@ const GUIDE_MAP_TIPS = {
 
 function guideZombieSpecial(def) {
   const bits = [];
+  if (def.supplyRunner) bits.push('Carries a glowing supply backpack and drops a bonus bundle for the squad when killed');
   if (def.toxic) bits.push('Toxic claws slow survivors');
   if (def.lunge) bits.push('Lunges across open ground');
   if (def.explosive) bits.push('Bursts into toxic bile on death');
@@ -330,6 +332,8 @@ function codexIconSvg(category, id, def = null) {
         return base + '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
       case 'lacerator':
         return base + '<path d="M4 4c4 3 7 7 8.5 12M8 3c3 3 5 7 6 12M12 3c2 3 3.5 6.5 4 10M5 20h14"/></svg>';
+      case 'supply_runner':
+        return base + '<path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><rect x="5" y="7" width="14" height="13" rx="2"/><path d="M9 4v3M15 4v3M9 12h6M12 9v6M2.5 11v4M21.5 11v4"/></svg>';
       case 'butcher':
         return base + '<path d="M5 4h9l3 5-3 4H5zM5 13h9v3H5zM8 16v5h3v-5"/><circle cx="15.5" cy="5.5" r="1"/></svg>';
       case 'nightmare':

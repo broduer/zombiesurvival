@@ -1088,6 +1088,27 @@ export const ZOMBIES = {
     eye: '#ffe04d',
     shape: 'fast',
   },
+  supply_runner: {
+    id: 'supply_runner',
+    name: 'Supply Runner',
+    desc: 'A jittery courier hauling a glowing pack of stolen supplies. Quicker than the usual dead — drop it to claim the bundle.',
+    hp: 120,
+    speed: 124,
+    dmg: 11,
+    attackDelay: 0.8,
+    radius: 12,
+    killPoints: 5,
+    minWave: 2,
+    weight: 0.4,
+    growth: 0.04,
+    spawnCost: 2.4,
+    maxAlive: 1,
+    supplyRunner: true,
+    color: '#b39352',
+    dark: '#5f4a27',
+    eye: '#ffe36e',
+    shape: 'zombie',
+  },
 };
 
 export const BOSSES = {
@@ -2115,6 +2136,6 @@ export const TIPS = [
   'At Harbor Docks the gantry crane horns before a container swings across the marked lane — never stand under the hook.',
 ];
 
-export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator'];
+export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner'];
 
 export const MAP_UNLOCK_HINT = 'No map is locked. Each has its own layout, mood and barricade choke points.';

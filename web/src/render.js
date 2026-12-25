@@ -1739,6 +1739,16 @@ export class Renderer {
     for (const tr of game.traps || []) {
       cutLight(tr.x, tr.y, tr.armed ? 68 : 42, tr.armed ? 0.32 : 0.16);
     }
+    // Supply Runner backpack lights up the ground faintly
+    for (const sr of game.zombies) {
+      if (sr.dead || !sr.def?.supplyRunner) continue;
+      const srPulse = 0.5 + 0.5 * Math.sin(game.time * 5 + sr.seed);
+      cutLight(sr.x, sr.y, 96, 0.34 + srPulse * 0.28);
+    }
+    // Dropped supply bundles glow in the dark
+    for (const pk of game.pickups || []) {
+      if (pk.type === 'supply_pack') cutLight(pk.x, pk.y, 128, 0.85);
+    }
     // Lit fuel barrel fuses flash in the dark
     for (const b of game.barrels || []) {
       if (b.state !== 'fusing') continue;
@@ -1892,6 +1902,36 @@ export class Renderer {
       g.addColorStop(0, `rgba(255,150,60,${0.32 * flick * fade})`);
       g.addColorStop(0.5, `rgba(255,100,35,${0.12 * flick * fade})`);
       g.addColorStop(1, 'rgba(255,80,30,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const sr of game.zombies) {
+      if (sr.dead || !sr.def?.supplyRunner) continue;
+      const p = toScreen(sr.x, sr.y);
+      if (p.x < -80 || p.x > w + 80 || p.y < -80 || p.y > h + 80) continue;
+      const pulse = 0.65 + 0.35 * Math.sin(game.time * 5 + sr.seed);
+      const rr = (38 + pulse * 8) * z;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+      g.addColorStop(0, `rgba(255,220,115,${0.3 * pulse})`);
+      g.addColorStop(0.5, `rgba(255,180,70,${0.12 * pulse})`);
+      g.addColorStop(1, 'rgba(255,165,55,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const pk of game.pickups || []) {
+      if (pk.type !== 'supply_pack') continue;
+      const p = toScreen(pk.x, pk.y);
+      if (p.x < -80 || p.x > w + 80 || p.y < -80 || p.y > h + 80) continue;
+      const pulse = 0.65 + 0.35 * Math.sin(game.time * 5 + pk.seed);
+      const rr = (42 + pulse * 8) * z;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+      g.addColorStop(0, `rgba(255,225,125,${0.42 * pulse})`);
+      g.addColorStop(0.5, `rgba(255,185,75,${0.16 * pulse})`);
+      g.addColorStop(1, 'rgba(255,170,60,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
@@ -3137,9 +3177,11 @@ export class Renderer {
             ? '110,235,165'
             : p.type === 'points'
               ? '255,210,95'
-              : p.type.startsWith('trinket_')
-                ? '255,214,120'
-                : '145,220,232';
+              : p.type === 'supply_pack'
+                ? '255,220,120'
+                : p.type.startsWith('trinket_')
+                  ? '255,214,120'
+                  : '145,220,232';
       const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, 17);
       halo.addColorStop(0, `rgba(${haloCol},0.32)`);
       halo.addColorStop(0.55, `rgba(${haloCol},0.11)`);
@@ -3187,6 +3229,41 @@ export class Renderer {
         ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.3)';
         ctx.fillRect(-1.2, -5, 1.2, 10);
+      } else if (p.type === 'supply_pack') {
+        const pulse = 0.7 + 0.3 * Math.sin(t * 5 + p.seed);
+        ctx.strokeStyle = `rgba(255,220,125,${0.38 + pulse * 0.45})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14 + pulse * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+        // pack body
+        const bg = ctx.createLinearGradient(0, -9, 0, 9);
+        bg.addColorStop(0, '#c4ae6a');
+        bg.addColorStop(0.55, '#8b7844');
+        bg.addColorStop(1, '#4b4026');
+        ctx.fillStyle = bg;
+        this.roundRect(ctx, -9.5, -8.5, 19, 17, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#211b0e';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        // shoulder straps and top handle
+        ctx.fillStyle = '#302a1b';
+        ctx.fillRect(-6, -8.5, 3, 4.4);
+        ctx.fillRect(3, -8.5, 3, 4.4);
+        ctx.strokeStyle = '#2a2314';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, -9, 3.2, Math.PI, 0);
+        ctx.stroke();
+        // glowing core
+        ctx.fillStyle = `rgba(255,232,140,${0.7 + pulse * 0.3})`;
+        this.roundRect(ctx, -4.2, -4, 8.4, 9, 2);
+        ctx.fill();
+        ctx.fillStyle = '#fffbe2';
+        ctx.fillRect(-1.2, -2.6, 2.4, 6);
+        ctx.fillStyle = '#ffd678';
+        ctx.fillRect(-7, 5, 14, 1.8);
       } else if (p.type.startsWith('comp_')) {
         const cid = p.type.slice(5);
         const comp = COMPONENTS[cid] || { color: '#9fe4ea' };
@@ -4815,6 +4892,18 @@ export class Renderer {
       ctx.arc(z.x, z.y, r * 2.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (def.supplyRunner) {
+      const pulse = 0.55 + Math.sin(t * 4.2 + z.seed) * 0.2;
+      ctx.save();
+      const aura = ctx.createRadialGradient(z.x, z.y + 2, r * 0.4, z.x, z.y + 2, r * 2.3);
+      aura.addColorStop(0, `rgba(255,205,95,${0.2 * pulse})`);
+      aura.addColorStop(0.6, `rgba(255,175,65,${0.08 * pulse})`);
+      aura.addColorStop(1, 'rgba(255,160,55,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     ctx.save();
@@ -5110,6 +5199,65 @@ export class Renderer {
         ctx.moveTo(r * 0.02, (i - 0.5) * r * 0.44);
         ctx.lineTo(r * 0.58, (i - 0.5) * r * 0.4);
         ctx.stroke();
+      }
+    }
+
+    // Glowing supply backpack strapped to the runner's back
+    if (def.supplyRunner) {
+      const packPulse = 0.62 + 0.38 * Math.sin(t * 5.2 + z.seed);
+      ctx.save();
+      ctx.translate(0, bob * 0.15);
+      const glow = ctx.createRadialGradient(-r * 0.98, 0, r * 0.08, -r * 0.98, 0, r * 1.9);
+      glow.addColorStop(0, `rgba(255,225,120,${0.46 * packPulse})`);
+      glow.addColorStop(0.5, `rgba(255,185,70,${0.18 * packPulse})`);
+      glow.addColorStop(1, 'rgba(255,165,55,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(-r * 0.98, 0, r * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      // Straps over the shoulders
+      ctx.strokeStyle = 'rgba(38, 31, 18, 0.85)';
+      ctx.lineWidth = Math.max(1.6, r * 0.15);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.78, -r * 0.5);
+      ctx.lineTo(r * 0.24, -r * 0.64);
+      ctx.moveTo(-r * 0.78, r * 0.5);
+      ctx.lineTo(r * 0.24, r * 0.64);
+      ctx.stroke();
+      // Pack body
+      const packGrad = ctx.createLinearGradient(-r * 1.46, -r * 0.6, -r * 0.66, r * 0.6);
+      packGrad.addColorStop(0, '#8a7745');
+      packGrad.addColorStop(0.55, '#5e5130');
+      packGrad.addColorStop(1, '#37301d');
+      ctx.fillStyle = packGrad;
+      this.roundRect(ctx, -r * 1.44, -r * 0.58, r * 0.78, r * 1.16, r * 0.2);
+      ctx.fill();
+      ctx.strokeStyle = '#1c170d';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // Side canisters and top handle
+      ctx.fillStyle = '#4b452f';
+      this.roundRect(ctx, -r * 1.32, -r * 0.78, r * 0.3, r * 0.2, r * 0.08);
+      ctx.fill();
+      this.roundRect(ctx, -r * 1.32, r * 0.58, r * 0.3, r * 0.2, r * 0.08);
+      ctx.fill();
+      // Glowing supply core
+      ctx.fillStyle = `rgba(255,228,125,${0.72 + packPulse * 0.28})`;
+      this.roundRect(ctx, -r * 1.28, -r * 0.32, r * 0.46, r * 0.64, r * 0.12);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90, 64, 18, 0.75)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#fffbe2';
+      ctx.fillRect(-r * 1.14, -r * 0.22, r * 0.14, r * 0.44);
+      ctx.fillStyle = '#ffe6a0';
+      ctx.fillRect(-r * 1.28, -r * 0.08, r * 0.46, r * 0.16);
+      ctx.restore();
+      if (flash) {
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        this.roundRect(ctx, -r * 1.44, -r * 0.58, r * 0.78, r * 1.16, r * 0.2);
+        ctx.fill();
       }
     }
 
@@ -5709,10 +5857,32 @@ export class Renderer {
     }
     // zombies
     for (const z of game.zombies) {
+      const mx = (z.x / TILE) * sx;
+      const my = (z.y / TILE) * sy;
+      if (z.def?.supplyRunner) {
+        const pulse = 0.55 + 0.45 * Math.abs(Math.sin(game.time * 6 + z.seed));
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = `rgba(255,214,120,${0.6 + pulse * 0.35})`;
+        ctx.fillRect(-3.2, -3.2, 6.4, 6.4);
+        ctx.strokeStyle = '#fff0bc';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-3.2, -3.2, 6.4, 6.4);
+        ctx.fillStyle = '#5ad2d8';
+        ctx.fillRect(-1.4, -1.4, 2.8, 2.8);
+        ctx.restore();
+        ctx.strokeStyle = `rgba(255,220,130,${pulse})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(mx, my, 4.6 + pulse * 1.6, 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
       ctx.fillStyle = z.isBoss ? '#ff4030' : 'rgba(235,70,60,0.9)';
       const rr = z.isBoss ? 3 : 1.5;
       ctx.beginPath();
-      ctx.arc((z.x / TILE) * sx, (z.y / TILE) * sy, rr, 0, Math.PI * 2);
+      ctx.arc(mx, my, rr, 0, Math.PI * 2);
       ctx.fill();
     }
     // humans
