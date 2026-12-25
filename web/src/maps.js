@@ -204,6 +204,11 @@ function buildOldHouse() {
       { x: 27, y: 17, type: 'med' },
       { x: 7, y: 6, type: 'food' },
     ],
+    barrels: [
+      { x: 8, y: 20 },
+      { x: 33, y: 12 },
+      { x: 17, y: 7 },
+    ],
     lamps: [
       { x: 15.5, y: 12.5, r: 205, color: '#ffbe6b' },
       { x: 25.5, y: 8.5, r: 170, color: '#ffbe6b' },
@@ -289,6 +294,11 @@ function buildMall() {
       { x: 7, y: 7, type: 'boards' },
       { x: 30, y: 21, type: 'med' },
       { x: 9, y: 20, type: 'ammo' },
+    ],
+    barrels: [
+      { x: 13, y: 2 },
+      { x: 10, y: 24 },
+      { x: 22, y: 13 },
     ],
     lamps: [
       { x: 17, y: 7, r: 200, color: '#7fe3ea' },
@@ -384,6 +394,11 @@ function buildAsylum() {
       { x: 5, y: 22, type: 'med' },
       { x: 36, y: 22, type: 'food' },
     ],
+    barrels: [
+      { x: 4, y: 14 },
+      { x: 33, y: 13 },
+      { x: 21, y: 3 },
+    ],
     lamps: [
       { x: 20.5, y: 13, r: 200, color: '#b9f08a' },
       { x: 10, y: 13.5, r: 170, color: '#9ad673' },
@@ -459,6 +474,11 @@ function buildRavenholm() {
       { x: 6, y: 7, type: 'boards' },
       { x: 34, y: 7, type: 'food' },
       { x: 35, y: 21, type: 'ammo' },
+    ],
+    barrels: [
+      { x: 13, y: 18 },
+      { x: 29, y: 14 },
+      { x: 12, y: 22 },
     ],
     lamps: [
       { x: 13, y: 8, r: 150, color: '#ffb868' },
@@ -564,6 +584,11 @@ function buildSubway() {
       { x: 5, y: 17, type: 'med' },
       { x: 36, y: 17, type: 'ammo' },
       { x: 20, y: 25, type: 'food' },
+    ],
+    barrels: [
+      { x: 11, y: 6 },
+      { x: 30, y: 6 },
+      { x: 30, y: 21 },
     ],
     lamps: [
       { x: 7, y: 10.2, r: 165, color: '#8fe3ef', flicker: true },
@@ -703,6 +728,11 @@ function buildHarbor() {
       { x: 34, y: 16, type: 'boards' },
       { x: 39, y: 22, type: 'food' },
     ],
+    barrels: [
+      { x: 7, y: 13 },
+      { x: 20, y: 20 },
+      { x: 37, y: 13 },
+    ],
     lamps: [
       { x: 6, y: 5.4, r: 190, color: '#ffd08a' },
       { x: 11.5, y: 5.4, r: 190, color: '#ffd08a' },
@@ -831,6 +861,17 @@ export function parseMap(def) {
     usedWave: -1,
   }));
 
+  const barrels = (def.barrels || []).map((b, i) => ({
+    id: i,
+    gx: b.x,
+    gy: b.y,
+    tx: b.x,
+    ty: b.y,
+    x: b.x * TILE + TILE / 2,
+    y: b.y * TILE + TILE / 2,
+    radius: 13,
+  }));
+
   const lamps = (def.lamps || []).map((l) => ({
     x: l.x * TILE,
     y: l.y * TILE,
@@ -863,6 +904,7 @@ export function parseMap(def) {
     playerSpawn: playerSpawn || { gx: 1, gy: 1, x: TILE * 1.5, y: TILE * 1.5 },
     crate: crate || { gx: 1, gy: 1, x: TILE * 1.5, y: TILE * 1.5 },
     supplies,
+    barrels,
     lamps,
     pxW: cols * TILE,
     pxH: rows * TILE,
@@ -968,6 +1010,25 @@ export function validateMap(def) {
     }
   });
   checkReach(crate, 'crate');
+  const clearPoints = [['crate', ...crate]];
+  if (spawns.length) spawns.forEach((sp, i) => clearPoints.push([`spawn ${i}`, ...sp]));
+  (def.supplies || []).forEach((sp, i) => {
+    const sx = sp.tx !== undefined ? sp.tx : sp.x;
+    const sy = sp.ty !== undefined ? sp.ty : sp.y;
+    clearPoints.push([`supply ${i}`, sx, sy]);
+  });
+  doors.forEach((d, i) => clearPoints.push([`door ${i}`, ...d]));
+  (def.barrels || []).forEach((b, i) => {
+    const bx = b.tx !== undefined ? b.tx : b.x;
+    const by = b.ty !== undefined ? b.ty : b.y;
+    checkReach([bx, by], `barrel ${i}`);
+    if (tiles[by * cols + bx] === '#' || solid[by * cols + bx]) {
+      errors.push(`barrel ${i} at ${bx},${by} is on solid/wall`);
+    }
+    for (const [label, px, py] of clearPoints) {
+      if (Math.hypot(bx - px, by - py) < 2) errors.push(`barrel ${i} at ${bx},${by} is too close to ${label}`);
+    }
+  });
   if (def.serviceRoom) {
     const sr = def.serviceRoom.tiles || def.serviceRoom;
     if (sr.x < 0 || sr.y < 0 || sr.x + sr.w > cols || sr.y + sr.h > rows) errors.push('service room out of bounds');

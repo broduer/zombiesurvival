@@ -94,6 +94,11 @@ const AIRDROP_AMMO_FRAC = 0.25;
 const AIRDROP_TRINKET_PICKUP_LIFE = 45;
 const AIRDROP_MAX_PER_RUN = 2;
 const AIRDROP_MAX_CAP = 8;
+const BARREL_FUSE_TIME = 0.45;
+const BARREL_BLAST_RADIUS = 128;
+const BARREL_DAMAGE = 160;
+const BARREL_ZOMBIE_KNOCKBACK = 320;
+const BARREL_HUMAN_KNOCKBACK = 240;
 const TRAP_ARM_TIME = 0.8;
 const TRAP_DAMAGE = 180;
 const TRAP_ROOT_TIME = 3.0;
@@ -309,6 +314,17 @@ export class Game {
     this.pickups = [];
     this.turrets = [];
     this.traps = [];
+    this.barrels = (this.map.barrels || []).map((b) => ({
+      ...b,
+      radius: b.radius || 13,
+      state: 'live',
+      fuse: 0,
+      fuseMax: BARREL_FUSE_TIME,
+      playerTriggered: false,
+      triggerSource: null,
+      owner: null,
+      sparkTimer: 0,
+    }));
     this.pendingExplosions = [];
     this.delayedSpawns = [];
     this.flow = null;
@@ -426,6 +442,8 @@ export class Game {
       dashTime: 0,
       dashDirX: 0,
       dashDirY: 0,
+      knockVx: 0,
+      knockVy: 0,
       invuln: 0,
       slowTimer: 0,
       hurtTimer: 99,
@@ -527,6 +545,8 @@ export class Game {
         swingAnim: 0,
         swingDur: 0.2,
         slowTimer: 0,
+        knockVx: 0,
+        knockVy: 0,
         homeX: spot.x,
         homeY: spot.y,
         turnTimer: 0,
@@ -1477,6 +1497,7 @@ export class Game {
 
     // Phase timers
     this.updatePhase(dt);
+    this.updateHumanKnockback(dt);
 
     if (this.mode === 'zombie') {
       // Zombie controller: aim, class/evolve keys, respawn timer
@@ -1520,6 +1541,9 @@ export class Game {
         sp.fn();
       }
     }
+
+    // Explosive fuel barrels (burning fuses and chain reactions)
+    this.updateBarrels(dt);
 
     // Zombies
     this.updateZombies(dt);
@@ -3868,6 +3892,11 @@ export class Game {
       this.recordBounty('zDamage', applied);
     }
     h.hp -= dmg;
+    if (opts.knock) {
+      const k = h.isPlayer ? 0.85 : 1;
+      h.knockVx = (h.knockVx || 0) + Math.cos(opts.angle || 0) * opts.knock * k;
+      h.knockVy = (h.knockVy || 0) + Math.sin(opts.angle || 0) * opts.knock * k;
+    }
     if (this.mode === 'survivor' && dmg > 0) this.waveDamage = (this.waveDamage || 0) + dmg;
     h.hurtTimer = 0;
     if (h.isPlayer) {
@@ -5021,6 +5050,15 @@ export class Game {
         }
         b.x = nx;
         b.y = ny;
+        // Fuel barrel hits
+        const barrel = this.findBarrelAt(b.x, b.y, b.radius);
+        if (barrel) {
+          this.igniteBarrel(barrel, b.source === 'player' ? 'player' : b.source || 'barrel', b.ownerPlayer || null);
+          this.spawnSparks(b.x, b.y, 4, '#ffcf8a');
+          this.bullets.splice(i, 1);
+          removed = true;
+          break;
+        }
         // Zombie hits
         if (b.source !== 'enemy') {
           for (const z of this.zombies) {
@@ -5129,6 +5167,15 @@ export class Game {
         }
         p.x = nx;
         p.y = ny;
+        const barrel = this.findBarrelAt(p.x, p.y, p.radius);
+        if (barrel) {
+          const src = p.source || (p.owner === 'zombiePlayer' ? 'zombiePlayer' : 'barrel');
+          this.igniteBarrel(barrel, src === 'player' ? 'player' : src, p.ownerPlayer || null);
+          this.spawnSparks(p.x, p.y, 4, '#ffcf8a');
+          this.projectiles.splice(i, 1);
+          remove = true;
+          break;
+        }
         if (p.type === 'bolt') {
           for (const z of this.zombies) {
             if (z.dead || p.hitSet.has(z.id)) continue;
@@ -5210,6 +5257,8 @@ export class Game {
       shake = 8,
       big = false,
       bile = false,
+      humanKnock = 0,
+      zombieKnock = null,
     } = opts;
     this.spawnExplosionFx(x, y, radius, color, big);
     this.renderer.stampScorch(x, y, radius * 0.7);
@@ -5229,7 +5278,7 @@ export class Game {
       this.damageZombie(z, dmgZ, {
         source,
         owner,
-        knock: (big ? 280 : 180) * falloff * (z.isBoss ? 0.2 : 1),
+        knock: (zombieKnock ?? (big ? 280 : 180)) * falloff * (z.isBoss ? 0.2 : 1),
         angle: Math.atan2(z.y - y, z.x - x),
         showNumber: source === 'player' || source === 'turret',
       });
@@ -5239,7 +5288,10 @@ export class Game {
         const d = dist(x, y, h.x, h.y);
         if (d < radius + h.radius) {
           const falloff = 1 - clamp(d / radius, 0, 1) * 0.6;
-          this.damageHuman(h, dmg * falloff, source, { angle: Math.atan2(h.y - y, h.x - x) });
+          this.damageHuman(h, dmg * falloff, source, {
+            angle: Math.atan2(h.y - y, h.x - x),
+            knock: humanKnock ? humanKnock * falloff : 0,
+          });
         }
       }
     }
@@ -5494,6 +5546,95 @@ export class Game {
       }
       this.audio.pickup();
       this.pickups.splice(i, 1);
+    }
+  }
+
+  // ---------- Explosive fuel barrels ----------
+  findBarrelAt(x, y, radius = 0) {
+    for (const b of this.barrels || []) {
+      if (b.state !== 'live') continue;
+      const rr = b.radius + radius;
+      if (dist2(x, y, b.x, b.y) <= rr * rr) return b;
+    }
+    return null;
+  }
+
+  igniteBarrel(barrel, source = 'barrel', owner = null) {
+    if (!barrel || barrel.state !== 'live') return false;
+    const playerTriggered = source === 'player';
+    barrel.state = 'fusing';
+    barrel.fuse = BARREL_FUSE_TIME;
+    barrel.fuseMax = BARREL_FUSE_TIME;
+    barrel.playerTriggered = playerTriggered;
+    barrel.triggerSource = playerTriggered ? 'player' : 'barrel';
+    barrel.owner = playerTriggered ? owner || this.player || null : null;
+    barrel.sparkTimer = 0;
+    this.spawnSparks(barrel.x, barrel.y - 8, 5, '#ffd08a');
+    this.lights.push({ x: barrel.x, y: barrel.y, r: 80, color: '#ffb257', life: 0.2, maxLife: 0.2 });
+    return true;
+  }
+
+  updateBarrels(dt) {
+    const fusing = (this.barrels || []).filter((b) => b.state === 'fusing');
+    for (const b of fusing) {
+      b.fuse -= dt;
+      b.sparkTimer -= dt;
+      if (b.sparkTimer <= 0) {
+        b.sparkTimer = 0.055;
+        this.spawnSparks(b.x + rand(-7, 7), b.y - 8 + rand(-5, 5), 2, '#ffd08a');
+      }
+      if (b.fuse <= 0) this.detonateBarrel(b);
+    }
+  }
+
+  detonateBarrel(b) {
+    if (!b || b.state === 'spent') return;
+    b.state = 'spent';
+    b.fuse = 0;
+    const source = b.playerTriggered ? 'player' : 'barrel';
+    const owner = b.playerTriggered ? b.owner || this.player || null : null;
+    this.renderer.stampScorch(b.x, b.y, 52);
+    this.explode({
+      x: b.x,
+      y: b.y,
+      radius: BARREL_BLAST_RADIUS,
+      dmg: BARREL_DAMAGE,
+      source,
+      owner,
+      color: '#ff9a4a',
+      shake: 15,
+      big: true,
+      damageHumans: true,
+      damageBarricades: false,
+      humanKnock: BARREL_HUMAN_KNOCKBACK,
+      zombieKnock: BARREL_ZOMBIE_KNOCKBACK,
+    });
+    for (const other of this.barrels || []) {
+      if (other === b || other.state !== 'live') continue;
+      if (dist(b.x, b.y, other.x, other.y) <= BARREL_BLAST_RADIUS + other.radius) {
+        this.igniteBarrel(other, source, owner);
+      }
+    }
+  }
+
+  updateHumanKnockback(dt) {
+    for (const h of this.humans) {
+      if (!h.alive) {
+        h.knockVx = 0;
+        h.knockVy = 0;
+        continue;
+      }
+      const kx = h.knockVx || 0;
+      const ky = h.knockVy || 0;
+      if (Math.abs(kx) + Math.abs(ky) <= 1) {
+        h.knockVx = 0;
+        h.knockVy = 0;
+        continue;
+      }
+      this.moveCircle(h, kx * dt, ky * dt, h.radius);
+      const f = Math.exp(-7 * dt);
+      h.knockVx = kx * f;
+      h.knockVy = ky * f;
     }
   }
 

@@ -1533,6 +1533,7 @@ export class Renderer {
     this.drawPickups(ctx, game);
     this.drawAirdrop(ctx, game);
     this.drawTraps(ctx, game);
+    this.drawBarrels(ctx, game);
 
     // Barricades
     this.drawBarricades(ctx, game);
@@ -1733,6 +1734,11 @@ export class Renderer {
     for (const tr of game.traps || []) {
       cutLight(tr.x, tr.y, tr.armed ? 68 : 42, tr.armed ? 0.32 : 0.16);
     }
+    // Lit fuel barrel fuses flash in the dark
+    for (const b of game.barrels || []) {
+      if (b.state !== 'fusing') continue;
+      cutLight(b.x, b.y, 108, 0.6 + 0.35 * Math.abs(Math.sin(game.time * 30)));
+    }
     // Crate glow
     cutLight(game.map.crate.x, game.map.crate.y, 120, 0.5);
     // Emergency airdrop glow
@@ -1838,6 +1844,21 @@ export class Renderer {
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const b of game.barrels || []) {
+      if (b.state !== 'fusing') continue;
+      const p = toScreen(b.x, b.y);
+      const blink = 0.45 + 0.55 * Math.abs(Math.sin(game.time * 32));
+      const progress = clamp(1 - b.fuse / (b.fuseMax || 1), 0, 1);
+      const rr = (40 + progress * 26) * z;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+      g.addColorStop(0, `rgba(255,190,110,${0.55 * blink})`);
+      g.addColorStop(0.5, `rgba(255,130,55,${0.22 * blink})`);
+      g.addColorStop(1, 'rgba(255,120,50,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -3501,6 +3522,119 @@ export class Renderer {
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(0, 0, 16 + pulse * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawBarrels(ctx, game) {
+    const t = game.time;
+    for (const b of game.barrels || []) {
+      if (b.state === 'spent') continue;
+      const fusing = b.state === 'fusing';
+      const fuseProgress = fusing ? clamp(1 - b.fuse / (b.fuseMax || 0.45), 0, 1) : 0;
+      const flicker = fusing ? (Math.sin(t * (34 + fuseProgress * 26)) > 0 ? 1 : 0.25) : 0;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      // ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      ctx.ellipse(2, 5, 17, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // red steel drum
+      const grad = ctx.createLinearGradient(-13, -10, 13, 14);
+      grad.addColorStop(0, '#d44732');
+      grad.addColorStop(0.48, '#a52d23');
+      grad.addColorStop(1, '#671b17');
+      ctx.fillStyle = grad;
+      this.roundRect(ctx, -12, -12, 24, 26, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#2a1010';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // open top rim
+      ctx.fillStyle = '#4d1714';
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 11.5, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e06a4d';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#2a1010';
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 7.5, 2.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // hazard band
+      ctx.fillStyle = '#e8b53d';
+      ctx.fillRect(-12, -1, 24, 6);
+      ctx.fillStyle = '#2a1c0c';
+      for (let i = -12; i < 11; i += 7) {
+        ctx.beginPath();
+        ctx.moveTo(i, -1);
+        ctx.lineTo(i + 3.5, -1);
+        ctx.lineTo(i + 6, 5);
+        ctx.lineTo(i + 2.5, 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // rolled steel ribs
+      ctx.strokeStyle = 'rgba(40,12,10,0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-11.5, -7);
+      ctx.lineTo(11.5, -7);
+      ctx.moveTo(-11.5, 9);
+      ctx.lineTo(11.5, 9);
+      ctx.stroke();
+      // fuel diamond emblem
+      ctx.fillStyle = 'rgba(20,8,7,0.78)';
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(4.5, 0);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-4.5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffd27a';
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.lineTo(2.4, 0);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-2.4, 0);
+      ctx.closePath();
+      ctx.fill();
+      // paint highlight
+      ctx.fillStyle = 'rgba(255,220,190,0.22)';
+      ctx.fillRect(-9.5, -10, 2.4, 16);
+      if (fusing) {
+        const glowR = 28 + fuseProgress * 22;
+        const gl = ctx.createRadialGradient(0, -6, 1, 0, -6, glowR);
+        gl.addColorStop(0, `rgba(255,245,200,${0.6 + flicker * 0.35})`);
+        gl.addColorStop(0.45, `rgba(255,150,60,${0.35 + flicker * 0.25})`);
+        gl.addColorStop(1, 'rgba(255,90,30,0)');
+        ctx.fillStyle = gl;
+        ctx.beginPath();
+        ctx.arc(0, -6, glowR, 0, Math.PI * 2);
+        ctx.fill();
+        // sputtering fuse spark
+        const sx = Math.sin(t * 42) * 2.4;
+        const sy = -17 - Math.abs(Math.cos(t * 31)) * 3;
+        ctx.strokeStyle = 'rgba(255,245,200,0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -12);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+        ctx.fillStyle = flicker > 0.5 ? '#fff6cf' : '#ffb347';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.2 + flicker * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        // pulsing warning ring
+        ctx.strokeStyle = `rgba(255,150,70,${0.35 + flicker * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -2, 20 + fuseProgress * 6, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
