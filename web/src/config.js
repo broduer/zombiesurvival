@@ -1510,8 +1510,13 @@ export const MUTATORS = {
     name: 'Hardcore',
     desc: 'One life — downed squadmates stay down and your death ends the run immediately.',
   },
+  blitz: {
+    id: 'blitz',
+    name: 'Blitz',
+    desc: 'Waves are 25% shorter, zombies spawn faster, and points earned are increased by 50%.',
+  },
 };
-export const MUTATOR_ORDER = ['blackout', 'glass_cannon', 'berserk_horde', 'scarce_supplies', 'hardcore'];
+export const MUTATOR_ORDER = ['blackout', 'glass_cannon', 'berserk_horde', 'scarce_supplies', 'hardcore', 'blitz'];
 
 export function mutatorXpMultiplier(ids = []) {
   const active = Array.isArray(ids) ? MUTATOR_ORDER.filter((id) => ids.includes(id)) : [];
@@ -2035,7 +2040,7 @@ export const MILESTONES = {
     'mutators_5',
     'scavenging',
     'Rule Breaker',
-    'Try all five challenge mutators in solo Survivor or Endless.',
+    'Try five challenge mutators in solo Survivor or Endless.',
     'evolution',
     5,
     { xp: 220, perkPoints: 1 },

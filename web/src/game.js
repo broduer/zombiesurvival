@@ -1192,8 +1192,8 @@ export class Game {
   }
 
   getWaveLength(wave) {
-    if (wave <= WAVE_LENGTHS.length) return WAVE_LENGTHS[wave - 1];
-    return WAVE_LENGTHS[WAVE_LENGTHS.length - 1];
+    const base = wave <= WAVE_LENGTHS.length ? WAVE_LENGTHS[wave - 1] : WAVE_LENGTHS[WAVE_LENGTHS.length - 1];
+    return base * this.getMutatorWaveLengthMul();
   }
 
   getBossForWave(wave) {
@@ -1296,7 +1296,18 @@ export class Game {
   }
 
   getMutatorPointsMul() {
-    return this.hasMutator('berserk_horde') ? 1.5 : 1;
+    let mul = 1;
+    if (this.hasMutator('berserk_horde')) mul *= 1.5;
+    if (this.hasMutator('blitz')) mul *= 1.5;
+    return mul;
+  }
+
+  getMutatorWaveLengthMul() {
+    return this.hasMutator('blitz') ? 0.75 : 1;
+  }
+
+  getMutatorSpawnRateMul() {
+    return this.hasMutator('blitz') ? 1.35 : 1;
   }
 
   getMutatorDamageMul() {
@@ -1606,7 +1617,7 @@ export class Game {
     // Horde spawner
     const pressure = this.getWavePressure(this.wave);
     const cap = Math.round(pressure.cap * (this.mode === 'zombie' ? 1 : this.difficulty.cap));
-    const budget = pressure.budget * (this.mode === 'zombie' ? 1 : this.difficulty.spawn);
+    const budget = pressure.budget * (this.mode === 'zombie' ? 1 : this.difficulty.spawn) * this.getMutatorSpawnRateMul();
     this.spawnCredit = Math.min(budget * 2.2, this.spawnCredit + budget * dt);
     if (this.spawnCredit >= 0.8 && this.zombies.length < cap && this.spawnTimer <= 0) {
       let spawned = 0;
@@ -1617,7 +1628,7 @@ export class Game {
         this.spawnZombie(chosen.id);
         spawned++;
       }
-      this.spawnTimer = rand(0.18, 0.48) * (1.08 - Math.min(0.4, this.wave * 0.045));
+      this.spawnTimer = rand(0.18, 0.48) * (1.08 - Math.min(0.4, this.wave * 0.045)) / this.getMutatorSpawnRateMul();
     }
 
     if (this.phaseTime <= 0) {
@@ -1643,10 +1654,11 @@ export class Game {
     if (this.bossRush && waveNum > BOSS_RUSH_ROUNDS.length) return;
     this.wave = waveNum;
     this.phase = 'wave';
-    this.waveDuration = this.bossRush ? this.getBossRushRound(waveNum).time : this.getWaveLength(waveNum);
+    this.waveDuration = (this.bossRush ? this.getBossRushRound(waveNum).time : this.getWaveLength(waveNum));
+    if (this.bossRush) this.waveDuration *= this.getMutatorWaveLengthMul();
     this.phaseTime = this.waveDuration;
     this.spawnCredit = this.bossRush ? 0 : 4 + waveNum * 1.4;
-    this.spawnTimer = 0.4;
+    this.spawnTimer = 0.4 / this.getMutatorSpawnRateMul();
     this.waveDamage = 0;
     this.bossSpawned = false;
     this.flowDirty = true;
