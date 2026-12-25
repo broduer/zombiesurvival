@@ -95,6 +95,14 @@ const AIRDROP_AMMO_FRAC = 0.25;
 const AIRDROP_TRINKET_PICKUP_LIFE = 45;
 const AIRDROP_MAX_PER_RUN = 2;
 const AIRDROP_MAX_CAP = 8;
+const MOLOTOV_SPEED = 540;
+const MOLOTOV_MIN_RANGE = 110;
+const MOLOTOV_MAX_RANGE = 380;
+const MOLOTOV_DEFAULT_RANGE = 250;
+const MOLOTOV_PATCH_RADIUS = 56;
+const MOLOTOV_PATCH_TIME = 4.5;
+const MOLOTOV_TICK_INTERVAL = 0.35;
+const MOLOTOV_TICK_DAMAGE = 14;
 const BARREL_FUSE_TIME = 0.45;
 const BARREL_BLAST_RADIUS = 128;
 const BARREL_DAMAGE = 160;
@@ -317,6 +325,7 @@ export class Game {
     this.pickups = [];
     this.turrets = [];
     this.traps = [];
+    this.firePatches = [];
     this.barrels = (this.map.barrels || []).map((b) => ({
       ...b,
       radius: b.radius || 13,
@@ -412,6 +421,7 @@ export class Game {
       medCharges: 1,
       rations: 1,
       grenades: 1,
+      molotovs: 0,
       turretKits: 0,
       traps: 0,
       trinkets: [],
@@ -608,6 +618,7 @@ export class Game {
     p.medCharges = 1 + (fx.startMed || 0) + (roleStart.med || 0);
     p.rations = 1 + (roleStart.rations || 0);
     p.grenades = 1 + (roleStart.grenades || 0);
+    p.molotovs = 0;
     p.turretKits = (fx.startTurrets || 0) + (roleStart.turrets || 0);
     p.traps = 0;
   }
@@ -1564,6 +1575,9 @@ export class Game {
 
     // Bear traps
     this.updateTraps(dt);
+
+    // Fire patches left by Molotov cocktails
+    this.updateFirePatches(dt);
 
     // Projectiles & bullets
     this.updateBullets(dt);
@@ -2784,6 +2798,7 @@ export class Game {
     if (input.wasPressed('reload', i)) this.startReload(i);
     if (input.wasPressed('heal', i)) this.startHeal(i);
     if (input.wasPressed('throw', i)) this.throwGrenade(i);
+    if (input.wasPressed('molotov', i)) this.throwMolotov(i);
     if (input.wasPressed('turret', i)) this.deployTurret(i);
     if (input.wasPressed('trap', i)) this.deployTrap(i);
 
@@ -3161,6 +3176,141 @@ export class Game {
       ownerPlayer: p,
     });
     this.audio.melee('light');
+  }
+
+  // ---------- Molotov cocktails ----------
+  throwMolotov(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return false;
+    if (this.mode !== 'survivor') return false;
+    if (!p.alive) return false;
+    if ((p.molotovs || 0) <= 0) {
+      this.audio.deny();
+      this.hooks.notify?.('No Molotovs — buy more at the Arsenal', 'red');
+      return false;
+    }
+    const dx = Math.cos(p.aimAngle);
+    const dy = Math.sin(p.aimAngle);
+    let distTarget = MOLOTOV_DEFAULT_RANGE;
+    const aimInfo = this.input.getAimInfo(i);
+    if (aimInfo.type === 'mouse' && p.mouseWorld) {
+      distTarget = clamp(dist(p.x, p.y, p.mouseWorld.x, p.mouseWorld.y), MOLOTOV_MIN_RANGE, MOLOTOV_MAX_RANGE);
+    }
+    // Start just in front of the thrower, never inside a wall or at their feet.
+    let sx = p.x + dx * 18;
+    let sy = p.y + dy * 18;
+    if (this.pointBlocked(sx, sy)) {
+      sx = p.x;
+      sy = p.y;
+      for (let d = 6; d <= 18; d += 6) {
+        const cx = p.x + dx * d;
+        const cy = p.y + dy * d;
+        if (this.pointBlocked(cx, cy)) break;
+        sx = cx;
+        sy = cy;
+      }
+    }
+    p.molotovs--;
+    const startDist = Math.hypot(sx - p.x, sy - p.y);
+    this.projectiles.push({
+      type: 'molotov',
+      x: sx,
+      y: sy,
+      vx: dx * MOLOTOV_SPEED,
+      vy: dy * MOLOTOV_SPEED,
+      speed: MOLOTOV_SPEED,
+      radius: 6,
+      traveled: 0,
+      maxDist: Math.max(10, distTarget - startDist),
+      spin: Math.random() * 6,
+      ownerPlayer: p,
+    });
+    this.audio.melee('light');
+    return true;
+  }
+
+  shatterMolotov(p) {
+    if (!p) return;
+    const x = p.x;
+    const y = p.y;
+    this.firePatches.push({
+      x,
+      y,
+      radius: MOLOTOV_PATCH_RADIUS,
+      life: MOLOTOV_PATCH_TIME,
+      maxLife: MOLOTOV_PATCH_TIME,
+      tick: 0.06,
+      ownerPlayer: p.ownerPlayer || null,
+      seed: Math.random() * 10,
+      smokeAccum: 0,
+    });
+    this.spawnExplosionFx(x, y, 42, '#ff8b42', false);
+    this.spawnSparks(x, y, 10, '#ffcf8a');
+    for (let k = 0; k < 7; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(35, 130);
+      this.addParticle({
+        kind: 'rect',
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 20,
+        life: rand(0.25, 0.55),
+        maxLife: 0.55,
+        size: rand(1.6, 3),
+        color: 'rgba(185,230,236,0.85)',
+        drag: 3,
+        gravity: 140,
+      });
+    }
+    this.lights.push({ x, y, r: 155, color: '#ff8b42', life: 0.45, maxLife: 0.45 });
+    this.audio.explosion(false);
+  }
+
+  updateFirePatches(dt) {
+    if (!this.firePatches || !this.firePatches.length) return;
+    for (let i = this.firePatches.length - 1; i >= 0; i--) {
+      const patch = this.firePatches[i];
+      patch.life -= dt;
+      if (patch.life <= 0) {
+        this.firePatches.splice(i, 1);
+        continue;
+      }
+      patch.tick -= dt;
+      patch.smokeAccum += dt;
+      if (patch.tick <= 0) {
+        patch.tick += MOLOTOV_TICK_INTERVAL;
+        for (const z of this.zombies) {
+          if (z.dead) continue;
+          const rr = patch.radius + z.radius * 0.5;
+          if (dist2(z.x, z.y, patch.x, patch.y) <= rr * rr) {
+            this.damageZombie(z, MOLOTOV_TICK_DAMAGE, {
+              source: 'player',
+              owner: patch.ownerPlayer || null,
+              knock: 0,
+              showNumber: false,
+            });
+          }
+        }
+      }
+      if (patch.smokeAccum >= 0.09) {
+        patch.smokeAccum = 0;
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.random() * patch.radius * 0.8;
+        this.addParticle({
+          kind: 'smoke',
+          x: patch.x + Math.cos(a) * d,
+          y: patch.y + Math.sin(a) * d,
+          vx: rand(-8, 8),
+          vy: rand(-34, -16),
+          life: rand(0.35, 0.65),
+          maxLife: 0.65,
+          size: rand(6, 11),
+          color: 'rgba(74,58,46,0.32)',
+          drag: 1.5,
+        });
+      }
+    }
   }
 
   deployTurret(i = 0) {
@@ -4366,6 +4516,7 @@ export class Game {
       else if (id === 'supply_medkit') p.medCharges += 2;
       else if (id === 'supply_rations') p.rations += 2;
       else if (id === 'supply_grenade') p.grenades += 1;
+      else if (id === 'supply_molotov') p.molotovs = (p.molotovs || 0) + 1;
       else if (id === 'supply_trap') p.traps = (p.traps || 0) + 1;
       else if (id === 'supply_turret') p.turretKits += 1;
       return done(`Bought ${supply.name}`, info);
@@ -5143,6 +5294,42 @@ export class Game {
             damageBarricades: false,
             damageHumans: false,
           });
+        }
+        continue;
+      }
+      if (p.type === 'molotov') {
+        p.spin += dt * 14;
+        const speed = p.speed || MOLOTOV_SPEED;
+        const moveDist = speed * dt;
+        const steps = Math.max(1, Math.ceil(moveDist / 8));
+        const sdt = dt / steps;
+        let impact = false;
+        const maxDist = p.maxDist || MOLOTOV_DEFAULT_RANGE;
+        for (let s = 0; s < steps && !impact; s++) {
+          let stepX = p.vx * sdt;
+          let stepY = p.vy * sdt;
+          const stepLen = speed * sdt;
+          const remain = Math.max(0, maxDist - (p.traveled || 0));
+          const landing = remain <= stepLen;
+          if (landing) {
+            const k = stepLen > 0 ? remain / stepLen : 0;
+            stepX *= k;
+            stepY *= k;
+          }
+          const nx = p.x + stepX;
+          const ny = p.y + stepY;
+          if (this.pointBlocked(nx, ny)) {
+            impact = true;
+            break;
+          }
+          p.x = nx;
+          p.y = ny;
+          p.traveled = (p.traveled || 0) + Math.hypot(stepX, stepY);
+          if (landing) impact = true;
+        }
+        if (impact) {
+          this.shatterMolotov(p);
+          this.projectiles.splice(i, 1);
         }
         continue;
       }

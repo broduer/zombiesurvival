@@ -797,6 +797,7 @@ body.touch-mode #touch-controls { display: block; }
 #tbtn-dash { border-color: rgba(90, 210, 216, 0.45); }
 #tbtn-heal { border-color: rgba(98, 214, 143, 0.45); }
 #tbtn-grenade { border-color: rgba(255, 120, 90, 0.45); }
+#tbtn-molotov, #tbtn2-molotov { border-color: rgba(255, 140, 60, 0.75); color: #ffd2a6; }
 #tbtn-trap { border-color: rgba(220, 150, 80, 0.6); color: #ffd9b0; }
 #tbtn2-trap { border-color: rgba(220, 150, 80, 0.6); color: #ffd9b0; }
 #tbtn-turret { border-color: rgba(90, 210, 216, 0.45); color: #b7f0f3; }
@@ -988,6 +989,7 @@ body.mode-zombie #tbtn-dash,
 body.mode-zombie #tbtn-shove,
 body.mode-zombie #tbtn-heal,
 body.mode-zombie #tbtn-grenade,
+body.mode-zombie #tbtn-molotov,
 body.mode-zombie #tbtn-trap,
 body.mode-zombie #tbtn-turret,
 body.mode-zombie #tbtn-shop { display: none !important; }
@@ -1654,13 +1656,13 @@ body.touch-mode .squad-order-chip .so-tag { font-size: 7px; }
 #tbtn-order { border-color: rgba(240, 181, 65, 0.5); color: var(--gold-soft); }
 body.mode-zombie #tbtn-order { display: none !important; }
 
-body.touch-mode.coop-mode #touch-buttons { grid-template-columns: repeat(6, 33px); }
-body.touch-mode.coop-mode #touch-buttons2 { grid-template-columns: repeat(5, 33px); }
+body.touch-mode.coop-mode #touch-buttons { grid-template-columns: repeat(7, 33px); }
+body.touch-mode.coop-mode #touch-buttons2 { grid-template-columns: repeat(6, 33px); }
 body.touch-mode.coop-mode #touch-buttons .tbtn,
 body.touch-mode.coop-mode #touch-buttons2 .tbtn { width: 33px; height: 38px; font-size: 7.5px; }
 @media (orientation: portrait) {
   body.touch-mode.coop-mode #touch-buttons,
-  body.touch-mode.coop-mode #touch-buttons2 { grid-template-columns: repeat(3, 34px); gap: 3px; }
+  body.touch-mode.coop-mode #touch-buttons2 { grid-template-columns: repeat(4, 34px); gap: 3px; }
   body.touch-mode.coop-mode #touch-buttons .tbtn,
   body.touch-mode.coop-mode #touch-buttons2 .tbtn { width: 34px; height: 34px; font-size: 7.5px; }
 }

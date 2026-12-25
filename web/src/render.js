@@ -1534,6 +1534,7 @@ export class Renderer {
     this.drawAirdrop(ctx, game);
     this.drawTraps(ctx, game);
     this.drawBarrels(ctx, game);
+    this.drawFirePatches(ctx, game);
 
     // Barricades
     this.drawBarricades(ctx, game);
@@ -1739,6 +1740,12 @@ export class Renderer {
       if (b.state !== 'fusing') continue;
       cutLight(b.x, b.y, 108, 0.6 + 0.35 * Math.abs(Math.sin(game.time * 30)));
     }
+    // Burning Molotov fire patches light the ground
+    for (const fp of game.firePatches || []) {
+      const k = clamp(fp.life / Math.max(0.1, fp.maxLife || 4.5), 0, 1);
+      const flick = 0.72 + 0.28 * Math.sin(game.time * 11 + fp.seed);
+      cutLight(fp.x, fp.y, fp.radius * 3 * (0.72 + 0.28 * k), 0.28 + 0.62 * flick * k);
+    }
     // Crate glow
     cutLight(game.map.crate.x, game.map.crate.y, 120, 0.5);
     // Emergency airdrop glow
@@ -1856,6 +1863,20 @@ export class Renderer {
       g.addColorStop(0, `rgba(255,190,110,${0.55 * blink})`);
       g.addColorStop(0.5, `rgba(255,130,55,${0.22 * blink})`);
       g.addColorStop(1, 'rgba(255,120,50,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const fp of game.firePatches || []) {
+      const fade = clamp(fp.life / 0.8, 0, 1);
+      const p = toScreen(fp.x, fp.y);
+      const flick = 0.7 + 0.3 * Math.sin(game.time * 11 + fp.seed);
+      const rr = fp.radius * 2.2 * z;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+      g.addColorStop(0, `rgba(255,150,60,${0.32 * flick * fade})`);
+      g.addColorStop(0.5, `rgba(255,100,35,${0.12 * flick * fade})`);
+      g.addColorStop(1, 'rgba(255,80,30,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
@@ -3641,6 +3662,70 @@ export class Renderer {
     }
   }
 
+  drawFirePatches(ctx, game) {
+    const t = game.time;
+    for (const fp of game.firePatches || []) {
+      const fade = clamp(fp.life / 0.8, 0, 1);
+      const r = fp.radius;
+      ctx.save();
+      ctx.translate(fp.x, fp.y);
+      ctx.globalAlpha = fade;
+      // scorched burning ground
+      const base = ctx.createRadialGradient(0, 0, 4, 0, 0, r);
+      base.addColorStop(0, 'rgba(255,140,50,0.45)');
+      base.addColorStop(0.55, 'rgba(190,60,20,0.26)');
+      base.addColorStop(0.82, 'rgba(70,35,22,0.2)');
+      base.addColorStop(1, 'rgba(40,24,18,0)');
+      ctx.fillStyle = base;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      // warning ring of embers
+      const pulse = 0.5 + 0.5 * Math.sin(t * 8 + fp.seed);
+      ctx.strokeStyle = `rgba(255,150,60,${0.22 + pulse * 0.18})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -t * 16;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // flickering flame tongues
+      const count = 10;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + fp.seed + Math.sin(t * 1.7 + i) * 0.2;
+        const d = r * (0.16 + 0.55 * (((i * 7 + Math.floor(fp.seed * 3)) % 5) / 5));
+        const fx = Math.cos(a) * d;
+        const fy = Math.sin(a) * d;
+        const flick = 0.65 + 0.35 * Math.sin(t * 14 + i * 2.1);
+        const h = 11 + 7 * Math.sin(t * 9 + i * 1.3);
+        const fg = ctx.createLinearGradient(fx, fy + 4, fx, fy - h);
+        fg.addColorStop(0, 'rgba(255,228,140,0.92)');
+        fg.addColorStop(0.55, 'rgba(255,124,42,0.8)');
+        fg.addColorStop(1, 'rgba(180,40,20,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(fx - 4.2, fy + 4);
+        ctx.quadraticCurveTo(fx - 5 * flick, fy - h * 0.4, fx + Math.sin(t * 11 + i) * 2, fy - h);
+        ctx.quadraticCurveTo(fx + 5 * flick, fy - h * 0.35, fx + 4.2, fy + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // drifting embers
+      for (let i = 0; i < 8; i++) {
+        const ph = (t * 1.8 + i * 0.37 + fp.seed) % 1;
+        const a = i * 2.4 + fp.seed;
+        const d = r * 0.65 * Math.abs(Math.sin(i * 3.1));
+        const ex = Math.cos(a) * d + Math.sin(t * 3 + i) * 4;
+        const ey = Math.sin(a) * d - ph * 38;
+        ctx.globalAlpha = (1 - ph) * 0.9 * fade;
+        ctx.fillStyle = i % 2 ? '#ffd27a' : '#ff7a3d';
+        ctx.fillRect(ex - 1.2, ey - 1.2, 2.4, 2.4);
+      }
+      ctx.restore();
+    }
+  }
+
   drawBarricades(ctx, game) {
     const t = game.time;
     for (const slot of game.map.slots) {
@@ -5291,6 +5376,50 @@ export class Renderer {
         ctx.moveTo(-8, 0);
         ctx.lineTo(8, 0);
         ctx.stroke();
+        ctx.restore();
+      } else if (p.type === 'molotov') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.globalAlpha = 0.32;
+        ctx.strokeStyle = '#ff9a4a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-p.vx * 0.028, -p.vy * 0.028);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.rotate(p.spin || 0);
+        // glass bottle
+        const bottle = ctx.createLinearGradient(-4, 0, 4, 0);
+        bottle.addColorStop(0, '#8d6032');
+        bottle.addColorStop(0.5, '#6a4522');
+        bottle.addColorStop(1, '#3e2714');
+        ctx.fillStyle = bottle;
+        this.roundRect(ctx, -4, -7, 8, 14, 3);
+        ctx.fill();
+        ctx.strokeStyle = '#24150b';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = '#9a7040';
+        this.roundRect(ctx, -2, -11, 4, 5, 1.5);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(-2.6, -5, 1.4, 8);
+        // burning rag wick
+        ctx.strokeStyle = 'rgba(233,222,190,0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.lineTo(2 + Math.sin(t * 17) * 1.2, -15);
+        ctx.stroke();
+        const fl = ctx.createRadialGradient(2, -17, 0, 2, -17, 7.5);
+        fl.addColorStop(0, 'rgba(255,246,196,0.95)');
+        fl.addColorStop(0.5, 'rgba(255,140,50,0.82)');
+        fl.addColorStop(1, 'rgba(255,90,30,0)');
+        ctx.fillStyle = fl;
+        ctx.beginPath();
+        ctx.arc(2 + Math.sin(t * 20) * 1.2, -17, 7.5, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       } else if (p.type === 'grenade') {
         ctx.save();

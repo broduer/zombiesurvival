@@ -875,6 +875,14 @@ export const SHOP_SUPPLIES = [
     cost: 20,
   },
   {
+    id: 'supply_molotov',
+    cat: 'supplies',
+    name: 'Molotov Cocktail',
+    icon: 'flame',
+    desc: '+1 Molotov. Press M (or MOLOTOV / gamepad RB) to lob toward your aim; it shatters on impact into a burning fire patch for several seconds.',
+    cost: 30,
+  },
+  {
     id: 'supply_trap',
     cat: 'supplies',
     name: 'Bear Trap',

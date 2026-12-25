@@ -1518,6 +1518,7 @@ export class UI {
     });
     bindButton('tbtn-heal', { action: 'heal', playerIndex: 0 });
     bindButton('tbtn-grenade', { action: 'throw', playerIndex: 0 });
+    bindButton('tbtn-molotov', { action: 'molotov', playerIndex: 0 });
     bindButton('tbtn-trap', { action: 'trap', playerIndex: 0 });
     bindButton('tbtn-turret', { action: 'turret', playerIndex: 0 });
     bindButton('tbtn-shop', {
@@ -1548,6 +1549,7 @@ export class UI {
     bindButton('tbtn2-reload', { action: 'reload', playerIndex: 1 });
     bindButton('tbtn2-dash', { action: 'dash', playerIndex: 1 });
     bindButton('tbtn2-trap', { action: 'trap', playerIndex: 1 });
+    bindButton('tbtn2-molotov', { action: 'molotov', playerIndex: 1 });
   }
 
   initKeyboard() {
@@ -1734,6 +1736,8 @@ export class UI {
     $id('hud-airdrop').classList.add('hidden');
     $id('tbtn-trap').classList.add('hidden');
     $id('tbtn2-trap').classList.add('hidden');
+    $id('tbtn-molotov').classList.add('hidden');
+    $id('tbtn2-molotov').classList.add('hidden');
     this._airdropSig = null;
     $id('shop-player-switch').classList.add('hidden');
     $id('legend-p2').classList.toggle('hidden', !game.coop);
@@ -1747,7 +1751,9 @@ export class UI {
     // touch button visibility
     $id('tbtn-turret').classList.toggle('hidden', !game.player || !game.player.turretKits);
     $id('tbtn-trap').classList.toggle('hidden', !game.player || !(game.player.traps > 0));
+    $id('tbtn-molotov').classList.toggle('hidden', !game.player || !(game.player.molotovs > 0));
     $id('tbtn2-trap').classList.add('hidden');
+    $id('tbtn2-molotov').classList.add('hidden');
     this.applyTouchMode();
     this.updateHud(game);
   }
@@ -1789,6 +1795,7 @@ export class UI {
       <span class="inv-chip" data-chip="med">Med <b>0</b></span>
       <span class="inv-chip" data-chip="ration">Food <b>0</b></span>
       <span class="inv-chip" data-chip="grenade">Nades <b>0</b></span>
+      <span class="inv-chip" data-chip="molotov">Molotovs <b>0</b></span>
       <span class="inv-chip" data-chip="trap">Traps <b>0</b></span>
       <span class="inv-chip" data-chip="turret">Turrets <b>0</b></span>`;
     this.invChips = {};
@@ -2034,6 +2041,7 @@ export class UI {
       med: p.medCharges,
       ration: p.rations,
       grenade: p.grenades,
+      molotov: p.molotovs || 0,
       trap: p.traps || 0,
       turret: p.turretKits,
     };
@@ -2142,7 +2150,9 @@ export class UI {
     if (touch) {
       $id('tbtn-turret').classList.toggle('hidden', p.turretKits <= 0);
       $id('tbtn-trap').classList.toggle('hidden', (p.traps || 0) <= 0);
+      $id('tbtn-molotov').classList.toggle('hidden', (p.molotovs || 0) <= 0);
       $id('tbtn2-trap').classList.toggle('hidden', !(game.coop && game.player2 && (game.player2.traps || 0) > 0));
+      $id('tbtn2-molotov').classList.toggle('hidden', !(game.coop && game.player2 && (game.player2.molotovs || 0) > 0));
       const useBtn = $id('tbtn-use');
       const useLabel = this.touchUseLabel(game.prompt);
       if (this._useLabel !== useLabel) {
@@ -3429,6 +3439,7 @@ export class UI {
           supply_medkit: `Medical charges: ${p.medCharges}`,
           supply_rations: `Rations: ${p.rations}`,
           supply_grenade: `Grenades: ${p.grenades}`,
+          supply_molotov: `Molotovs: ${p.molotovs || 0}`,
           supply_trap: `Bear traps: ${p.traps || 0}`,
           supply_turret: `Turret kits: ${p.turretKits}`,
         };
@@ -3490,6 +3501,7 @@ export class UI {
       ['Medical charges', p.medCharges],
       ['Rations', p.rations],
       ['Grenades', p.grenades],
+      ['Molotovs', p.molotovs || 0],
       ['Bear traps', p.traps || 0],
       ['Turret kits', p.turretKits],
       ['Trinkets', p.trinkets.length ? p.trinkets.map((t) => TRINKETS[t]?.name || t).join(', ') : 'None'],

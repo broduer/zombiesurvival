@@ -7,6 +7,7 @@ const P1_ACTIONS = {
   Space: 'dash',
   KeyF: 'heal',
   KeyG: 'throw',
+  KeyM: 'molotov',
   KeyV: 'turret',
   KeyT: 'trap',
   KeyB: 'shop',
@@ -26,6 +27,7 @@ const P2_ACTIONS = {
   Comma: ['swap'],
   ControlRight: ['dash'],
   Semicolon: ['trap'],
+  Quote: ['molotov'],
 };
 
 function makeTouchState() {
@@ -54,6 +56,7 @@ function makePadState() {
     firing: false,
     interactHeld: false,
     trapHeld: false,
+    molotovHeld: false,
     buttons: [false, false, false, false],
   };
 }
@@ -68,6 +71,7 @@ function resetPadState(st) {
   st.firing = false;
   st.interactHeld = false;
   st.trapHeld = false;
+  st.molotovHeld = false;
   st.buttons = [false, false, false, false];
 }
 
@@ -269,11 +273,13 @@ export class Input {
       };
       const cur = [isDown(0), isDown(1), isDown(2), isDown(3)];
       const trapDown = isDown(4);
+      const molotovDown = isDown(5);
       st.interactHeld = cur[0];
       if (st.padIndex !== entry.index) {
         // Fresh connection: adopt current buttons without firing stale edges.
         st.buttons = cur;
         st.trapHeld = trapDown;
+        st.molotovHeld = molotovDown;
       } else {
         if (cur[0] && !st.buttons[0]) {
           this.pressedSets[pi].add('interact');
@@ -283,8 +289,10 @@ export class Input {
         if (cur[2] && !st.buttons[2]) this.pressedSets[pi].add('swap');
         if (cur[3] && !st.buttons[3]) this.pressedSets[pi].add('reload');
         if (trapDown && !st.trapHeld) this.pressedSets[pi].add('trap');
+        if (molotovDown && !st.molotovHeld) this.pressedSets[pi].add('molotov');
         st.buttons = cur;
         st.trapHeld = trapDown;
+        st.molotovHeld = molotovDown;
       }
       st.padIndex = entry.index;
     }

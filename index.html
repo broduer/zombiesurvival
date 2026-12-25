@@ -160,6 +160,7 @@
         <button class="tbtn ui-interactive" id="tbtn-shove" type="button"><span>SHOVE</span><small>RMB</small></button>
         <button class="tbtn ui-interactive" id="tbtn-heal" type="button"><span>HEAL</span><small>F</small></button>
         <button class="tbtn ui-interactive" id="tbtn-grenade" type="button"><span>NADE</span><small>G</small></button>
+        <button class="tbtn ui-interactive hidden" id="tbtn-molotov" type="button"><span>MOLOTOV</span><small>M</small></button>
         <button class="tbtn ui-interactive hidden" id="tbtn-trap" type="button"><span>TRAP</span><small>T</small></button>
         <button class="tbtn ui-interactive hidden" id="tbtn-turret" type="button"><span>TURRET</span><small>V</small></button>
         <button class="tbtn ui-interactive hidden" id="tbtn-shop" type="button"><span>SHOP</span><small>B</small></button>
@@ -183,6 +184,7 @@
         <button class="tbtn ui-interactive" id="tbtn2-reload" type="button"><span>RELOAD</span><small>.</small></button>
         <button class="tbtn ui-interactive" id="tbtn2-dash" type="button"><span>DASH</span><small>R-CTRL</small></button>
         <button class="tbtn ui-interactive hidden" id="tbtn2-trap" type="button"><span>TRAP</span><small>;</small></button>
+        <button class="tbtn ui-interactive hidden" id="tbtn2-molotov" type="button"><span>MOLOTOV</span><small>'</small></button>
       </div>
     </div>
   </div>
@@ -353,15 +355,16 @@
             <div><kbd>B</kbd><span>Open Arsenal Crate (when near)</span></div>
             <div><kbd>F</kbd><span>Use medkit / rations</span></div>
             <div><kbd>G</kbd><span>Throw grenade</span></div>
+            <div><kbd>M</kbd><span>Throw Molotov</span></div>
             <div><kbd>V</kbd><span>Deploy turret</span></div>
             <div><kbd>T</kbd><span>Place bear trap</span></div>
             <div><kbd>X</kbd><span>Cycle squad order: Follow / Hold Position / Guard Doorway</span></div>
             <div><kbd>Enter</kbd><span>Start wave early</span></div>
             <div><kbd>Esc</kbd> / <kbd>P</kbd><span>Pause</span></div>
-            <div><kbd>Gamepad</kbd><span>Move (left stick), aim (right stick), fire (RT), interact (A), dash (B), swap (X), reload (Y), trap (LB). Solo: pad 1 controls you. Co-op: two pads map to P1 and P2; a single pad drives P2 while P1 keeps mouse and keyboard.</span></div>
+            <div><kbd>Gamepad</kbd><span>Move (left stick), aim (right stick), fire (RT), interact (A), dash (B), swap (X), reload (Y), trap (LB), Molotov (RB). Solo: pad 1 controls you. Co-op: two pads map to P1 and P2; a single pad drives P2 while P1 keeps mouse and keyboard.</span></div>
           </div>
-          <p class="muted tiny">Co-op: turn on <b>Local two-player co-op</b> on the deploy screen in Survivor or Endless. Player 1 keeps WASD + mouse; Player 2 moves with the <kbd>Arrow</kbd> keys, fires with <kbd>Right Shift</kbd> (auto-aims at the nearest zombie), uses/boards/searches/shops with <kbd>/</kbd>, reloads with <kbd>.</kbd>, swaps with <kbd>,</kbd>, places traps with <kbd>;</kbd> and dashes with <kbd>Right Ctrl</kbd>. Each player has their own health, weapons, trinkets, traps and scrap; points, waves and the camera are shared.</p>
-          <p class="muted tiny">On phones and tablets, twin virtual joysticks appear: left moves, right aims and fires. Action buttons arrange around the right joystick, including the ORDER button and a TRAP button when bear traps are carried. In co-op touch mode a second joystick cluster and action buttons appear for Player 2. Landscape is recommended.</p>
+          <p class="muted tiny">Co-op: turn on <b>Local two-player co-op</b> on the deploy screen in Survivor or Endless. Player 1 keeps WASD + mouse; Player 2 moves with the <kbd>Arrow</kbd> keys, fires with <kbd>Right Shift</kbd> (auto-aims at the nearest zombie), uses/boards/searches/shops with <kbd>/</kbd>, reloads with <kbd>.</kbd>, swaps with <kbd>,</kbd>, places traps with <kbd>;</kbd>, throws Molotovs with <kbd>'</kbd> and dashes with <kbd>Right Ctrl</kbd>. Each player has their own health, weapons, trinkets, traps, Molotovs and scrap; points, waves and the camera are shared.</p>
+          <p class="muted tiny">On phones and tablets, twin virtual joysticks appear: left moves, right aims and fires. Action buttons arrange around the right joystick, including the ORDER button, a TRAP button when bear traps are carried and a MOLOTOV button when Molotovs are carried. In co-op touch mode a second joystick cluster and action buttons appear for Player 2. Landscape is recommended.</p>
         </article>
         <article class="hud-card help-card">
           <h3>Arsenal &amp; economy</h3>
@@ -370,7 +373,8 @@
             <li><b>Weapons:</b> melee, pistols, shotguns, SMGs, rifles and crossbows. Only one gun and one melee weapon are carried at a time.</li>
             <li><b>Trinkets:</b> permanent run upgrades. You can install up to three.</li>
             <li><b>Custom presets:</b> save the current deployment setup — map, difficulty, mode, weather, loadout items, role and mutators — as up to three named presets on the deployment screen; load or delete them with one click. Loading rechecks item unlocks and the Worth budget for your current profile level.</li>
-            <li><b>Supplies:</b> board packs, medical charges, rations, frag grenades, bear traps and deployable gun turrets.</li>
+            <li><b>Supplies:</b> board packs, medical charges, rations, frag grenades, Molotov cocktails, bear traps and deployable gun turrets.</li>
+            <li><b>Molotov cocktails:</b> buy Molotov Cocktails at the crate and press <kbd>M</kbd> (or the MOLOTOV touch button / gamepad RB) to lob one toward your aim — co-op Player 2 uses <kbd>'</kbd> or their MOLOTOV button. The bottle shatters on the first wall, barricade or landing point without passing through solid walls or exploding at your feet, leaving a burning fire patch for several seconds that damages zombies stepping through it. Charges appear in the inventory chips and shop kit summary, and each co-op player carries their own Molotovs.</li>
             <li><b>Bear traps:</b> buy Bear Traps at the crate and press <kbd>T</kbd> (or the TRAP button / gamepad LB) to set one at your feet on open floor — away from solid walls, the crate, supply caches and exits. After a short arming delay the first zombie to step on it takes heavy damage and is rooted in place briefly; the trap is spent.</li>
             <li><b>Caches:</b> side rooms hold supply caches that restock every wave — but the dead get there too.</li>
             <li><b>Between waves:</b> you earn a bonus of 5 + (wave − 1) points.</li>
