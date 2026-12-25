@@ -249,6 +249,8 @@
           <div id="map-brief" class="map-brief"></div>
         </div>
         <div class="deploy-col loadout-col">
+          <div class="section-label">CUSTOM PRESETS <span class="muted">— save or load a full setup (3 slots)</span></div>
+          <div id="deploy-presets" class="deploy-presets"></div>
           <label id="coop-toggle" class="coop-toggle" for="deploy-coop">
             <input id="deploy-coop" type="checkbox" />
             <span>
@@ -256,7 +258,7 @@
               <small>Second survivor: arrows move · Right Shift fire · / use · . reload · , swap · Right Ctrl dash · controllers supported. Full controls in How to Play.</small>
             </span>
           </label>
-          <div class="section-label">LOADOUT <span class="muted">— spend your Worth</span></div>
+          <div class="section-label" id="loadout-label">LOADOUT <span class="muted">— spend your Worth</span></div>
           <div class="worth-bar">
             <div class="worth-top"><span>Worth used</span><span id="worth-text">0 / 100</span></div>
             <div class="xp-track"><div id="worth-fill"></div></div>
@@ -350,6 +352,7 @@
           <ul>
             <li><b>Weapons:</b> melee, pistols, shotguns, SMGs, rifles and crossbows. Only one gun and one melee weapon are carried at a time.</li>
             <li><b>Trinkets:</b> permanent run upgrades. You can install up to three.</li>
+            <li><b>Custom presets:</b> save the current deployment setup — map, difficulty, mode, weather, loadout items, role and mutators — as up to three named presets on the deployment screen; load or delete them with one click. Loading rechecks item unlocks and the Worth budget for your current profile level.</li>
             <li><b>Supplies:</b> board packs, medical charges, rations, frag grenades and deployable gun turrets.</li>
             <li><b>Caches:</b> side rooms hold supply caches that restock every wave — but the dead get there too.</li>
             <li><b>Between waves:</b> you earn a bonus of 5 + (wave − 1) points.</li>

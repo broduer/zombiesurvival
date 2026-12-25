@@ -2625,3 +2625,73 @@ body.touch-mode .hud-weather-chip .hw-effect { display: none; }
 @media (max-width: 760px) {
   #bleedout-hud { top: calc(clamp(130px, 19vh, 192px) + 96px); width: min(300px, 80vw); }
 }
+
+/* ============ Custom Loadout Presets ============ */
+.deploy-presets {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 11px;
+  margin-bottom: 10px;
+}
+.preset-save-row { display: flex; gap: 6px; align-items: stretch; }
+.preset-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  color: var(--text);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.preset-input:focus { border-color: var(--gold); }
+.preset-input::placeholder { color: var(--dim); }
+.preset-save-row .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.preset-note { font-size: 9px; color: var(--dim); margin: 6px 0; letter-spacing: 0.03em; line-height: 1.4; }
+.preset-list { display: flex; flex-direction: column; gap: 6px; }
+.preset-empty { font-size: 10.5px; line-height: 1.4; }
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.03);
+  min-width: 0;
+}
+.preset-row.active {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, rgba(240, 181, 65, 0.14), rgba(30, 22, 10, 0.6));
+}
+.preset-info { flex: 1; min-width: 0; }
+.preset-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #efe9db;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-meta {
+  font-size: 9px;
+  color: var(--muted);
+  line-height: 1.35;
+  margin-top: 1px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.preset-row .btn.tiny { flex: 0 0 auto; padding: 5px 8px; font-size: 9.5px; letter-spacing: 0.06em; }
+.preset-row .preset-del { color: #ffb3a6; border-color: rgba(226, 67, 56, 0.45); }
+@media (max-width: 760px) {
+  .preset-row { flex-wrap: wrap; }
+  .preset-info { flex: 1 1 100%; }
+  .preset-row .btn.tiny { flex: 1 1 0; padding: 6px 8px; }
+}

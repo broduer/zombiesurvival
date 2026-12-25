@@ -101,6 +101,7 @@ export function defaultProfile() {
     craftedVariants: {},
     perks: {},
     mapWeather: {},
+    loadoutPresets: [],
     daily: { days: {}, streak: 0, bestStreak: 0 },
     settings: {
       sfx: 0.75,
@@ -134,6 +135,22 @@ export function loadProfile() {
       craftedVariants: { ...(data.craftedVariants || {}) },
       perks: { ...(data.perks || {}) },
       mapWeather: { ...(data.mapWeather || {}) },
+      loadoutPresets: Array.isArray(data.loadoutPresets)
+        ? data.loadoutPresets
+            .filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && typeof p.name === 'string')
+            .slice(0, 3)
+            .map((p) => ({
+              id: p.id,
+              name: String(p.name).slice(0, 28),
+              mapId: typeof p.mapId === 'string' ? p.mapId : 'oldhouse',
+              difficultyId: typeof p.difficultyId === 'string' ? p.difficultyId : 'standard',
+              mode: typeof p.mode === 'string' ? p.mode : 'survivor',
+              weather: typeof p.weather === 'string' ? p.weather : 'clear',
+              items: Array.isArray(p.items) ? p.items.filter((x) => typeof x === 'string') : [],
+              role: typeof p.role === 'string' ? p.role : 'assault',
+              mutators: Array.isArray(p.mutators) ? p.mutators.filter((x) => typeof x === 'string') : [],
+            }))
+        : [],
       daily: {
         ...base.daily,
         ...dailyData,

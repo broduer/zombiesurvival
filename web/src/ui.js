@@ -218,6 +218,7 @@ export class UI {
       coop: app.loadout.mode !== 'zombie' && app.loadout.mode !== 'bossrush' && !!app.loadout.coop,
       mutators: Array.isArray(app.loadout.mutators) ? app.loadout.mutators.filter((id) => MUTATORS[id]) : [],
       role: ROLES[app.loadout.role] ? app.loadout.role : DEFAULT_ROLE,
+      presetId: null,
     };
     if (!DIFFICULTIES[this.deploy.difficultyId]) this.deploy.difficultyId = 'standard';
     if (!MAP_LIST.some((m) => m.id === this.deploy.mapId)) this.deploy.mapId = 'oldhouse';
@@ -245,6 +246,7 @@ export class UI {
     this.lastPromptKey = '';
     this.touchModeEnabled = false;
     this.shopPlayerIndex = 0;
+    this._presetDraftName = '';
     this._promptCache = [null, null];
     this._progCache = [null, null];
     this._p2ChipSig = null;
@@ -464,6 +466,7 @@ export class UI {
 
   setWeather(id) {
     if (!WEATHERS[id]) return;
+    this.clearDeployPreset();
     this.deploy.weather = id;
     this.profile.mapWeather = { ...(this.profile.mapWeather || {}) };
     this.profile.mapWeather[this.deploy.mapId] = id;
@@ -473,6 +476,185 @@ export class UI {
     this.app.audio.uiClick();
     this.persistDeploy();
     this.renderDeploy();
+  }
+
+  clearDeployPreset() {
+    if (this.deploy) this.deploy.presetId = null;
+  }
+
+  activePreset() {
+    const id = this.deploy?.presetId;
+    if (!id) return null;
+    const list = Array.isArray(this.profile.loadoutPresets) ? this.profile.loadoutPresets : [];
+    return list.find((p) => p && p.id === id) || null;
+  }
+
+  presetMeta(p) {
+    const mapName = MAP_LIST.find((m) => m.id === p.mapId)?.name || 'Old House';
+    const diff = DIFFICULTIES[p.difficultyId]?.name || 'Standard';
+    const modeNames = { survivor: 'Survivor', endless: 'Endless', bossrush: 'Boss Rush', zombie: 'Zombie' };
+    const mode = modeNames[p.mode] || 'Survivor';
+    const wx = WEATHERS[p.weather]?.name || 'Clear';
+    const items = Array.isArray(p.items) ? p.items.length : 0;
+    const role = ROLES[p.role]?.name || 'Assault';
+    const muts = Array.isArray(p.mutators) ? MUTATOR_ORDER.filter((id) => p.mutators.includes(id)).length : 0;
+    const rolePart = mode === 'Zombie' ? '' : ` · ${role}`;
+    const mutPart = muts ? ` · ${muts} mutator${muts === 1 ? '' : 's'}` : '';
+    return `${mapName} · ${diff} · ${mode} · ${wx} · ${items} item${items === 1 ? '' : 's'}${rolePart}${mutPart}`;
+  }
+
+  validatePresetItems(list, level) {
+    const budget = startingWorth(level);
+    const out = [];
+    const seen = {};
+    let used = 0;
+    if (!Array.isArray(list)) return out;
+    for (const id of list) {
+      const kind = loadoutKind(id);
+      if (!kind || seen[kind]) continue;
+      if (itemUnlock(id) > level) continue;
+      const worth = itemWorth(id);
+      if (!Number.isFinite(worth) || worth < 0) continue;
+      if (used + worth > budget) continue;
+      seen[kind] = true;
+      out.push(id);
+      used += worth;
+    }
+    return out;
+  }
+
+  renderPresets() {
+    const box = $id('deploy-presets');
+    if (!box) return;
+    const presets = (Array.isArray(this.profile.loadoutPresets) ? this.profile.loadoutPresets : []).slice(0, 3);
+    const full = presets.length >= 3;
+    const draft = this._presetDraftName || '';
+    const rows = presets
+      .map((p) => {
+        const active = this.deploy.presetId === p.id;
+        return `<div class="preset-row ${active ? 'active' : ''}" data-preset="${esc(p.id)}">
+          <div class="preset-info">
+            <div class="preset-name">${esc(p.name)}</div>
+            <div class="preset-meta">${esc(this.presetMeta(p))}</div>
+          </div>
+          <button class="btn tiny preset-load ui-interactive" data-preset-action="load" data-preset="${esc(p.id)}" type="button">LOAD</button>
+          <button class="btn tiny preset-del ui-interactive" data-preset-action="delete" data-preset="${esc(p.id)}" type="button" aria-label="Delete preset ${esc(p.name)}">DELETE</button>
+        </div>`;
+      })
+      .join('');
+    box.innerHTML = `<div class="preset-save-row">
+        <input id="preset-name-input" class="preset-input" type="text" maxlength="28" placeholder="Name this setup..." value="${esc(draft)}" aria-label="Preset name" autocomplete="off" />
+        <button id="btn-save-preset" class="btn tiny ui-interactive" type="button" ${full ? 'disabled' : ''}>SAVE</button>
+      </div>
+      <div class="preset-note" id="preset-count">${presets.length} / 3 presets · loading checks unlocks and Worth</div>
+      <div class="preset-list">${rows || '<div class="preset-empty muted">No custom presets yet — name this setup and save it.</div>'}</div>`;
+    const input = $id('preset-name-input');
+    if (input) {
+      input.addEventListener('input', () => {
+        this._presetDraftName = input.value;
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.saveCurrentPreset();
+        }
+      });
+    }
+    $id('btn-save-preset')?.addEventListener('click', () => this.saveCurrentPreset());
+    box.querySelectorAll('[data-preset-action="load"]').forEach((btn) => {
+      btn.addEventListener('click', () => this.loadPreset(btn.dataset.preset));
+    });
+    box.querySelectorAll('[data-preset-action="delete"]').forEach((btn) => {
+      btn.addEventListener('click', () => this.deletePreset(btn.dataset.preset));
+    });
+  }
+
+  saveCurrentPreset() {
+    const input = $id('preset-name-input');
+    const raw = input ? input.value : this._presetDraftName || '';
+    const name = String(raw || '').trim().slice(0, 28);
+    if (!name) {
+      this.app.audio.deny?.();
+      this.toast('Name the preset first', 'bad');
+      return;
+    }
+    this.profile.loadoutPresets = Array.isArray(this.profile.loadoutPresets) ? [...this.profile.loadoutPresets] : [];
+    if (this.profile.loadoutPresets.length >= 3) {
+      this.app.audio.deny?.();
+      this.toast('Preset slots full — delete one first', 'bad');
+      return;
+    }
+    const preset = {
+      id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      mapId: this.deploy.mapId,
+      difficultyId: this.deploy.difficultyId,
+      mode: this.deploy.mode,
+      weather: WEATHERS[this.deploy.weather] ? this.deploy.weather : 'clear',
+      items: [...this.deploy.items],
+      role: ROLES[this.deploy.role] ? this.deploy.role : DEFAULT_ROLE,
+      mutators: MUTATOR_ORDER.filter((id) => this.deploy.mutators.includes(id)),
+    };
+    this.profile.loadoutPresets.push(preset);
+    saveProfile(this.profile);
+    this._presetDraftName = '';
+    this.deploy.presetId = preset.id;
+    this.app.audio.uiClick();
+    this.app.audio.buy?.();
+    this.persistDeploy();
+    this.renderDeploy();
+    this.toast(`Preset saved: ${name}`);
+  }
+
+  loadPreset(id) {
+    const presets = Array.isArray(this.profile.loadoutPresets) ? this.profile.loadoutPresets : [];
+    const preset = presets.find((p) => p && p.id === id);
+    if (!preset) {
+      this.app.audio.deny?.();
+      return;
+    }
+    this.app.audio.uiClick();
+    const mapId = MAP_LIST.some((m) => m.id === preset.mapId) ? preset.mapId : 'oldhouse';
+    const difficultyId = DIFFICULTIES[preset.difficultyId] ? preset.difficultyId : 'standard';
+    const mode = ['survivor', 'endless', 'bossrush', 'zombie'].includes(preset.mode) ? preset.mode : 'survivor';
+    const weather = WEATHERS[preset.weather] ? preset.weather : 'clear';
+    const role = ROLES[preset.role] ? preset.role : DEFAULT_ROLE;
+    const savedMutators = Array.isArray(preset.mutators) ? preset.mutators : [];
+    const mutators = MUTATOR_ORDER.filter((m) => savedMutators.includes(m));
+    const items = this.validatePresetItems(preset.items, this.profile.level);
+    this.deploy.mapId = mapId;
+    this.deploy.difficultyId = difficultyId;
+    this.deploy.mode = mode;
+    if (mode === 'zombie' || mode === 'bossrush') this.deploy.coop = false;
+    this.deploy.weather = weather;
+    this.deploy.role = role;
+    this.deploy.mutators = mutators;
+    this.deploy.items = items;
+    this.deploy.presetId = preset.id;
+    this.profile.mapWeather = { ...(this.profile.mapWeather || {}) };
+    this.profile.mapWeather[mapId] = weather;
+    saveProfile(this.profile);
+    this.app.audio.ensure?.();
+    this.app.audio.setWeather?.(weather);
+    this.persistDeploy();
+    this.renderDeploy();
+    if (items.length < (Array.isArray(preset.items) ? preset.items.length : 0)) {
+      this.toast('Preset loaded — locked or over-budget items were skipped', 'bad');
+    } else {
+      this.toast(`Preset loaded: ${preset.name}`);
+    }
+  }
+
+  deletePreset(id) {
+    const list = Array.isArray(this.profile.loadoutPresets) ? this.profile.loadoutPresets : [];
+    const preset = list.find((p) => p && p.id === id);
+    if (!preset) return;
+    this.profile.loadoutPresets = list.filter((p) => p && p.id !== id);
+    if (this.deploy.presetId === id) this.deploy.presetId = null;
+    saveProfile(this.profile);
+    this.app.audio.uiClick();
+    this.renderDeploy();
+    this.toast(`Preset deleted: ${preset.name}`);
   }
 
   // ================= Deploy / loadout =================
@@ -544,6 +726,7 @@ export class UI {
     }).join('');
     mapCards.querySelectorAll('.map-card').forEach((card) => {
       card.addEventListener('click', () => {
+        this.clearDeployPreset();
         this.deploy.mapId = card.dataset.map;
         this.deploy.weather = this.weatherForMap(this.deploy.mapId);
         this.app.audio.uiClick();
@@ -557,6 +740,7 @@ export class UI {
       .join('');
     picker.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this.clearDeployPreset();
         this.deploy.difficultyId = btn.dataset.diff;
         this.app.audio.uiClick();
         this.renderDeploy();
@@ -590,6 +774,7 @@ export class UI {
       .join('');
     modePicker.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this.clearDeployPreset();
         this.deploy.mode = btn.dataset.mode;
         if (this.deploy.mode === 'zombie' || this.deploy.mode === 'bossrush') this.deploy.coop = false;
         this.app.audio.uiClick();
@@ -634,6 +819,7 @@ export class UI {
     } else {
       $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${coopLine}`;
     }
+    this.renderPresets();
     this.renderLoadout();
   }
 
@@ -652,6 +838,7 @@ export class UI {
       this.app.audio.deny?.();
       return;
     }
+    this.clearDeployPreset();
     this.deploy.role = id;
     this.app.audio.uiClick();
     this.persistDeploy();
@@ -703,6 +890,7 @@ export class UI {
       return;
     }
     const next = this.deploy.mutators.includes(id) ? this.deploy.mutators.filter((x) => x !== id) : [...this.deploy.mutators, id];
+    this.clearDeployPreset();
     this.deploy.mutators = MUTATOR_ORDER.filter((x) => next.includes(x));
     this.app.audio.uiClick();
     this.persistDeploy();
@@ -744,17 +932,19 @@ export class UI {
       el.classList.toggle('hidden', isZombie);
     });
     $id('zombie-info').classList.toggle('hidden', !isZombie);
-    const loadoutLabel = document.querySelector('#screen-deploy .loadout-col .section-label');
+    const loadoutLabel = $id('loadout-label');
     if (loadoutLabel) {
       loadoutLabel.innerHTML = isZombie
         ? 'HORDE BRIEFING <span class="muted">— play as the zombies</span>'
         : 'LOADOUT <span class="muted">— spend your Worth</span>';
     }
+    const activePresetDef = this.activePreset();
+    const presetTag = activePresetDef ? ` · <b style="color:var(--teal)">Preset: ${esc(activePresetDef.name)}</b>` : '';
     const btn = $id('btn-deploy');
     if (isZombie) {
       const mapName = MAP_LIST.find((m) => m.id === this.deploy.mapId)?.name || this.deploy.mapId;
       const diff = DIFFICULTIES[this.deploy.difficultyId];
-      $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> as the <b>Horde</b> · ${NUMBER_OF_WAVES} waves · Turn all 3 survivors before the final timer`;
+      $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> as the <b>Horde</b> · ${NUMBER_OF_WAVES} waves · Turn all 3 survivors before the final timer${presetTag}`;
       btn.innerHTML = 'DEPLOY AS ZOMBIE <span class="arrow">→</span>';
       return;
     }
@@ -842,7 +1032,7 @@ export class UI {
     const mutTag = activeMuts.length ? ` · <b style="color:var(--gold-soft)">Mutators: ${esc(activeMuts.map((id) => MUTATORS[id].name).join(', '))}</b> · XP ×${mutatorXpMultiplier(activeMuts).toFixed(2)}` : '';
     const weatherDef = WEATHERS[this.deploy.weather] || WEATHERS.clear;
     const weatherTag = ` · <b style="color:var(--blue)">Weather: ${esc(weatherDef.name)}</b>`;
-    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${weatherTag}${roleTag}${mutTag}${coopTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
+    $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> · ${modeLine}${weatherTag}${roleTag}${mutTag}${coopTag}${presetTag} · Worth <b>${used}/${budget}</b>${used > budget ? ' <span style="color:var(--red-bright)">(over budget)</span>' : ''}`;
     $id('btn-deploy').disabled = false;
   }
 
@@ -875,9 +1065,11 @@ export class UI {
     }
     // Keep tool_none out when a real tool is selected
     if (kind === 'tool' && id !== 'tool_none') items = items.filter((x) => x !== 'tool_none');
+    this.clearDeployPreset();
     this.deploy.items = items;
     this.app.audio.uiClick();
     this.persistDeploy(items);
+    this.renderPresets();
     this.renderLoadout();
   }
 
@@ -912,7 +1104,9 @@ export class UI {
       ],
     };
     if (name === 'clear') {
+      this.clearDeployPreset();
       this.deploy.items = [];
+      this.renderPresets();
       this.renderLoadout();
       return;
     }
@@ -920,7 +1114,9 @@ export class UI {
     for (const cand of candidates) {
       const valid = trySet(cand);
       if (valid) {
+        this.clearDeployPreset();
         this.deploy.items = valid;
+        this.renderPresets();
         this.renderLoadout();
         this.persistDeploy(valid);
         return;
