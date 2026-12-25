@@ -78,6 +78,20 @@ const COOP_REVIVE_TIME = 2.0;
 const COOP_REVIVE_RADIUS = 82;
 const COOP_REVIVE_HP = 0.5;
 const COOP_REVIVE_INVULN = 2.5;
+const AIRDROP_FIRST_DELAY = 10;
+const AIRDROP_INTERVAL = 34;
+const AIRDROP_TELEGRAPH = 4.0;
+const AIRDROP_CRATE_LIFE = 60;
+const AIRDROP_USE_RADIUS = 68;
+const AIRDROP_LURE_RADIUS = 480;
+const AIRDROP_LURE_TIME = 7;
+const AIRDROP_OPEN_LURE_TIME = 4.5;
+const AIRDROP_POINTS = 45;
+const AIRDROP_BOARDS = 2;
+const AIRDROP_AMMO_FRAC = 0.25;
+const AIRDROP_TRINKET_PICKUP_LIFE = 45;
+const AIRDROP_MAX_PER_RUN = 2;
+const AIRDROP_MAX_CAP = 8;
 const MAX_PARTICLES = 520;
 const MAX_FLOATING = 48;
 
@@ -158,6 +172,21 @@ export class Game {
     this.weatherId = WEATHERS[weather] ? weather : 'clear';
     this.weather = WEATHERS[this.weatherId];
     this.usedServiceRoom = false;
+    this.airdrop = {
+      state: 'idle',
+      timer: AIRDROP_FIRST_DELAY,
+      telegraph: 0,
+      totalTelegraph: AIRDROP_TELEGRAPH,
+      crateLife: 0,
+      crateMaxLife: AIRDROP_CRATE_LIFE,
+      dropsUsed: 0,
+      zone: null,
+      lastZone: null,
+      smokeAccum: 0,
+    };
+    this.airdropZones = [];
+    this.airdropNoise = null;
+    this.airdropLog = [];
     const trainDef = this.map.train;
     this.train = trainDef
       ? {
@@ -241,6 +270,7 @@ export class Game {
       evolutionsBought: 0,
       bountiesCompleted: 0,
       bountyScrap: 0,
+      airdropsOpened: 0,
     };
     this.bounties = [];
     this.waveDamage = 0;
@@ -312,6 +342,7 @@ export class Game {
     }
 
     this.initHumans();
+    this.buildAirdropZones();
     this.computeFlowField();
     this.hooks.updateHud?.(this);
     this.frame = this.frame.bind(this);
@@ -1403,6 +1434,7 @@ export class Game {
     this.time += dt;
     this.updateWeather(dt);
     this.updateCoopBleedOut(dt);
+    this.updateAirdrop(dt);
     this.spawnTimer -= dt;
     for (const pl of this.players) pl.grenadeCd = Math.max(0, pl.grenadeCd - dt);
     this.turretSoundCd -= dt;
@@ -1951,6 +1983,336 @@ export class Game {
     return true;
   }
 
+  // ---------- Emergency airdrops ----------
+  isAirdropMode() {
+    return this.mode === 'survivor' && !this.bossRush;
+  }
+
+  getMaxAirdropsForWave(wave) {
+    if (!this.isAirdropMode()) return 0;
+    if (this.endless) return Math.min(AIRDROP_MAX_CAP, AIRDROP_MAX_PER_RUN + Math.floor((Math.max(1, wave || 1) - 1) / 4));
+    return AIRDROP_MAX_PER_RUN;
+  }
+
+  getMaxAirdrops() {
+    return this.getMaxAirdropsForWave(this.wave);
+  }
+
+  getNextAirdropWave() {
+    if (!this.isAirdropMode() || !this.endless) return null;
+    const used = this.airdrop?.dropsUsed || 0;
+    if (used >= AIRDROP_MAX_CAP) return null;
+    return Math.max((this.wave || 1) + 1, used * 4 - 3);
+  }
+
+  buildAirdropZones() {
+    const zones = [];
+    this.airdropZones = zones;
+    if (!this.isAirdropMode()) return;
+    const { cols, rows, tiles, solid, floorKind, crate, supplies, playerSpawn } = this.map;
+    const train = this.map.train || null;
+    const lane = this.map.lane || null;
+    const water = this.map.water || null;
+    const inRect = (x, y, r) => !!r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+    const candidates = [];
+    for (let gy = 2; gy < rows - 2; gy++) {
+      for (let gx = 2; gx < cols - 2; gx++) {
+        const idx = gy * cols + gx;
+        if (solid[idx]) continue;
+        const ch = tiles[idx];
+        if (ch === '#' || ch === 'D') continue;
+        const fk = floorKind[idx];
+        if (fk !== '.' && fk !== ',') continue;
+        let ok = true;
+        for (let oy = -1; oy <= 1 && ok; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            const nx = gx + ox;
+            const ny = gy + oy;
+            const ni = ny * cols + nx;
+            if (solid[ni] || tiles[ni] === '#' || tiles[ni] === 'D') {
+              ok = false;
+              break;
+            }
+            const nfk = floorKind[ni];
+            if (nfk !== '.' && nfk !== ',') {
+              ok = false;
+              break;
+            }
+            if (inRect(nx, ny, train) || inRect(nx, ny, lane) || inRect(nx, ny, water)) {
+              ok = false;
+              break;
+            }
+          }
+        }
+        if (!ok) continue;
+        if (Math.abs(gx - crate.gx) <= 2 && Math.abs(gy - crate.gy) <= 2) continue;
+        if (supplies.some((sp) => Math.abs(gx - sp.gx) <= 2 && Math.abs(gy - sp.gy) <= 2)) continue;
+        if (Math.abs(gx - playerSpawn.gx) <= 2 && Math.abs(gy - playerSpawn.gy) <= 2) continue;
+        candidates.push({ gx, gy, x: gx * TILE + TILE / 2, y: gy * TILE + TILE / 2 });
+      }
+    }
+    if (!candidates.length) {
+      for (let gy = 1; gy < rows - 1; gy++) {
+        for (let gx = 1; gx < cols - 1; gx++) {
+          const idx = gy * cols + gx;
+          if (solid[idx] || tiles[idx] === '#' || tiles[idx] === 'D') continue;
+          if (inRect(gx, gy, train) || inRect(gx, gy, lane) || inRect(gx, gy, water)) continue;
+          candidates.push({ gx, gy, x: gx * TILE + TILE / 2, y: gy * TILE + TILE / 2 });
+        }
+      }
+    }
+    if (!candidates.length) return;
+    const spawn = playerSpawn;
+    let first = candidates[0];
+    let bestD = -1;
+    for (const c of candidates) {
+      const d = dist2(c.x, c.y, spawn.x, spawn.y);
+      if (d > bestD) {
+        bestD = d;
+        first = c;
+      }
+    }
+    zones.push(first);
+    const maxZones = 6;
+    const minSep = 12 * TILE;
+    while (zones.length < maxZones) {
+      let best = null;
+      let bestScore = -1;
+      for (const c of candidates) {
+        let minD = Infinity;
+        for (const z of zones) minD = Math.min(minD, dist2(c.x, c.y, z.x, z.y));
+        if (minD > bestScore) {
+          bestScore = minD;
+          best = c;
+        }
+      }
+      if (!best || bestScore < minSep * minSep) break;
+      zones.push(best);
+    }
+  }
+
+  chooseAirdropZone() {
+    const zones = this.airdropZones || [];
+    if (!zones.length) return null;
+    const humans = this.getAliveHumans();
+    let best = null;
+    let bestScore = -1;
+    for (const z of zones) {
+      let minD = Infinity;
+      for (const h of humans) minD = Math.min(minD, dist2(z.x, z.y, h.x, h.y));
+      if (!humans.length) minD = 100000 + Math.random() * 1000;
+      let score = minD * (0.85 + Math.random() * 0.3);
+      if (this.airdrop && this.airdrop.lastZone === z) score *= 0.35;
+      if (score > bestScore) {
+        bestScore = score;
+        best = z;
+      }
+    }
+    return best || pick(zones);
+  }
+
+  finishAirdropState() {
+    const a = this.airdrop;
+    if (!a) return;
+    a.state = 'idle';
+    a.zone = null;
+    a.timer = AIRDROP_INTERVAL;
+    a.telegraph = 0;
+    a.totalTelegraph = AIRDROP_TELEGRAPH;
+    a.crateLife = 0;
+    a.smokeAccum = 0;
+  }
+
+  spawnAirdropSmoke(zone) {
+    if (!zone) return;
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = rand(2, 18);
+      this.addParticle({
+        kind: 'smoke',
+        x: zone.x + Math.cos(a) * d,
+        y: zone.y + Math.sin(a) * d,
+        vx: rand(-6, 14),
+        vy: rand(-30, -12),
+        life: rand(0.45, 0.85),
+        maxLife: 0.85,
+        size: rand(9, 16),
+        color: Math.random() < 0.5 ? 'rgba(255,120,60,0.42)' : 'rgba(205,80,50,0.34)',
+        drag: 1.3,
+      });
+    }
+    if (Math.random() < 0.35) {
+      this.addParticle({
+        kind: 'rect',
+        x: zone.x + rand(-8, 8),
+        y: zone.y + rand(-8, 8),
+        vx: rand(-18, 18),
+        vy: rand(-42, -18),
+        life: rand(0.25, 0.5),
+        maxLife: 0.5,
+        size: rand(1.6, 2.6),
+        color: '#ffb066',
+        drag: 1.4,
+      });
+    }
+  }
+
+  beginAirdrop() {
+    if (!this.isAirdropMode()) return false;
+    const zone = this.chooseAirdropZone();
+    if (!zone) return false;
+    const a = this.airdrop;
+    a.state = 'incoming';
+    a.zone = zone;
+    a.lastZone = zone;
+    a.telegraph = AIRDROP_TELEGRAPH;
+    a.totalTelegraph = AIRDROP_TELEGRAPH;
+    a.crateLife = 0;
+    a.smokeAccum = 0;
+    a.dropsUsed++;
+    this.spawnAirdropSmoke(zone);
+    this.hooks.notify?.('Emergency airdrop inbound — follow the smoke flare!', 'gold');
+    this.audio.uiClick?.();
+    return true;
+  }
+
+  landAirdrop() {
+    const a = this.airdrop;
+    if (!a || !a.zone) {
+      this.finishAirdropState();
+      return;
+    }
+    const { x, y } = a.zone;
+    a.state = 'landed';
+    a.telegraph = 0;
+    a.crateLife = AIRDROP_CRATE_LIFE;
+    a.crateMaxLife = AIRDROP_CRATE_LIFE;
+    this.spawnMist(x, y, 20);
+    for (let k = 0; k < 3; k++) {
+      this.addParticle({
+        kind: 'ring',
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        r: 18 + k * 15,
+        life: 0.55,
+        maxLife: 0.55,
+        size: 2,
+        color: 'rgba(255,200,120,0.55)',
+        drag: 0,
+      });
+    }
+    this.shake = Math.min(16, (this.shake || 0) + 6);
+    this.triggerAirdropNoise(x, y, AIRDROP_LURE_TIME, AIRDROP_LURE_RADIUS);
+    this.hooks.notify?.('Emergency airdrop landed — nearby zombies heard it!', 'red');
+    this.audio.pickup?.();
+  }
+
+  triggerAirdropNoise(x, y, time = AIRDROP_LURE_TIME, radius = AIRDROP_LURE_RADIUS) {
+    this.airdropNoise = { x, y, timer: time, radius };
+  }
+
+  updateAirdrop(dt) {
+    if (!this.isAirdropMode() || this.roundOver) return;
+    const a = this.airdrop;
+    if (!a) return;
+    if (this.airdropNoise) {
+      this.airdropNoise.timer -= dt;
+      if (this.airdropNoise.timer <= 0) this.airdropNoise = null;
+    }
+    if (a.state === 'idle') {
+      if (a.dropsUsed >= this.getMaxAirdrops()) return;
+      if (this.phase !== 'wave') return;
+      a.timer -= dt;
+      if (a.timer <= 0) this.beginAirdrop();
+      return;
+    }
+    if (a.state === 'incoming') {
+      if (!a.zone) {
+        this.finishAirdropState();
+        return;
+      }
+      a.telegraph -= dt;
+      a.smokeAccum += dt;
+      if (a.smokeAccum >= 0.16) {
+        a.smokeAccum = 0;
+        this.spawnAirdropSmoke(a.zone);
+      }
+      if (a.telegraph <= 0) this.landAirdrop();
+      return;
+    }
+    if (a.state === 'landed') {
+      a.crateLife -= dt;
+      if (a.crateLife <= 0) {
+        this.hooks.notify?.('Unclaimed emergency airdrop was lost.', 'red');
+        this.finishAirdropState();
+      }
+    }
+  }
+
+  openAirdrop(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p || !p.alive) return false;
+    const a = this.airdrop;
+    if (!a || a.state !== 'landed' || !a.zone) return false;
+    if (dist2(p.x, p.y, a.zone.x, a.zone.y) > AIRDROP_USE_RADIUS * AIRDROP_USE_RADIUS) return false;
+    const { x, y } = a.zone;
+    const trinketIds = Object.keys(TRINKETS);
+    const trinketId = trinketIds.length ? pick(trinketIds) : null;
+    const trinketDef = trinketId ? TRINKETS[trinketId] : null;
+    this.addPoints(AIRDROP_POINTS, x, y - 28, false);
+    for (const pl of this.players) {
+      if (!pl.alive) continue;
+      pl.boards = (pl.boards || 0) + AIRDROP_BOARDS;
+      for (const type of Object.keys(pl.ammoReserves || {})) {
+        const cap = this.maxReserve(type, pl);
+        if (cap <= 0) continue;
+        const add = Math.max(1, Math.round(cap * AIRDROP_AMMO_FRAC));
+        pl.ammoReserves[type] = Math.min(cap, (pl.ammoReserves[type] || 0) + add);
+      }
+    }
+    if (trinketId) {
+      const pk = this.spawnPickup(x + 30, y + 22, `trinket_${trinketId}`);
+      if (pk) {
+        pk.life = AIRDROP_TRINKET_PICKUP_LIFE;
+        pk.maxLife = AIRDROP_TRINKET_PICKUP_LIFE;
+      }
+    }
+    this.stats.airdropsOpened = (this.stats.airdropsOpened || 0) + 1;
+    this.airdropLog.push({
+      wave: Math.max(1, this.wave),
+      points: AIRDROP_POINTS,
+      boards: AIRDROP_BOARDS,
+      trinketId,
+      trinketName: trinketDef?.name || 'Trinket',
+    });
+    this.triggerAirdropNoise(x, y, AIRDROP_OPEN_LURE_TIME, AIRDROP_LURE_RADIUS);
+    this.addFloating(x, y - 38, 'AIRDROP OPEN', '#ffd678', true);
+    for (let k = 0; k < 12; k++) {
+      const a = Math.random() * Math.PI * 2;
+      this.addParticle({
+        kind: 'rect',
+        x: x + Math.cos(a) * rand(4, 18),
+        y: y + Math.sin(a) * rand(4, 18),
+        vx: Math.cos(a) * rand(20, 60),
+        vy: Math.sin(a) * rand(20, 60) - 20,
+        life: rand(0.35, 0.65),
+        maxLife: 0.65,
+        size: rand(1.8, 3),
+        color: '#ffd678',
+        drag: 1.6,
+      });
+    }
+    this.hooks.notify?.(
+      `Airdrop opened: +${AIRDROP_POINTS} points, +${AIRDROP_BOARDS} boards, ammo and a ${trinketDef?.name || 'trinket'} pickup!`,
+      'gold'
+    );
+    this.audio.pickup?.();
+    this.finishAirdropState();
+    return true;
+  }
+
   // ---------- Aim & prompt ----------
   updateAimAndReticle(i = 0) {
     const p = this.players[i] || this.player;
@@ -2098,6 +2460,24 @@ export class Game {
         };
         return;
       }
+    }
+
+    // Airdrop crate (priority over nearby world interactables)
+    const ad = this.airdrop;
+    if (
+      ad &&
+      ad.state === 'landed' &&
+      ad.zone &&
+      dist2(p.x, p.y, ad.zone.x, ad.zone.y) <= AIRDROP_USE_RADIUS * AIRDROP_USE_RADIUS
+    ) {
+      p.prompt = {
+        key: this.promptKey(i, 'E'),
+        text: 'Open emergency airdrop',
+        sub: 'Points · ammo · boards · trinket pickup',
+        tone: 'gold',
+      };
+      if (this.input.wasPressed('interact', i)) this.openAirdrop(i);
+      return;
     }
 
     // 1. Crate
@@ -4050,8 +4430,24 @@ export class Game {
       const masked = this.weather?.maskedFootsteps || 0;
       if (masked && !directLOS && targetD > 180) speed *= 1 - masked;
       let blockedSlot = null;
+      const noise = this.airdropNoise;
+      const lured =
+        noise && noise.timer > 0 && dist2(z.x, z.y, noise.x, noise.y) < noise.radius * noise.radius;
 
-      if (directLOS && targetD > reach * 0.75) {
+      if (lured) {
+        const dNoise = dist(z.x, z.y, noise.x, noise.y);
+        let tx = noise.x;
+        let ty = noise.y;
+        if (dNoise < 34) {
+          const orbit = this.time * 1.35 + z.seed * 2.1;
+          tx = noise.x + Math.cos(orbit) * 28;
+          ty = noise.y + Math.sin(orbit) * 28;
+        }
+        const ang = Math.atan2(ty - z.y, tx - z.x);
+        moveX = Math.cos(ang);
+        moveY = Math.sin(ang);
+        z.angle = approachAngle(z.angle, ang, 6 * dt + 0.1);
+      } else if (directLOS && targetD > reach * 0.75) {
         const ang = Math.atan2(target.y - z.y, target.x - z.x);
         moveX = Math.cos(ang);
         moveY = Math.sin(ang);
@@ -4875,6 +5271,19 @@ export class Game {
         p.components[cid] = (p.components[cid] || 0) + 1;
         this.addFloating(p.x, p.y - 24, comp.name, '#9fe4ea', false);
         this.hooks.notify?.(`Salvaged component: ${comp.name}`, 'teal');
+      } else if (pk.type.startsWith('trinket_')) {
+        const tid = pk.type.slice(8);
+        const tr = TRINKETS[tid];
+        if (!tr) continue;
+        if (!p.trinkets.includes(tid) && p.trinkets.length < MAX_TRINKETS_IN_RUN) {
+          p.trinkets.push(tid);
+          this.recomputeMultipliers(false, p);
+          this.addFloating(p.x, p.y - 24, tr.name, '#ffd678', true);
+          this.hooks.notify?.(`Installed trinket: ${tr.name}`, 'gold');
+        } else {
+          this.addPoints(25, p.x, p.y - 24, false);
+          this.hooks.notify?.('Duplicate trinket converted into +25 points', 'gold');
+        }
       }
       this.audio.pickup();
       this.pickups.splice(i, 1);
@@ -4882,7 +5291,9 @@ export class Game {
   }
 
   spawnPickup(x, y, type) {
-    this.pickups.push({ x, y, type, life: 26, maxLife: 26, seed: Math.random() * 10, bob: 0 });
+    const pickup = { x, y, type, life: 26, maxLife: 26, seed: Math.random() * 10, bob: 0 };
+    this.pickups.push(pickup);
+    return pickup;
   }
 
   // ---------- Flow field ----------
@@ -5129,6 +5540,7 @@ export class Game {
     this.healChannel = null;
     this.prompt = null;
     this.highlightSlot = null;
+    this.airdropNoise = null;
     if (this.train) {
       this.train.state = 'idle';
       this.train.timer = this.map.train?.interval || TRAIN_INTERVAL_FALLBACK;
@@ -5269,6 +5681,8 @@ export class Game {
         botsTurned: s.botsTurned,
         time: this.time,
         perks: { ...this.endlessPerks },
+        airdropsOpened: s.airdropsOpened || 0,
+        airdrops: this.airdropLog.map((entry) => ({ ...entry })),
         role: this.role,
         dailyDate: this.dailyDate,
         mutators: [...this.mutators],
@@ -5364,6 +5778,8 @@ export class Game {
       dailyDate: this.dailyDate,
       mutators: [...this.mutators],
       mutatorXpMul: this.mutatorXpMul,
+      airdropsOpened: s.airdropsOpened || 0,
+      airdrops: this.airdropLog.map((entry) => ({ ...entry })),
       medals,
       bounties: this.getBountySummary(),
       xp,

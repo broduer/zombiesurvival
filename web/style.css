@@ -1716,8 +1716,10 @@ body.touch-mode.coop-mode .squad-row { padding: 0; gap: 1px 8px; }
 
 .result-bounties { margin-top: 14px; padding: 16px; }
 .result-bossrush { margin-top: 14px; padding: 16px; }
+.result-airdrops { margin-top: 14px; padding: 16px; }
 .result-bounties h3,
-.result-bossrush h3 {
+.result-bossrush h3,
+.result-airdrops h3 {
   font-family: var(--display);
   font-size: 22px;
   font-weight: 400;
@@ -1759,6 +1761,10 @@ body.touch-mode.coop-mode .squad-row { padding: 0; gap: 1px 8px; }
 .bossrush-round.failed .br-status { color: #ff9085; }
 .bossrush-round.skipped { opacity: 0.62; }
 .result-bounties-count { font-family: var(--body); font-size: 11px; font-weight: 400; letter-spacing: 0.03em; text-transform: none; color: var(--muted); margin-left: 6px; }
+.airdrop-log-row { display: flex; align-items: baseline; gap: 9px; padding: 6px 0; border-top: 1px dashed rgba(255, 255, 255, 0.09); font-size: 10px; line-height: 1.4; }
+.airdrop-log-row:first-child { border-top: none; }
+.airdrop-log-wave { flex: 0 0 auto; font-family: var(--mono); font-size: 9px; letter-spacing: 0.06em; color: #ffd678; border: 1px solid rgba(255, 214, 120, 0.45); border-radius: 3px; padding: 1px 5px; }
+.airdrop-log-rewards { color: #cfc8b9; min-width: 0; }
 .result-bounty .medal-icon { background: linear-gradient(160deg, #baf2c8, #4fbf7e); color: #08240f; }
 
 @media (max-width: 980px) {
@@ -2509,12 +2515,53 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .wave-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 15px; flex-wrap: wrap; }
 .hud-weather-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .wave-head .eyebrow { text-align: left; }
+.wave-chips {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
 .hud-weather {
   display: flex;
   justify-content: flex-end;
   flex: 0 0 auto;
   pointer-events: none;
 }
+.hud-airdrop {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+.hud-airdrop-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 190, 95, 0.5);
+  border-radius: 3px;
+  background: rgba(26, 17, 8, 0.88);
+  color: #ffe0a8;
+  white-space: nowrap;
+}
+.hud-airdrop-chip .ad-tag { font-size: 7px; letter-spacing: 0.12em; color: #c9a26a; font-weight: 700; }
+.hud-airdrop-chip.airdrop-incoming { border-color: rgba(255, 140, 70, 0.75); color: #ffd0ac; background: rgba(34, 14, 8, 0.92); }
+.hud-airdrop-chip.airdrop-landed { border-color: rgba(255, 220, 130, 0.85); color: #fff0c2; background: rgba(38, 26, 8, 0.94); box-shadow: 0 0 8px rgba(255, 190, 90, 0.25); }
+@media (max-width: 760px) {
+  .hud-airdrop-chip { font-size: 7.5px; padding: 2px 4px; letter-spacing: 0.04em; }
+  .hud-airdrop-chip .ad-tag { display: none; }
+}
+body.touch-mode .hud-airdrop-chip { font-size: 7px; padding: 1px 4px; }
+body.touch-mode .hud-airdrop-chip .ad-tag { display: none; }
 .hud-weather-chip {
   display: inline-flex;
   align-items: center;

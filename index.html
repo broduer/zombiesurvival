@@ -18,7 +18,10 @@
       <div id="wave-hud" class="hud-card">
         <div class="wave-head">
           <div id="wave-state" class="eyebrow">PREPARATION</div>
-          <div id="hud-weather" class="hud-weather hidden" aria-label="Weather"></div>
+          <div class="wave-chips">
+            <div id="hud-weather" class="hud-weather hidden" aria-label="Weather"></div>
+            <div id="hud-airdrop" class="hud-airdrop hidden" aria-label="Emergency airdrop"></div>
+          </div>
         </div>
         <div id="wave-title" class="wave-title">Wave 0 / 6</div>
         <div class="timer-track"><div id="wave-timer-fill"></div></div>
@@ -319,6 +322,7 @@
             <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completed days are stamped gold and today's result appears in the Records summary.</li>
             <li><b>Profile perks:</b> open PROFILE PERKS from the title screen to spend one perk point earned per profile level on permanent passive nodes across three branches — Survival (max health, damage resistance), Combat (weapon damage, reload speed) and Scavenging (starting points, scrap gain, XP gain). Each node has multiple ranks and later nodes unlock through prerequisites; active perks apply to Survivor, Endless, Zombie and Daily runs without changing loadout unlocks.</li>
             <li><b>Weather variants:</b> each map has a selectable weather on the deployment screen — Clear, Rain, Fog, Ash and Storm — changing the lighting, fog density, rain or ash streaks, wet-floor sheen, lightning flashes and ambient sound. Each variant has a light gameplay effect: Rain masks footsteps, Fog shrinks the lamp radius, Ash slows reloads and Storm lightning briefly reveals the map. Your chosen weather is shown on the map card, in the deployment brief and HUD, and remembered per map in your profile for Records and result summaries.</li>
+            <li><b>Emergency airdrops:</b> during Survivor and Endless waves, an emergency supply airdrop is periodically called in at a marked landing zone. A smoke flare and minimap ping telegraph the drop for a few seconds before a crate lands; nearby zombies are drawn toward the noise. Interact with the crate to open it for points, ammo, boards and a random trinket pickup. Each run has a limited number of drops (Endless unlocks more as the waves climb), the HUD shows the next drop, and opened airdrops are listed on the result summary.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
           </ul>
@@ -606,6 +610,10 @@
         <div class="hud-card result-bounties">
           <h3>Bounty Contracts <span id="result-bounties-count" class="result-bounties-count"></span></h3>
           <div id="result-bounties-list"></div>
+        </div>
+        <div class="hud-card result-airdrops hidden" id="result-airdrops">
+          <h3>Emergency Airdrops <span id="result-airdrops-count" class="result-bounties-count"></span></h3>
+          <div id="result-airdrops-list"></div>
         </div>
         <div class="hud-card result-bossrush hidden" id="result-bossrush">
           <h3>Boss Rush Breakdown <span id="result-bossrush-record" class="result-bounties-count"></span></h3>

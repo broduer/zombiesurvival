@@ -1531,6 +1531,7 @@ export class Renderer {
     this.drawCrate(ctx, game);
     this.drawSupplies(ctx, game);
     this.drawPickups(ctx, game);
+    this.drawAirdrop(ctx, game);
 
     // Barricades
     this.drawBarricades(ctx, game);
@@ -1729,6 +1730,12 @@ export class Renderer {
     for (const t of game.turrets) cutLight(t.x, t.y, 90, 0.4);
     // Crate glow
     cutLight(game.map.crate.x, game.map.crate.y, 120, 0.5);
+    // Emergency airdrop glow
+    if (game.airdrop && game.airdrop.zone && game.airdrop.state !== 'idle') {
+      const ad = game.airdrop;
+      const adPulse = 0.65 + 0.35 * Math.abs(Math.sin(game.time * 5.5));
+      cutLight(ad.zone.x, ad.zone.y, ad.state === 'landed' ? 185 : 165, ad.state === 'landed' ? 0.85 : adPulse * 0.75);
+    }
 
     // Dynamic lights (muzzle flashes, explosions, fire)
     for (const l of game.lights) {
@@ -3033,7 +3040,16 @@ export class Renderer {
       ctx.ellipse(0, 10 - bob, 9, 4, 0, 0, Math.PI * 2);
       ctx.fill();
       // soft pickup halo
-      const haloCol = p.type === 'ammo' ? '235,210,120' : p.type === 'health' ? '110,235,165' : p.type === 'points' ? '255,210,95' : '145,220,232';
+      const haloCol =
+        p.type === 'ammo'
+          ? '235,210,120'
+          : p.type === 'health'
+            ? '110,235,165'
+            : p.type === 'points'
+              ? '255,210,95'
+              : p.type.startsWith('trinket_')
+                ? '255,214,120'
+                : '145,220,232';
       const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, 17);
       halo.addColorStop(0, `rgba(${haloCol},0.32)`);
       halo.addColorStop(0.55, `rgba(${haloCol},0.11)`);
@@ -3145,6 +3161,44 @@ export class Renderer {
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
+      } else if (p.type.startsWith('trinket_')) {
+        const pulse = 0.72 + 0.28 * Math.sin(t * 5 + p.seed);
+        ctx.strokeStyle = `rgba(255,214,120,${0.35 + pulse * 0.4})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
+        ctx.stroke();
+        // chain loop
+        ctx.strokeStyle = '#c9a24e';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, -9.5, 3.2, Math.PI * 0.15, Math.PI * 0.85, true);
+        ctx.stroke();
+        // amulet body
+        const tg = ctx.createLinearGradient(0, -9, 0, 9);
+        tg.addColorStop(0, '#fff1bd');
+        tg.addColorStop(0.55, '#f0b541');
+        tg.addColorStop(1, '#9a6a1e');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.moveTo(0, -8.5);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(0, 9.5);
+        ctx.lineTo(-8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#6b4612';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // gem centre
+        ctx.fillStyle = '#e2533c';
+        ctx.beginPath();
+        ctx.arc(0, 0.4, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(-0.8, -0.5, 0.9, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         const pg = ctx.createLinearGradient(-9, -9, 9, 9);
         pg.addColorStop(0, '#ffe28f');
@@ -3172,6 +3226,180 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  drawAirdropCrate(ctx, scale, pulse, landed) {
+    ctx.save();
+    ctx.scale(scale, scale);
+    // drop shadow on the crate itself
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(2, 14, 17, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // steel emergency crate body
+    const body = ctx.createLinearGradient(0, -14, 0, 14);
+    body.addColorStop(0, '#d8a13f');
+    body.addColorStop(0.5, '#a96f24');
+    body.addColorStop(1, '#6e4717');
+    ctx.fillStyle = body;
+    this.roundRect(ctx, -16, -14, 32, 28, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#2a1c0b';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    // lid band and hazard stripes
+    ctx.fillStyle = 'rgba(255,235,180,0.28)';
+    ctx.fillRect(-13, -11, 26, 3);
+    ctx.fillStyle = '#2d2518';
+    ctx.fillRect(-16, 2, 32, 4);
+    ctx.fillStyle = '#ffcf6a';
+    for (let i = -14; i < 13; i += 8) ctx.fillRect(i, 2.6, 4, 2.8);
+    // corner brackets
+    ctx.fillStyle = '#3a2a14';
+    ctx.fillRect(-16, -14, 5, 5);
+    ctx.fillRect(11, -14, 5, 5);
+    ctx.fillRect(-16, 9, 5, 5);
+    ctx.fillRect(11, 9, 5, 5);
+    // emergency cross emblem
+    ctx.fillStyle = '#fff3d0';
+    ctx.fillRect(-2.2, -8.6, 4.4, 9.6);
+    ctx.fillRect(-5, -5.8, 10, 4);
+    // status lamp
+    ctx.fillStyle = landed ? (pulse > 0.5 ? '#8dffb0' : '#3d8a57') : '#ff7a4a';
+    ctx.beginPath();
+    ctx.arc(0, 9.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawAirdrop(ctx, game) {
+    const a = game.airdrop;
+    if (!a || !a.zone || a.state === 'idle') return;
+    const t = game.time;
+    const zx = a.zone.x;
+    const zy = a.zone.y;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 6.5);
+    ctx.save();
+    if (a.state === 'incoming') {
+      const progress = clamp(1 - a.telegraph / (a.totalTelegraph || 1), 0, 1);
+      // landing zone telegraph ring
+      ctx.strokeStyle = `rgba(255,150,70,${0.45 + pulse * 0.45})`;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([10, 7]);
+      ctx.lineDashOffset = -t * 22;
+      ctx.beginPath();
+      ctx.arc(zx, zy, 36 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // pulsing target cross
+      const crossR = 12 + pulse * 4;
+      ctx.strokeStyle = `rgba(255,205,130,${0.65 + pulse * 0.3})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(zx - crossR, zy);
+      ctx.lineTo(zx + crossR, zy);
+      ctx.moveTo(zx, zy - crossR);
+      ctx.lineTo(zx, zy + crossR);
+      ctx.stroke();
+      // smoke flare canister on the ground
+      const flare = ctx.createRadialGradient(zx, zy, 1, zx, zy, 42 + pulse * 10);
+      flare.addColorStop(0, `rgba(255,150,80,${0.45 + pulse * 0.25})`);
+      flare.addColorStop(0.55, `rgba(255,95,55,${0.18 + pulse * 0.12})`);
+      flare.addColorStop(1, 'rgba(255,80,40,0)');
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(zx, zy, 46 + pulse * 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff6f3c';
+      ctx.beginPath();
+      ctx.arc(zx, zy, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd9a6';
+      ctx.beginPath();
+      ctx.arc(zx - 1, zy - 1, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      // descending crate + parachute
+      const alt = (1 - progress) * 300;
+      const cy = zy - alt;
+      // ground shadow shrinks as crate gets higher
+      ctx.fillStyle = `rgba(0,0,0,${0.18 + progress * 0.24})`;
+      ctx.beginPath();
+      ctx.ellipse(zx, zy + 4, 16 * (0.5 + progress * 0.5), 8 * (0.5 + progress * 0.5), 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (alt < 420) {
+        const crateScale = 0.62 + progress * 0.38;
+        // suspension lines
+        ctx.strokeStyle = 'rgba(235,225,200,0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(zx - 15, cy - 12);
+        ctx.lineTo(zx - 24, cy - 43);
+        ctx.moveTo(zx + 15, cy - 12);
+        ctx.lineTo(zx + 24, cy - 43);
+        ctx.moveTo(zx, cy - 14);
+        ctx.lineTo(zx, cy - 45);
+        ctx.stroke();
+        // canopy
+        const cw = 34 * crateScale;
+        const ch = 19 * crateScale;
+        const canopy = ctx.createLinearGradient(0, cy - 58, 0, cy - 34);
+        canopy.addColorStop(0, '#f6ecd0');
+        canopy.addColorStop(0.5, '#d8c59a');
+        canopy.addColorStop(1, '#9b8557');
+        ctx.fillStyle = canopy;
+        ctx.beginPath();
+        ctx.ellipse(zx, cy - 44, cw, ch, 0, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(70,50,25,0.62)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(190,70,50,0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(zx - cw * 0.45, cy - 44);
+        ctx.lineTo(zx - cw * 0.16, cy - 44 - ch * 0.75);
+        ctx.moveTo(zx + cw * 0.45, cy - 44);
+        ctx.lineTo(zx + cw * 0.16, cy - 44 - ch * 0.75);
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (alt < 420) {
+        // draw the descending crate at its actual position
+        ctx.save();
+        ctx.translate(zx, cy);
+        this.drawAirdropCrate(ctx, 0.62 + progress * 0.38, pulse, false);
+        ctx.restore();
+      }
+      return;
+    }
+    // landed crate
+    const glow = ctx.createRadialGradient(zx, zy, 3, zx, zy, 62);
+    glow.addColorStop(0, `rgba(255,190,90,${0.28 + pulse * 0.16})`);
+    glow.addColorStop(0.55, `rgba(255,150,60,${0.12 + pulse * 0.08})`);
+    glow.addColorStop(1, 'rgba(255,140,50,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(zx, zy, 62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,214,120,${0.42 + pulse * 0.4})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(zx, zy, 30 + pulse * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(zx, zy);
+    this.drawAirdropCrate(ctx, 1, pulse, true);
+    ctx.restore();
+    // remaining-life bar
+    const lifeRatio = clamp(a.crateLife / (a.crateMaxLife || 60), 0, 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    this.roundRect(ctx, zx - 20, zy + 22, 40, 5, 2.5);
+    ctx.fill();
+    ctx.fillStyle = lifeRatio > 0.3 ? '#ffd678' : '#e2533c';
+    this.roundRect(ctx, zx - 19, zy + 23, Math.max(2, 38 * lifeRatio), 3, 1.5);
+    ctx.fill();
+    ctx.restore();
   }
 
   drawBarricades(ctx, game) {
@@ -4891,6 +5119,30 @@ export class Renderer {
       if (s.usedWave === game.wave) continue;
       ctx.fillStyle = '#e8d27a';
       ctx.fillRect((s.gx + 0.3) * sx, (s.gy + 0.3) * sy, sx * 0.4, sy * 0.4);
+    }
+    // emergency airdrop ping
+    if (game.airdrop && game.airdrop.zone && game.airdrop.state !== 'idle') {
+      const az = game.airdrop.zone;
+      const mx = (az.x / TILE) * sx;
+      const my = (az.y / TILE) * sy;
+      if (game.airdrop.state === 'incoming') {
+        const pulse = 0.5 + 0.5 * Math.sin(game.time * 9);
+        ctx.strokeStyle = `rgba(255,150,70,${0.45 + pulse * 0.5})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.4 + pulse * 2.6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffb066';
+        ctx.beginPath();
+        ctx.arc(mx, my, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#ffd678';
+        ctx.fillRect(mx - 2.3, my - 2.3, 4.6, 4.6);
+        ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(mx - 2.3, my - 2.3, 4.6, 4.6);
+      }
     }
     // zombies
     for (const z of game.zombies) {

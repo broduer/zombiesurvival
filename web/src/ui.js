@@ -1464,8 +1464,10 @@ export class UI {
     this._orderSig = null;
     this._bountySig = null;
     this._weatherSig = null;
+    this._airdropSig = null;
     this._bleedSig = null;
     this._hpState = null;
+    $id('hud-airdrop').classList.add('hidden');
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
       ? 'B · Evolution upgrades'
@@ -1511,6 +1513,8 @@ export class UI {
     $id('prompt2').classList.add('hidden');
     $id('progress-channel2').classList.add('hidden');
     $id('p2-panel').classList.add('hidden');
+    $id('hud-airdrop').classList.add('hidden');
+    this._airdropSig = null;
     $id('shop-player-switch').classList.add('hidden');
     $id('legend-p2').classList.toggle('hidden', !game.coop);
     $id('legend-p2-label').classList.toggle('hidden', !game.coop);
@@ -1617,6 +1621,7 @@ export class UI {
     this.updateMutatorHud(game);
     this.updateRoleHud(game);
     this.updateWeatherHud(game);
+    this.updateAirdropHud(game);
     if (game.mode === 'zombie') {
       this.updateHudZombie(game);
       return;
@@ -1933,6 +1938,7 @@ export class UI {
     if (prompt.text.startsWith('Board')) return 'BOARD';
     if (prompt.text.startsWith('Repair')) return 'REPAIR';
     if (prompt.text.startsWith('Revive')) return 'REVIVE';
+    if (prompt.text.startsWith('Open emergency')) return 'OPEN';
     if (prompt.text === 'Arsenal Crate') return 'SHOP';
     return 'USE';
   }
@@ -2077,6 +2083,52 @@ export class UI {
     el.classList.remove('hidden');
     el.className = `hud-weather weather-${id}`;
     el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${id === 'clear' ? '' : `<span class="hw-effect"> · ${esc(def.effect)}</span>`}</span>`;
+  }
+
+  updateAirdropHud(game) {
+    const el = $id('hud-airdrop');
+    if (!el) return;
+    const a = game.airdrop;
+    const active = game.mode === 'survivor' && !game.bossRush && !!a && !game.roundOver;
+    if (!active) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      this._airdropSig = '';
+      return;
+    }
+    let state = '';
+    let value = '';
+    if (a.state === 'incoming') {
+      state = 'incoming';
+      value = `INBOUND ${Math.max(0, a.telegraph).toFixed(1)}s`;
+    } else if (a.state === 'landed') {
+      state = 'landed';
+      value = `CRATE READY ${Math.max(0, Math.ceil(a.crateLife))}s`;
+    } else {
+      const max = game.getMaxAirdrops ? game.getMaxAirdrops() : 0;
+      if (a.dropsUsed < max) {
+        state = 'idle';
+        value = `NEXT DROP ${Math.ceil(Math.max(0, a.timer))}s`;
+      } else if (game.endless) {
+        const nextWave = game.getNextAirdropWave ? game.getNextAirdropWave() : null;
+        if (nextWave == null) {
+          if (!el.classList.contains('hidden')) el.classList.add('hidden');
+          this._airdropSig = '';
+          return;
+        }
+        state = 'idle';
+        value = `NEXT DROP WAVE ${nextWave}`;
+      } else {
+        if (!el.classList.contains('hidden')) el.classList.add('hidden');
+        this._airdropSig = '';
+        return;
+      }
+    }
+    const sig = `${state}|${value}`;
+    if (this._airdropSig === sig) return;
+    this._airdropSig = sig;
+    el.classList.remove('hidden');
+    el.dataset.state = state;
+    el.innerHTML = `<span class="hud-airdrop-chip airdrop-${state}" title="${esc('Emergency supply airdrop — ' + value)}"><span class="ad-tag">Airdrop</span> ${esc(value)}</span>`;
   }
 
   updateMutatorHud(game) {
@@ -3913,6 +3965,7 @@ export class UI {
         ['Accuracy', `${Math.round(result.accuracy * 100)}%`],
         ['Boards built', result.boardsBuilt],
         ['Perks earned', perkSummary],
+        ['Airdrops opened', result.airdropsOpened || 0],
       ];
     } else if (result.mode === 'bossrush') {
       recordEl.classList.add('hidden');
@@ -3974,6 +4027,7 @@ export class UI {
         ['Repairs', result.repairs],
         ['Times turned', result.timesTurned],
         ['Time survived', formatTime(result.time)],
+        ['Airdrops opened', result.airdropsOpened || 0],
       ];
     }
     $id('result-stats').innerHTML = stats.map(([label, val]) => `<div class="stat-row"><span>${esc(String(val))}</span><small>${esc(label)}</small></div>`).join('');
@@ -4020,6 +4074,23 @@ export class UI {
         brEl.classList.add('hidden');
         $id('result-bossrush-list').innerHTML = '';
         $id('result-bossrush-record').textContent = '';
+      }
+    }
+    const adEl = $id('result-airdrops');
+    if (adEl) {
+      const log = Array.isArray(result.airdrops) ? result.airdrops : [];
+      if (log.length) {
+        adEl.classList.remove('hidden');
+        $id('result-airdrops-count').textContent = `${log.length} opened`;
+        $id('result-airdrops-list').innerHTML = log
+          .map(
+            (entry) => `<div class="airdrop-log-row"><span class="airdrop-log-wave">WAVE ${entry.wave}</span><span class="airdrop-log-rewards">+${entry.points} points · +${entry.boards} boards · ammo · ${esc(entry.trinketName || entry.trinketId || 'Trinket')} pickup</span></div>`
+          )
+          .join('');
+      } else {
+        adEl.classList.add('hidden');
+        $id('result-airdrops-list').innerHTML = '';
+        $id('result-airdrops-count').textContent = '';
       }
     }
     const medalsEl = $id('result-medals');
