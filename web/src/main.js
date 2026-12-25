@@ -8,7 +8,7 @@ import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
-import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
+import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, applyDailyStreakRewards, dailyStreakRewardLabel } from './daily.js';
 
 class App {
   constructor() {
@@ -94,6 +94,11 @@ class App {
     const cleanMutators = cleanMode !== 'zombie' && !cleanCoop && Array.isArray(mutators) ? MUTATOR_ORDER.filter((id) => mutators.includes(id)) : [];
     const selectedRole = ROLES[role] ? role : null;
     const cleanRole = cleanMode !== 'zombie' && !cleanCoop ? selectedRole : null;
+    const startingScrap = cleanMode === 'zombie' ? 0 : Math.max(0, Math.floor(Number(this.profile.scrap) || 0));
+    if (startingScrap > 0) {
+      this.profile.scrap = 0;
+      saveProfile(this.profile);
+    }
     if (!daily) {
       this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole, weather: cleanWeather };
       saveLoadout(this.loadout);
@@ -120,6 +125,7 @@ class App {
       role: cleanRole,
       dailyDate: dailyKey,
       dailyCondition: daily?.zombieCondition || null,
+      startingScrap,
       loadout: { items: cleanItems },
       profile: this.profile,
       hooks: {
@@ -217,6 +223,19 @@ class App {
         best: summary,
       };
       const streakInfo = syncDailyStreak(profile, result.dailyDate);
+      const rewardTrack = syncDailyRewardTrack(profile, result.dailyDate);
+      let streakRewardXp = 0;
+      let streakRewards = [];
+      if (rewardTrack.newlyClaimed.length) {
+        streakRewardXp = applyDailyStreakRewards(profile, rewardTrack.newlyClaimed);
+        streakRewards = rewardTrack.newlyClaimed.map((r) => ({
+          day: r.day,
+          xp: r.xp || 0,
+          scrap: r.scrap || 0,
+          perkPoints: r.perkPoints || 0,
+          label: dailyStreakRewardLabel(r),
+        }));
+      }
       dailyInfo = {
         dateKey: result.dailyDate,
         challenge,
@@ -225,12 +244,15 @@ class App {
         totalRewardXp: profile.daily.days[result.dailyDate].rewardXp,
         streak: streakInfo.streak,
         bestStreak: streakInfo.bestStreak,
+        streakRewards,
+        streakRewardXp,
+        rewardTrack: { progress: rewardTrack.progress, cycleStart: rewardTrack.cycleStart, claimed: { ...rewardTrack.claimed } },
       };
     }
     const perkFx = getPerkEffects(profile);
     if (perkFx.xpMul !== 1) result.xp = Math.round(result.xp * perkFx.xpMul);
     result.daily = dailyInfo;
-    result.xp += dailyBonusXp;
+    result.xp += dailyBonusXp + (dailyInfo?.streakRewardXp || 0);
     const xpInfo = addXP(profile, result.xp);
     profile.runs = (profile.runs || 0) + 1;
     if (result.victory) profile.wins = (profile.wins || 0) + 1;

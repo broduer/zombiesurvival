@@ -220,6 +220,26 @@ export function defaultFieldGuide() {
   return { enemies: {}, weapons: {}, maps: {} };
 }
 
+export function defaultDailyRewardTrack() {
+  return { progress: 0, cycleStart: null, claimed: {} };
+}
+
+export function normalizeDailyRewardTrack(raw) {
+  const base = defaultDailyRewardTrack();
+  if (!raw || typeof raw !== 'object') return base;
+  const progress = Math.max(0, Math.min(7, Math.floor(Number(raw.progress) || 0)));
+  const cycleStart = typeof raw.cycleStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.cycleStart) ? raw.cycleStart : null;
+  const claimed = {};
+  if (progress > 0 && raw.claimed && typeof raw.claimed === 'object') {
+    for (const [key, value] of Object.entries(raw.claimed)) {
+      if (!/^[1-7]$/.test(key)) continue;
+      if (typeof value === 'string' && value) claimed[key] = value;
+      else if (value === true) claimed[key] = true;
+    }
+  }
+  return { progress, cycleStart: progress > 0 ? cycleStart : null, claimed };
+}
+
 function cleanUnlockBucket(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
@@ -259,6 +279,7 @@ export function defaultProfile() {
     totalKills: 0,
     totalPoints: 0,
     bonusPerkPoints: 0,
+    scrap: 0,
     milestonesClaimed: {},
     career: defaultCareer(),
     bestWave: {},
@@ -272,7 +293,7 @@ export function defaultProfile() {
     perks: {},
     mapWeather: {},
     loadoutPresets: [],
-    daily: { days: {}, streak: 0, bestStreak: 0 },
+    daily: { days: {}, streak: 0, bestStreak: 0, rewardTrack: defaultDailyRewardTrack() },
     runHistory: [],
     settings: {
       sfx: 0.75,
@@ -308,6 +329,7 @@ export function loadProfile() {
       ...base,
       ...data,
       bonusPerkPoints: Math.max(0, Math.floor(Number(data.bonusPerkPoints) || 0)),
+      scrap: Math.max(0, Math.floor(Number(data.scrap) || 0)),
       milestonesClaimed: cleanMilestoneClaims(data.milestonesClaimed),
       career: normalizeCareer(data.career),
       bestWave: { ...(data.bestWave || {}) },
@@ -340,6 +362,7 @@ export function loadProfile() {
         ...base.daily,
         ...dailyData,
         days: dailyData.days && typeof dailyData.days === 'object' ? { ...dailyData.days } : {},
+        rewardTrack: normalizeDailyRewardTrack(dailyData.rewardTrack),
       },
       runHistory: normalizeRunHistory(data.runHistory),
       settings: { ...base.settings, ...(data.settings || {}) },

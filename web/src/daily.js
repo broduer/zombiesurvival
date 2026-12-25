@@ -1,8 +1,92 @@
 // Deterministic daily challenge board: dates, seeded challenge definitions and streak tracking.
 
-import { seededRng, hashString, formatTime } from './utils.js';
+import { seededRng, hashString, formatTime, defaultDailyRewardTrack, normalizeDailyRewardTrack } from './utils.js';
 import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER } from './config.js';
 import { MAP_LIST } from './maps.js';
+
+export const DAILY_STREAK_TRACK_LENGTH = 7;
+export const DAILY_STREAK_REWARDS = [
+  { day: 3, xp: 150, scrap: 10, perkPoints: 0 },
+  { day: 5, xp: 0, scrap: 0, perkPoints: 1 },
+  { day: 7, xp: 400, scrap: 25, perkPoints: 0 },
+];
+export const DAILY_STREAK_REWARD_DAYS = DAILY_STREAK_REWARDS.map((r) => r.day);
+
+export function dailyStreakRewardForDay(day) {
+  return DAILY_STREAK_REWARDS.find((r) => r.day === Number(day)) || null;
+}
+
+export function dailyStreakRewardLabel(reward) {
+  if (!reward) return '';
+  const parts = [];
+  if (reward.xp) parts.push(`+${reward.xp} XP`);
+  if (reward.scrap) parts.push(`+${reward.scrap} scrap`);
+  if (reward.perkPoints) parts.push(`+${reward.perkPoints} bonus perk point${reward.perkPoints === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
+
+export function nextDailyStreakReward(track) {
+  const progress = Math.max(0, Math.min(DAILY_STREAK_TRACK_LENGTH, Math.floor(Number(track?.progress) || 0)));
+  if (progress >= DAILY_STREAK_TRACK_LENGTH) return null;
+  const reward = DAILY_STREAK_REWARDS.find((r) => r.day > progress);
+  if (!reward) return null;
+  return { ...reward, label: dailyStreakRewardLabel(reward), daysRemaining: reward.day - progress };
+}
+
+export function syncDailyRewardTrack(profile, referenceKey) {
+  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0 };
+  profile.daily.days = profile.daily.days || {};
+  const days = profile.daily.days;
+  const prev = normalizeDailyRewardTrack(profile.daily.rewardTrack);
+  const todayRec = days[referenceKey];
+  const inProgress = !!todayRec && !!todayRec.attempted && !todayRec.completed && !todayRec.finishedAt && !todayRec.result;
+  const effectiveRef = inProgress ? shiftDateKey(referenceKey, -1) : referenceKey;
+  const streak = computeDailyStreak(profile.daily, effectiveRef);
+  let progress = 0;
+  let cycleStart = null;
+  if (streak > 0) {
+    progress = ((streak - 1) % DAILY_STREAK_TRACK_LENGTH) + 1;
+    const lastCompletedKey = days[effectiveRef]?.completed ? effectiveRef : shiftDateKey(effectiveRef, -1);
+    cycleStart = shiftDateKey(lastCompletedKey, -(progress - 1));
+  }
+  let claimed = {};
+  let reset = false;
+  if (progress === 0) {
+    reset = prev.progress !== 0 || prev.cycleStart !== null || Object.keys(prev.claimed).length > 0;
+  } else if (prev.cycleStart !== cycleStart) {
+    reset = prev.progress > 0 || Object.keys(prev.claimed).length > 0;
+  } else {
+    claimed = { ...prev.claimed };
+  }
+  const newlyClaimed = [];
+  if (progress > 0 && cycleStart) {
+    for (const reward of DAILY_STREAK_REWARDS) {
+      const key = String(reward.day);
+      if (progress >= reward.day && !claimed[key]) {
+        claimed[key] = shiftDateKey(cycleStart, reward.day - 1);
+        newlyClaimed.push(reward);
+      }
+    }
+  }
+  const track = { progress, cycleStart, claimed };
+  const changed = JSON.stringify(prev) !== JSON.stringify(track);
+  profile.daily.rewardTrack = track;
+  return { ...track, streak, reset, changed, newlyClaimed };
+}
+
+export function applyDailyStreakRewards(profile, rewards) {
+  if (!profile) return 0;
+  profile.scrap = Math.max(0, Math.floor(Number(profile.scrap) || 0));
+  profile.bonusPerkPoints = Math.max(0, Math.floor(Number(profile.bonusPerkPoints) || 0));
+  let xp = 0;
+  for (const reward of Array.isArray(rewards) ? rewards : []) {
+    if (!reward) continue;
+    xp += Math.max(0, Math.round(Number(reward.xp) || 0));
+    profile.scrap += Math.max(0, Math.floor(Number(reward.scrap) || 0));
+    profile.bonusPerkPoints += Math.max(0, Math.floor(Number(reward.perkPoints) || 0));
+  }
+  return xp;
+}
 
 const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -207,8 +291,9 @@ export function computeDailyStreak(daily, referenceKey) {
 }
 
 export function syncDailyStreak(profile, referenceKey) {
-  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0 };
+  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0, rewardTrack: defaultDailyRewardTrack() };
   profile.daily.days = profile.daily.days || {};
+  profile.daily.rewardTrack = normalizeDailyRewardTrack(profile.daily.rewardTrack);
   const streak = computeDailyStreak(profile.daily, referenceKey);
   const bestStreak = Math.max(profile.daily.bestStreak || 0, streak);
   profile.daily.streak = streak;

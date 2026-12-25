@@ -70,6 +70,12 @@ import {
   computeDailyStreak,
   syncDailyStreak,
   dailyResultLabel,
+  DAILY_STREAK_TRACK_LENGTH,
+  dailyStreakRewardForDay,
+  dailyStreakRewardLabel,
+  nextDailyStreakReward,
+  syncDailyRewardTrack,
+  applyDailyStreakRewards,
 } from './daily.js';
 import {
   $id,
@@ -3680,6 +3686,17 @@ export class UI {
     return true;
   }
 
+  syncDailyStreakTrack(referenceKey) {
+    const res = syncDailyRewardTrack(this.profile, referenceKey);
+    let gainedXp = 0;
+    if (res.newlyClaimed.length) {
+      gainedXp = applyDailyStreakRewards(this.profile, res.newlyClaimed);
+      if (gainedXp > 0) addXP(this.profile, gainedXp);
+    }
+    if (res.changed || res.newlyClaimed.length) saveProfile(this.profile);
+    return res;
+  }
+
   startDailyChallenge() {
     const dateKey = todayKey();
     if (this.profile.daily?.days?.[dateKey]?.attempted) {
@@ -3695,6 +3712,7 @@ export class UI {
   renderDaily() {
     const today = todayKey();
     const challenge = getDailyChallenge(today);
+    const track = this.syncDailyStreakTrack(today);
     const daily = this.profile.daily || { days: {}, streak: 0, bestStreak: 0 };
     const records = daily.days || {};
     const todayRec = records[today];
@@ -3702,6 +3720,8 @@ export class UI {
     const completed = !!todayRec?.completed;
     const streak = computeDailyStreak(daily, today);
     const bestStreak = Math.max(daily.bestStreak || 0, streak);
+    const trackProgress = Math.max(0, Math.min(DAILY_STREAK_TRACK_LENGTH, Number(track.progress) || 0));
+    const nextReward = nextDailyStreakReward({ progress: trackProgress });
 
     $id('daily-date').textContent = formatDailyLongDate(today);
     $id('daily-streak').innerHTML = `Streak <b>${streak}</b> · Best <b>${bestStreak}</b>`;
@@ -3734,6 +3754,35 @@ export class UI {
       })
       .join('');
 
+    const streakNodes = [];
+    for (let day = 1; day <= DAILY_STREAK_TRACK_LENGTH; day++) {
+      const reward = dailyStreakRewardForDay(day);
+      const claimedNode = day <= trackProgress;
+      const current = trackProgress < DAILY_STREAK_TRACK_LENGTH && day === trackProgress + 1;
+      const state = claimedNode ? 'claimed' : current ? 'current' : 'locked';
+      const rewardClaimed = !!reward && !!(track.claimed && track.claimed[String(day)]);
+      const stateTag = claimedNode ? '✓ DONE' : current ? 'CURRENT' : this.lockSvg();
+      const rewardTxt = reward ? dailyStreakRewardLabel(reward) : claimedNode ? 'Checked in' : current ? 'Complete today' : 'Locked';
+      streakNodes.push(`<div class="streak-node ${state}${reward ? ' reward' : ''}" role="listitem" data-streak-day="${day}" data-state="${state}" title="${esc(`Day ${day} — ${state}`)}">
+        <div class="sn-head"><span class="sn-day">DAY ${day}</span><span class="sn-state">${stateTag}</span></div>
+        <div class="sn-reward">${esc(rewardTxt)}</div>
+        ${reward ? `<div class="sn-claim ${rewardClaimed ? 'claimed' : ''}">${rewardClaimed ? 'Reward claimed' : state === 'locked' ? 'Reward locked' : 'Reward pending'}</div>` : ''}
+      </div>`);
+    }
+    const trackPct = nextReward ? Math.round((trackProgress / nextReward.day) * 100) : 100;
+    const bankedScrap = Math.max(0, Math.floor(Number(this.profile.scrap) || 0));
+    $id('daily-track').innerHTML = `<div class="daily-track-head">
+        <div>
+          <div class="section-label">SEVEN-DAY STREAK REWARDS <span class="muted">— complete consecutive days to claim</span></div>
+          <div class="daily-track-title">${nextReward ? `Next reward: Day ${nextReward.day} · ${esc(nextReward.label)}` : 'Seven-day cycle complete'}</div>
+          <div class="daily-track-sub">${nextReward ? `${nextReward.daysRemaining} day${nextReward.daysRemaining === 1 ? '' : 's'} to go · ${trackProgress} of ${nextReward.day} days completed` : 'Your next daily completion starts a fresh cycle with day 1.'}</div>
+        </div>
+        <span class="daily-track-count">${trackProgress}<small> / ${DAILY_STREAK_TRACK_LENGTH}</small></span>
+      </div>
+      <div class="daily-track-bar"><div class="daily-track-fill" style="width:${trackPct}%"></div></div>
+      <div class="daily-track-nodes" role="list" aria-label="Seven-day streak reward track">${streakNodes.join('')}</div>
+      ${bankedScrap > 0 ? `<div class="daily-track-bank">Banked scrap: <b>${bankedScrap}</b> — carried into your next Survivor run</div>` : ''}`;
+
     const condRows = [['Objective', challenge.objective]];
     if (challenge.mode === 'zombie') {
       condRows.push(['Starting Condition', `${challenge.conditionLabel} — ${challenge.conditionDesc}`]);
@@ -3756,6 +3805,11 @@ export class UI {
         <div class="daily-stat"><small>Difficulty</small><b>${this.diffBadge(challenge.difficultyId)}</b><span>${esc(DIFFICULTIES[challenge.difficultyId]?.blurb || challenge.difficultyName)}</span></div>
         <div class="daily-stat"><small>Mode</small><b>${esc(challenge.modeName)}</b></div>
         <div class="daily-stat reward"><small>Reward</small><b>+${challenge.rewardXp} XP</b><span>on completion</span></div>
+      </div>
+      <div class="daily-next-reward ${nextReward ? '' : 'complete'}">
+        <span class="section-label">NEXT STREAK REWARD</span>
+        <b>${nextReward ? `Day ${nextReward.day} · ${esc(nextReward.label)}` : 'Seven-day cycle complete'}</b>
+        <small>${nextReward ? `${nextReward.daysRemaining} day${nextReward.daysRemaining === 1 ? '' : 's'} to go · track ${trackProgress}/${DAILY_STREAK_TRACK_LENGTH}` : 'New cycle starts with your next daily completion.'}</small>
       </div>
       <div class="daily-conditions">
         ${condRows.map(([label, val]) => `<div class="daily-cond-row"><span>${esc(label)}</span><b>${esc(val)}</b></div>`).join('')}
@@ -4908,17 +4962,22 @@ export class UI {
     const dailyRec = p.daily?.days?.[dailyToday];
     const dailyStreak = computeDailyStreak(p.daily || { days: {} }, dailyToday);
     const dailyBestStreak = Math.max(p.daily?.bestStreak || 0, dailyStreak);
+    const dailyTrack = this.syncDailyStreakTrack(dailyToday);
+    const dailyNextReward = nextDailyStreakReward({ progress: dailyTrack.progress });
+    const dailyRewardSuffix = dailyNextReward
+      ? ` · next streak reward: day ${dailyNextReward.day} ${esc(dailyNextReward.label)} (${dailyNextReward.daysRemaining} day${dailyNextReward.daysRemaining === 1 ? '' : 's'} to go)`
+      : ' · streak track complete (new cycle starts with your next completion)';
     const dailySummaryEl = $id('records-daily-summary');
     if (dailySummaryEl) {
       if (dailyRec?.completed) {
         dailySummaryEl.className = 'records-daily-summary done';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})${dailyRewardSuffix}`;
       } else if (dailyRec?.attempted) {
         dailySummaryEl.className = 'records-daily-summary failed';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})${dailyRewardSuffix}`;
       } else {
         dailySummaryEl.className = 'records-daily-summary pending';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}${dailyRewardSuffix}`;
       }
     }
 
@@ -5601,7 +5660,8 @@ export class UI {
         dailyEl.classList.remove('hidden');
         dailyContent.innerHTML = `<div class="daily-result-status ${d.completed ? 'done' : 'failed'}">${d.completed ? '✓ COMPLETED' : 'NOT COMPLETED'}</div>
           <div class="daily-result-line">${esc(ch.mapName)} · ${esc(ch.difficultyName)} · ${esc(ch.modeName)} — ${esc(ch.conditionLabel)}</div>
-          <div class="daily-result-line">${d.completed ? `Reward claimed: +${d.rewardXp} XP` : `Reward missed: +${ch.rewardXp} XP`} · Streak ${d.streak} (best ${d.bestStreak})</div>`;
+          <div class="daily-result-line">${d.completed ? `Reward claimed: +${d.rewardXp} XP` : `Reward missed: +${ch.rewardXp} XP`} · Streak ${d.streak} (best ${d.bestStreak})</div>
+          ${Array.isArray(d.streakRewards) && d.streakRewards.length ? `<div class="daily-result-line daily-result-reward">Streak rewards claimed: ${d.streakRewards.map((r) => `Day ${r.day} — ${esc(r.label)}`).join(' · ')}</div>` : ''}`;
       } else {
         dailyEl.classList.add('hidden');
         dailyContent.innerHTML = '';

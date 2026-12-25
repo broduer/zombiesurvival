@@ -185,7 +185,7 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, weather, dailyDate, dailyCondition }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, weather, dailyDate, dailyCondition, startingScrap }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
@@ -200,6 +200,7 @@ export class Game {
     this.role = this.mode === 'zombie' || this.coop || !ROLES[role] ? null : role;
     this.dailyDate = typeof dailyDate === 'string' ? dailyDate : null;
     this.dailyCondition = typeof dailyCondition === 'string' ? dailyCondition : null;
+    this.startingScrap = Math.max(0, Math.floor(Number(startingScrap) || 0));
     this.squadOrder = 'follow';
     this.squadOrderNoDoorway = false;
     this._guardSlotSig = null;
@@ -659,6 +660,7 @@ export class Game {
     p.molotovs = 0;
     p.turretKits = (fx.startTurrets || 0) + (roleStart.turrets || 0);
     p.traps = 0;
+    if (p === this.player && this.startingScrap > 0) p.scrap = (p.scrap || 0) + this.startingScrap;
   }
 
   recomputeMultipliers(initial = false, p = this.player) {
