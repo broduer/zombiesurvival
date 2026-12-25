@@ -1535,6 +1535,7 @@ export class Renderer {
     this.drawTraps(ctx, game);
     this.drawBarrels(ctx, game);
     this.drawFirePatches(ctx, game);
+    this.drawStormWarnings(ctx, game);
 
     // Barricades
     this.drawBarricades(ctx, game);
@@ -1608,6 +1609,9 @@ export class Renderer {
 
     // Harbor gantry crane, hanging container and lane warnings
     this.drawCrane(ctx, game);
+
+    // Storm lightning strike bolts and impact flashes
+    this.drawStormStrikes(ctx, game);
 
     // Interaction prompt halo on the floor? floor ring done below
     this.drawFloatingTexts(ctx, game);
@@ -1746,6 +1750,17 @@ export class Renderer {
       const flick = 0.72 + 0.28 * Math.sin(game.time * 11 + fp.seed);
       cutLight(fp.x, fp.y, fp.radius * 3 * (0.72 + 0.28 * k), 0.28 + 0.62 * flick * k);
     }
+    // Storm strike warning circles and impact flashes
+    for (const w of game.stormStrikeWarnings || []) {
+      const delay = Math.max(0.05, w.delay || 1.7);
+      const progress = clamp(1 - (w.time || 0) / delay, 0, 1);
+      const pulse = 0.45 + 0.55 * Math.abs(Math.sin(game.time * (9 + progress * 14) + (w.seed || 0)));
+      cutLight(w.x, w.y, w.radius * 2.2 * (0.8 + 0.25 * pulse), 0.25 + 0.5 * pulse + progress * 0.15);
+    }
+    for (const fx of game.stormStrikeFlashes || []) {
+      const k = clamp(fx.life / Math.max(0.05, fx.maxLife || 0.44), 0, 1);
+      cutLight(fx.x, fx.y, fx.radius * 4.8 * (0.6 + 0.4 * k), 0.9 * k);
+    }
     // Crate glow
     cutLight(game.map.crate.x, game.map.crate.y, 120, 0.5);
     // Emergency airdrop glow
@@ -1877,6 +1892,34 @@ export class Renderer {
       g.addColorStop(0, `rgba(255,150,60,${0.32 * flick * fade})`);
       g.addColorStop(0.5, `rgba(255,100,35,${0.12 * flick * fade})`);
       g.addColorStop(1, 'rgba(255,80,30,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const w of game.stormStrikeWarnings || []) {
+      const delay = Math.max(0.05, w.delay || 1.7);
+      const progress = clamp(1 - (w.time || 0) / delay, 0, 1);
+      const pulse = 0.45 + 0.55 * Math.abs(Math.sin(game.time * (9 + progress * 14) + (w.seed || 0)));
+      const p = toScreen(w.x, w.y);
+      const rr = w.radius * 2.1 * z;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+      g.addColorStop(0, `rgba(150,205,255,${(0.12 + 0.14 * pulse + 0.08 * progress)})`);
+      g.addColorStop(0.55, `rgba(100,160,255,${0.06 + 0.1 * pulse})`);
+      g.addColorStop(1, 'rgba(80,130,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const fx of game.stormStrikeFlashes || []) {
+      const k = clamp(fx.life / Math.max(0.05, fx.maxLife || 0.44), 0, 1);
+      const p = toScreen(fx.x, fx.y);
+      const rr = fx.radius * 3.4 * z;
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+      g.addColorStop(0, `rgba(225,242,255,${0.55 * k})`);
+      g.addColorStop(0.45, `rgba(150,205,255,${0.24 * k})`);
+      g.addColorStop(1, 'rgba(120,180,255,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
@@ -3721,6 +3764,141 @@ export class Renderer {
         ctx.globalAlpha = (1 - ph) * 0.9 * fade;
         ctx.fillStyle = i % 2 ? '#ffd27a' : '#ff7a3d';
         ctx.fillRect(ex - 1.2, ey - 1.2, 2.4, 2.4);
+      }
+      ctx.restore();
+    }
+  }
+
+  drawStormWarnings(ctx, game) {
+    const t = game.time;
+    for (const w of game.stormStrikeWarnings || []) {
+      const delay = Math.max(0.05, w.delay || 1.7);
+      const progress = clamp(1 - (w.time || 0) / delay, 0, 1);
+      const pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * (9 + progress * 14) + (w.seed || 0)));
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      // ground glow
+      const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, w.radius);
+      glow.addColorStop(0, `rgba(160,210,255,${0.12 + progress * 0.16 + pulse * 0.1})`);
+      glow.addColorStop(0.72, `rgba(95,155,255,${0.08 + pulse * 0.16})`);
+      glow.addColorStop(1, 'rgba(70,120,220,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, w.radius, 0, Math.PI * 2);
+      ctx.fill();
+      // flashing outer warning circle
+      ctx.strokeStyle = `rgba(210,234,255,${0.45 + 0.5 * pulse})`;
+      ctx.lineWidth = 2.4 + progress * 1.6;
+      ctx.setLineDash([10, 7]);
+      ctx.lineDashOffset = -t * 32;
+      ctx.beginPath();
+      ctx.arc(0, 0, w.radius * (0.82 + 0.14 * pulse), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // reticle and countdown arc
+      ctx.strokeStyle = `rgba(235,246,255,${0.35 + 0.4 * pulse})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, w.radius * 0.38, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-w.radius * 0.2, 0);
+      ctx.lineTo(w.radius * 0.2, 0);
+      ctx.moveTo(0, -w.radius * 0.2);
+      ctx.lineTo(0, w.radius * 0.2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(170,215,255,0.9)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, w.radius * 0.94, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - progress));
+      ctx.stroke();
+      // small lightning glyph in the middle
+      ctx.strokeStyle = `rgba(240,250,255,${0.6 + 0.4 * pulse})`;
+      ctx.lineWidth = 1.9;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(2, -9);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(1, 0);
+      ctx.lineTo(-2, 9);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawStormStrikes(ctx, game) {
+    for (const fx of game.stormStrikeFlashes || []) {
+      const a = clamp(fx.life / Math.max(0.01, fx.maxLife || 0.44), 0, 1);
+      const seeded = (n) => {
+        const v = Math.sin((fx.seed + n * 17.3) * 12.9898) * 43758.5453;
+        return v - Math.floor(v);
+      };
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      // impact glow
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, fx.radius * 1.65);
+      glow.addColorStop(0, `rgba(228,242,255,${0.62 * a})`);
+      glow.addColorStop(0.4, `rgba(150,205,255,${0.34 * a})`);
+      glow.addColorStop(1, 'rgba(120,180,255,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, fx.radius * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+      // expanding impact ring
+      ctx.strokeStyle = `rgba(224,240,255,${0.75 * a})`;
+      ctx.lineWidth = 2.2 + 2 * a;
+      ctx.beginPath();
+      ctx.arc(0, 0, fx.radius * (1 + (1 - a) * 0.28), 0, Math.PI * 2);
+      ctx.stroke();
+      // jagged lightning bolt from the sky
+      ctx.globalCompositeOperation = 'lighter';
+      const topY = -Math.max(380, fx.radius * 7);
+      const segs = 9;
+      const pts = [{ x: 0, y: topY }];
+      for (let i = 1; i <= segs; i++) {
+        const f = i / segs;
+        const y = topY * (1 - f);
+        const x = (seeded(i * 2) - 0.5) * 34 * (1 - f * 0.35);
+        pts.push({ x, y });
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(165,215,255,${0.65 * a})`;
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      pts.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(246,251,255,${0.95 * a})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // fork branches
+      for (let b = 0; b < 3; b++) {
+        const base = pts[2 + b * 2] || pts[pts.length - 1];
+        let bx = base.x;
+        let by = base.y;
+        const dir = (seeded(b * 5 + 3) - 0.5) * 2;
+        ctx.strokeStyle = `rgba(190,225,255,${0.55 * a})`;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        for (let k = 1; k <= 3; k++) {
+          bx += dir * 12 + (seeded(b * 7 + k) - 0.5) * 10;
+          by += (fx.radius * 0.55) / 3;
+          ctx.lineTo(bx, by);
+        }
+        ctx.stroke();
+      }
+      // ground sparks
+      ctx.strokeStyle = `rgba(255,255,255,${0.55 * a})`;
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + fx.seed;
+        const r0 = fx.radius * 0.35;
+        const r1 = fx.radius * (0.9 + seeded(i) * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+        ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+        ctx.stroke();
       }
       ctx.restore();
     }

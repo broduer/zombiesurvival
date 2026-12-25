@@ -95,6 +95,17 @@ const AIRDROP_AMMO_FRAC = 0.25;
 const AIRDROP_TRINKET_PICKUP_LIFE = 45;
 const AIRDROP_MAX_PER_RUN = 2;
 const AIRDROP_MAX_CAP = 8;
+const STORM_STRIKE_RADIUS = 66;
+const STORM_STRIKE_WARN_TIME = 1.7;
+const STORM_STRIKE_INTERVAL_MIN = 4.5;
+const STORM_STRIKE_INTERVAL_MAX = 8.5;
+const STORM_STRIKE_INITIAL_MIN = 2.4;
+const STORM_STRIKE_INITIAL_MAX = 4.2;
+const STORM_STRIKE_MIN_SPAWN_DIST = 170;
+const STORM_STRIKE_ZOMBIE_DAMAGE = 90;
+const STORM_STRIKE_HUMAN_DAMAGE = 38;
+const STORM_STRIKE_BARRICADE_DAMAGE = 80;
+const STORM_STRIKE_DAMAGED_BARRICADE_BONUS = 240;
 const COMBO_WINDOW = 3.5;
 const COMBO_MAX_TIER = 5;
 const COMBO_TIER_BONUS = 0.1;
@@ -248,6 +259,10 @@ export class Game {
     this.lightningFlash = 0;
     this.lightningBolt = null;
     this.lightningStrikes = 0;
+    this.stormStrikeTimer = this.weatherId === 'storm' ? rand(STORM_STRIKE_INITIAL_MIN, STORM_STRIKE_INITIAL_MAX) : 0;
+    this.stormStrikeWarnings = [];
+    this.stormStrikeFlashes = [];
+    this.stormStrikeCount = 0;
     this.audio.setWeather?.(this.weatherId);
     this.hudAccum = 0;
     this.paused = false;
@@ -1424,6 +1439,168 @@ export class Game {
     }
   }
 
+  // ---------- Storm lightning strikes ----------
+  resetStormStrikes() {
+    this.stormStrikeWarnings = [];
+    this.stormStrikeFlashes = [];
+    this.stormStrikeTimer = this.weatherId === 'storm' ? rand(STORM_STRIKE_INITIAL_MIN, STORM_STRIKE_INITIAL_MAX) : 0;
+  }
+
+  pickStormStrikePoint() {
+    const margin = 36;
+    const pxW = this.map.pxW;
+    const pxH = this.map.pxH;
+    const prep = this.phase === 'prep';
+    const spawn = this.map.playerSpawn;
+    const valid = (x, y) => {
+      if (x < margin || y < margin || x > pxW - margin || y > pxH - margin) return false;
+      const gx = Math.floor(x / TILE);
+      const gy = Math.floor(y / TILE);
+      if (gx < 0 || gy < 0 || gx >= this.map.cols || gy >= this.map.rows) return false;
+      const idx = gy * this.map.cols + gx;
+      if (this.map.tiles[idx] === '#' || this.map.solid[idx]) return false;
+      if (prep && dist2(x, y, spawn.x, spawn.y) < STORM_STRIKE_MIN_SPAWN_DIST * STORM_STRIKE_MIN_SPAWN_DIST) return false;
+      for (const w of this.stormStrikeWarnings) {
+        if (dist2(x, y, w.x, w.y) < (w.radius * 1.8) * (w.radius * 1.8)) return false;
+      }
+      return true;
+    };
+    let anchor = null;
+    if (!prep && Math.random() < 0.6) {
+      const targets = [...this.getAliveHumans(), ...this.zombies.filter((z) => !z.dead)];
+      if (targets.length) anchor = pick(targets);
+    }
+    for (let attempt = 0; attempt < 70; attempt++) {
+      let x;
+      let y;
+      if (anchor && attempt < 26) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.random() * STORM_STRIKE_RADIUS * 0.85;
+        x = anchor.x + Math.cos(a) * d;
+        y = anchor.y + Math.sin(a) * d;
+      } else {
+        x = rand(margin, pxW - margin);
+        y = rand(margin, pxH - margin);
+      }
+      if (valid(x, y)) return { x, y };
+    }
+    // Fallback: pick any valid walkable tile.
+    const fallback = [];
+    for (let gy = 1; gy < this.map.rows - 1; gy++) {
+      for (let gx = 1; gx < this.map.cols - 1; gx++) {
+        const x = gx * TILE + TILE / 2;
+        const y = gy * TILE + TILE / 2;
+        if (valid(x, y)) fallback.push({ x, y });
+      }
+    }
+    return fallback.length ? pick(fallback) : null;
+  }
+
+  spawnStormStrikeWarning() {
+    const point = this.pickStormStrikePoint();
+    if (!point) return null;
+    const warning = {
+      x: point.x,
+      y: point.y,
+      radius: STORM_STRIKE_RADIUS,
+      delay: STORM_STRIKE_WARN_TIME,
+      time: STORM_STRIKE_WARN_TIME,
+      seed: Math.random() * 10,
+    };
+    this.stormStrikeWarnings.push(warning);
+    return warning;
+  }
+
+  resolveStormStrike(warning) {
+    if (!warning) return false;
+    const { x, y, radius } = warning;
+    this.stormStrikeCount = (this.stormStrikeCount || 0) + 1;
+    this.lightningStrikes++;
+    this.lightningFlash = Math.max(this.lightningFlash || 0, 1);
+    this.stormStrikeFlashes.push({
+      x,
+      y,
+      radius,
+      life: 0.44,
+      maxLife: 0.44,
+      seed: warning.seed ?? Math.random() * 10,
+    });
+    this.lights.push({ x, y, r: radius * 5.2, color: '#cfe4ff', life: 0.5, maxLife: 0.5 });
+    this.audio.thunder?.(rand(0.8, 1));
+    this.shake = Math.min(20, (this.shake || 0) + 8);
+    for (const z of this.zombies) {
+      if (z.dead) continue;
+      if (dist(z.x, z.y, x, y) <= radius + z.radius) {
+        this.damageZombie(z, STORM_STRIKE_ZOMBIE_DAMAGE, {
+          source: 'lightning',
+          owner: null,
+          knock: 110,
+          angle: Math.atan2(z.y - y, z.x - x),
+          showNumber: false,
+        });
+      }
+    }
+    for (const h of this.humans) {
+      if (!h.alive) continue;
+      if (dist(h.x, h.y, x, y) <= radius + h.radius) {
+        this.damageHuman(h, STORM_STRIKE_HUMAN_DAMAGE, 'lightning', {
+          angle: Math.atan2(h.y - y, h.x - x),
+          knock: 120,
+        });
+      }
+    }
+    for (const slot of this.map.slots) {
+      if (!slot.boards.length) continue;
+      if (dist(slot.x, slot.y, x, y) > radius + 20) continue;
+      const damaged = slot.boards.some((b) => b.hp < b.max - 0.01);
+      const dmg = STORM_STRIKE_BARRICADE_DAMAGE + (damaged ? STORM_STRIKE_DAMAGED_BARRICADE_BONUS : 0);
+      this.damageBarricade(slot, dmg);
+    }
+    for (let k = 0; k < 14; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(50, 190);
+      this.addParticle({
+        kind: 'rect',
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: rand(0.2, 0.5),
+        maxLife: 0.5,
+        size: rand(1.6, 3.2),
+        color: k % 2 ? '#dceaff' : '#8fc4ff',
+        drag: 3,
+      });
+    }
+    return true;
+  }
+
+  updateStormStrikes(dt) {
+    for (let i = (this.stormStrikeFlashes || []).length - 1; i >= 0; i--) {
+      const f = this.stormStrikeFlashes[i];
+      f.life -= dt;
+      if (f.life <= 0) this.stormStrikeFlashes.splice(i, 1);
+    }
+    const storm = this.weatherId === 'storm' && this.weather && this.weather.lightning;
+    if (!storm || this.roundOver) {
+      if (this.stormStrikeWarnings && this.stormStrikeWarnings.length) this.stormStrikeWarnings.length = 0;
+      return;
+    }
+    this.stormStrikeTimer = (this.stormStrikeTimer || 0) - dt;
+    if (this.stormStrikeTimer <= 0) {
+      if (this.stormStrikeWarnings.length < 2) this.spawnStormStrikeWarning();
+      this.stormStrikeTimer = rand(STORM_STRIKE_INTERVAL_MIN, STORM_STRIKE_INTERVAL_MAX);
+    }
+    for (let i = this.stormStrikeWarnings.length - 1; i >= 0; i--) {
+      const w = this.stormStrikeWarnings[i];
+      w.time -= dt;
+      if (w.time <= 0) {
+        this.stormStrikeWarnings.splice(i, 1);
+        this.resolveStormStrike(w);
+      }
+    }
+  }
+
   // ---------- Survivor role passives ----------
   updateRolePassives(dt) {
     if (this.mode !== 'survivor' || !this.role || this.roundOver) return;
@@ -1540,6 +1717,7 @@ export class Game {
     const dt = rawDt;
     this.time += dt;
     this.updateWeather(dt);
+    this.updateStormStrikes(dt);
     this.updateCombo(dt);
     this.updateCoopBleedOut(dt);
     this.updateAirdrop(dt);
@@ -1838,6 +2016,7 @@ export class Game {
     this.lightningTimer = this.weather.lightning ? rand(1.2, 3.4) : 0;
     this.lightningFlash = 0;
     this.lightningBolt = null;
+    this.resetStormStrikes();
     const def = this.weather;
     this.hooks.banner?.(`WEATHER FRONT: ${def.name.toUpperCase()}`, `${def.desc} — ${def.effectDesc}`, 'wave');
     this.hooks.notify?.(`Weather front: ${def.name} — ${def.effectDesc}`, 'teal');
@@ -6153,6 +6332,8 @@ export class Game {
     this.prompt = null;
     this.highlightSlot = null;
     this.airdropNoise = null;
+    this.stormStrikeWarnings = [];
+    this.stormStrikeFlashes = [];
     if (this.train) {
       this.train.state = 'idle';
       this.train.timer = this.map.train?.interval || TRAIN_INTERVAL_FALLBACK;
