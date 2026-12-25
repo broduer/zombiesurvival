@@ -2295,6 +2295,12 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .streak-node.reward .sn-reward { color: var(--gold-soft); font-weight: 700; }
 .daily-track-bank { font-size: 9.5px; color: var(--muted); }
 .daily-track-bank b { color: var(--gold-soft); }
+.daily-track-freeze { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.02); font-size: 9.5px; color: var(--muted); line-height: 1.35; }
+.daily-track-freeze .dtf-title { font-size: 8.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.daily-track-freeze .dtf-title b { color: var(--gold-soft); font-family: var(--display); font-size: 15px; font-weight: 400; margin-left: 3px; }
+.daily-track-freeze .dtf-desc { flex: 1 1 auto; min-width: 150px; }
+.daily-track-freeze.has-tokens { border-color: rgba(240, 181, 65, 0.5); background: linear-gradient(180deg, rgba(240, 181, 65, 0.1), rgba(255, 255, 255, 0.02)); color: #e8dcc6; }
+.daily-track-freeze.has-tokens .dtf-title { color: var(--gold-soft); }
 .daily-next-reward { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid rgba(240, 181, 65, 0.35); border-radius: 5px; background: rgba(240, 181, 65, 0.06); }
 .daily-next-reward .section-label { margin: 0; }
 .daily-next-reward b { font-size: 11.5px; color: var(--gold-soft); }

@@ -222,8 +222,8 @@ class App {
         result: summary,
         best: summary,
       };
-      const streakInfo = syncDailyStreak(profile, result.dailyDate);
       const rewardTrack = syncDailyRewardTrack(profile, result.dailyDate);
+      const streakInfo = syncDailyStreak(profile, result.dailyDate);
       let streakRewardXp = 0;
       let streakRewards = [];
       if (rewardTrack.newlyClaimed.length) {

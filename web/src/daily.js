@@ -1,6 +1,6 @@
 // Deterministic daily challenge board: dates, seeded challenge definitions and streak tracking.
 
-import { seededRng, hashString, formatTime, defaultDailyRewardTrack, normalizeDailyRewardTrack } from './utils.js';
+import { seededRng, hashString, formatTime, defaultDailyRewardTrack, normalizeDailyRewardTrack, normalizeFrozenDays } from './utils.js';
 import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER } from './config.js';
 import { MAP_LIST } from './maps.js';
 
@@ -33,21 +33,105 @@ export function nextDailyStreakReward(track) {
   return { ...reward, label: dailyStreakRewardLabel(reward), daysRemaining: reward.day - progress };
 }
 
+function dayIsGood(days, frozen, key) {
+  return !!days[key]?.completed || !!frozen[key];
+}
+
+function findCycleStart(days, frozen, referenceKey, progress) {
+  if (progress <= 0) return null;
+  let cursor = referenceKey;
+  if (!dayIsGood(days, frozen, cursor)) cursor = shiftDateKey(cursor, -1);
+  let counted = 0;
+  for (let i = 0; i < 3670 && cursor; i++) {
+    if (days[cursor]?.completed) {
+      counted++;
+      if (counted === progress) return cursor;
+    } else if (!frozen[cursor]) {
+      return null;
+    }
+    cursor = shiftDateKey(cursor, -1);
+  }
+  return null;
+}
+
+function findLastCompletedKey(days, frozen, referenceKey) {
+  let cursor = referenceKey;
+  if (!dayIsGood(days, frozen, cursor)) cursor = shiftDateKey(cursor, -1);
+  for (let i = 0; i < 3670 && cursor; i++) {
+    if (days[cursor]?.completed) return cursor;
+    if (!frozen[cursor]) return null;
+    cursor = shiftDateKey(cursor, -1);
+  }
+  return null;
+}
+
 export function syncDailyRewardTrack(profile, referenceKey) {
   profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0 };
   profile.daily.days = profile.daily.days || {};
+  profile.daily.freezeTokens = Math.max(0, Math.floor(Number(profile.daily.freezeTokens) || 0));
+  profile.daily.frozenDays = normalizeFrozenDays(profile.daily.frozenDays);
   const days = profile.daily.days;
+  const frozen = profile.daily.frozenDays;
   const prev = normalizeDailyRewardTrack(profile.daily.rewardTrack);
+  const prevTokens = profile.daily.freezeTokens;
+  const prevFrozen = { ...frozen };
   const todayRec = days[referenceKey];
-  const inProgress = !!todayRec && !!todayRec.attempted && !todayRec.completed && !todayRec.finishedAt && !todayRec.result;
+  const todayFrozen = !!frozen[referenceKey];
+  const todayCompleted = !!todayRec?.completed || todayFrozen;
+  const inProgress = !!todayRec && !!todayRec.attempted && !todayRec.completed && !todayRec.finishedAt && !todayRec.result && !todayFrozen;
+  const todayFailed = !!todayRec && !!todayRec.attempted && !todayRec.completed && !inProgress && !todayFrozen;
+
+  const frozenDaysAdded = [];
+  let tokensSpent = 0;
+  if (!inProgress && profile.daily.freezeTokens > 0) {
+    const hasAnyGoodDay =
+      Object.keys(frozen).some((k) => frozen[k]) || Object.keys(days).some((k) => days[k]?.completed);
+    if (hasAnyGoodDay) {
+      let evalEnd;
+      let evalEndGood;
+      if (todayCompleted) {
+        evalEnd = referenceKey;
+        evalEndGood = true;
+      } else if (todayFailed) {
+        evalEnd = referenceKey;
+        evalEndGood = false;
+      } else {
+        evalEnd = shiftDateKey(referenceKey, -1);
+        evalEndGood = dayIsGood(days, frozen, evalEnd);
+      }
+      const gapDays = [];
+      let cursor = evalEndGood ? shiftDateKey(evalEnd, -1) : evalEnd;
+      let prevGood = null;
+      for (let i = 0; i < 3670 && cursor; i++) {
+        if (dayIsGood(days, frozen, cursor)) {
+          prevGood = cursor;
+          break;
+        }
+        gapDays.push(cursor);
+        cursor = shiftDateKey(cursor, -1);
+      }
+      if (prevGood && gapDays.length > 0 && gapDays.length <= profile.daily.freezeTokens) {
+        for (const key of gapDays) {
+          if (!frozen[key]) {
+            frozen[key] = true;
+            frozenDaysAdded.push(key);
+          }
+        }
+        tokensSpent = gapDays.length;
+        profile.daily.freezeTokens -= tokensSpent;
+      }
+    }
+  }
+
   const effectiveRef = inProgress ? shiftDateKey(referenceKey, -1) : referenceKey;
   const streak = computeDailyStreak(profile.daily, effectiveRef);
   let progress = 0;
   let cycleStart = null;
+  let lastCompletedKey = null;
   if (streak > 0) {
     progress = ((streak - 1) % DAILY_STREAK_TRACK_LENGTH) + 1;
-    const lastCompletedKey = days[effectiveRef]?.completed ? effectiveRef : shiftDateKey(effectiveRef, -1);
-    cycleStart = shiftDateKey(lastCompletedKey, -(progress - 1));
+    cycleStart = findCycleStart(days, frozen, effectiveRef, progress);
+    lastCompletedKey = findLastCompletedKey(days, frozen, effectiveRef);
   }
   let claimed = {};
   let reset = false;
@@ -59,19 +143,38 @@ export function syncDailyRewardTrack(profile, referenceKey) {
     claimed = { ...prev.claimed };
   }
   const newlyClaimed = [];
+  let tokensAwarded = 0;
   if (progress > 0 && cycleStart) {
+    const claimDate = lastCompletedKey || cycleStart || referenceKey;
     for (const reward of DAILY_STREAK_REWARDS) {
       const key = String(reward.day);
       if (progress >= reward.day && !claimed[key]) {
-        claimed[key] = shiftDateKey(cycleStart, reward.day - 1);
+        claimed[key] = claimDate;
         newlyClaimed.push(reward);
+        if (reward.day === DAILY_STREAK_TRACK_LENGTH) {
+          profile.daily.freezeTokens += 1;
+          tokensAwarded += 1;
+        }
       }
     }
   }
   const track = { progress, cycleStart, claimed };
-  const changed = JSON.stringify(prev) !== JSON.stringify(track);
+  const changed =
+    JSON.stringify(prev) !== JSON.stringify(track) ||
+    prevTokens !== profile.daily.freezeTokens ||
+    JSON.stringify(prevFrozen) !== JSON.stringify(frozen);
   profile.daily.rewardTrack = track;
-  return { ...track, streak, reset, changed, newlyClaimed };
+  return {
+    ...track,
+    streak,
+    reset,
+    changed,
+    newlyClaimed,
+    tokensAwarded,
+    tokensSpent,
+    frozenDaysAdded,
+    freezeTokens: profile.daily.freezeTokens,
+  };
 }
 
 export function applyDailyStreakRewards(profile, rewards) {
@@ -277,15 +380,16 @@ export function dailyResultLabel(challenge, dayRecordOrSummary) {
 
 export function computeDailyStreak(daily, referenceKey) {
   const days = daily?.days || {};
+  const frozen = daily?.frozenDays || {};
   const today = days[referenceKey];
-  let cursor = referenceKey;
-  if (today && today.attempted && !today.completed) return 0;
-  if (!today || !today.completed) cursor = shiftDateKey(referenceKey, -1);
+  const todayFrozen = !!frozen[referenceKey];
+  if (today && today.attempted && !today.completed && !todayFrozen) return 0;
+  let cursor = today?.completed ? referenceKey : shiftDateKey(referenceKey, -1);
   let streak = 0;
-  while (days[cursor]?.completed) {
-    streak++;
+  for (let i = 0; i < 3670 && cursor; i++) {
+    if (days[cursor]?.completed) streak++;
+    else if (!frozen[cursor]) break;
     cursor = shiftDateKey(cursor, -1);
-    if (streak > 3660) break;
   }
   return streak;
 }
@@ -294,6 +398,8 @@ export function syncDailyStreak(profile, referenceKey) {
   profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0, rewardTrack: defaultDailyRewardTrack() };
   profile.daily.days = profile.daily.days || {};
   profile.daily.rewardTrack = normalizeDailyRewardTrack(profile.daily.rewardTrack);
+  profile.daily.freezeTokens = Math.max(0, Math.floor(Number(profile.daily.freezeTokens) || 0));
+  profile.daily.frozenDays = normalizeFrozenDays(profile.daily.frozenDays);
   const streak = computeDailyStreak(profile.daily, referenceKey);
   const bestStreak = Math.max(profile.daily.bestStreak || 0, streak);
   profile.daily.streak = streak;

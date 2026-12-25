@@ -3693,8 +3693,9 @@ export class UI {
       gainedXp = applyDailyStreakRewards(this.profile, res.newlyClaimed);
       if (gainedXp > 0) addXP(this.profile, gainedXp);
     }
-    if (res.changed || res.newlyClaimed.length) saveProfile(this.profile);
-    return res;
+    const streakInfo = syncDailyStreak(this.profile, referenceKey);
+    if (res.changed || res.newlyClaimed.length || res.tokensAwarded || res.tokensSpent) saveProfile(this.profile);
+    return { ...res, streak: streakInfo.streak, bestStreak: streakInfo.bestStreak };
   }
 
   startDailyChallenge() {
@@ -3771,6 +3772,7 @@ export class UI {
     }
     const trackPct = nextReward ? Math.round((trackProgress / nextReward.day) * 100) : 100;
     const bankedScrap = Math.max(0, Math.floor(Number(this.profile.scrap) || 0));
+    const freezeTokens = Math.max(0, Math.floor(Number(track.freezeTokens ?? this.profile.daily?.freezeTokens) || 0));
     $id('daily-track').innerHTML = `<div class="daily-track-head">
         <div>
           <div class="section-label">SEVEN-DAY STREAK REWARDS <span class="muted">— complete consecutive days to claim</span></div>
@@ -3781,6 +3783,10 @@ export class UI {
       </div>
       <div class="daily-track-bar"><div class="daily-track-fill" style="width:${trackPct}%"></div></div>
       <div class="daily-track-nodes" role="list" aria-label="Seven-day streak reward track">${streakNodes.join('')}</div>
+      <div class="daily-track-freeze ${freezeTokens > 0 ? 'has-tokens' : ''}" data-freeze-tokens="${freezeTokens}">
+        <span class="dtf-title">STREAK FREEZE TOKENS <b>${freezeTokens}</b></span>
+        <span class="dtf-desc">${freezeTokens > 0 ? 'Spent automatically to bridge one missed or failed day, keeping your streak and reward track progress.' : 'Complete a seven-day streak cycle to earn a token that bridges a missed or failed day.'}</span>
+      </div>
       ${bankedScrap > 0 ? `<div class="daily-track-bank">Banked scrap: <b>${bankedScrap}</b> — carried into your next Survivor run</div>` : ''}`;
 
     const condRows = [['Objective', challenge.objective]];
@@ -4959,25 +4965,27 @@ export class UI {
 
     const dailyToday = todayKey();
     const dailyChallenge = getDailyChallenge(dailyToday);
+    const dailyTrack = this.syncDailyStreakTrack(dailyToday);
     const dailyRec = p.daily?.days?.[dailyToday];
     const dailyStreak = computeDailyStreak(p.daily || { days: {} }, dailyToday);
     const dailyBestStreak = Math.max(p.daily?.bestStreak || 0, dailyStreak);
-    const dailyTrack = this.syncDailyStreakTrack(dailyToday);
     const dailyNextReward = nextDailyStreakReward({ progress: dailyTrack.progress });
     const dailyRewardSuffix = dailyNextReward
       ? ` · next streak reward: day ${dailyNextReward.day} ${esc(dailyNextReward.label)} (${dailyNextReward.daysRemaining} day${dailyNextReward.daysRemaining === 1 ? '' : 's'} to go)`
       : ' · streak track complete (new cycle starts with your next completion)';
+    const dailyFreezeTokens = Math.max(0, Math.floor(Number(dailyTrack.freezeTokens ?? p.daily?.freezeTokens) || 0));
+    const dailyFreezeSuffix = ` · freeze tokens: ${dailyFreezeTokens} (${dailyFreezeTokens > 0 ? 'auto-spends to bridge a missed or failed day and keep your streak' : 'complete a seven-day cycle to earn one'})`;
     const dailySummaryEl = $id('records-daily-summary');
     if (dailySummaryEl) {
       if (dailyRec?.completed) {
         dailySummaryEl.className = 'records-daily-summary done';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})${dailyRewardSuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}`;
       } else if (dailyRec?.attempted) {
         dailySummaryEl.className = 'records-daily-summary failed';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})${dailyRewardSuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}`;
       } else {
         dailySummaryEl.className = 'records-daily-summary pending';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}${dailyRewardSuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}${dailyRewardSuffix}${dailyFreezeSuffix}`;
       }
     }
 

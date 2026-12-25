@@ -224,6 +224,15 @@ export function defaultDailyRewardTrack() {
   return { progress: 0, cycleStart: null, claimed: {} };
 }
 
+export function normalizeFrozenDays(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [key, value] of Object.entries(raw)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(key) && value) out[key] = true;
+  }
+  return out;
+}
+
 export function normalizeDailyRewardTrack(raw) {
   const base = defaultDailyRewardTrack();
   if (!raw || typeof raw !== 'object') return base;
@@ -293,7 +302,14 @@ export function defaultProfile() {
     perks: {},
     mapWeather: {},
     loadoutPresets: [],
-    daily: { days: {}, streak: 0, bestStreak: 0, rewardTrack: defaultDailyRewardTrack() },
+    daily: {
+      days: {},
+      streak: 0,
+      bestStreak: 0,
+      rewardTrack: defaultDailyRewardTrack(),
+      freezeTokens: 0,
+      frozenDays: {},
+    },
     runHistory: [],
     settings: {
       sfx: 0.75,
@@ -363,6 +379,8 @@ export function loadProfile() {
         ...dailyData,
         days: dailyData.days && typeof dailyData.days === 'object' ? { ...dailyData.days } : {},
         rewardTrack: normalizeDailyRewardTrack(dailyData.rewardTrack),
+        freezeTokens: Math.max(0, Math.floor(Number(dailyData.freezeTokens) || 0)),
+        frozenDays: normalizeFrozenDays(dailyData.frozenDays),
       },
       runHistory: normalizeRunHistory(data.runHistory),
       settings: { ...base.settings, ...(data.settings || {}) },
