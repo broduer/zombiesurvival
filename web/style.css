@@ -2502,6 +2502,39 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .scrap-feedback.owned { color: var(--gold-soft); border-color: rgba(240, 181, 65, 0.45); background: rgba(240, 181, 65, 0.1); }
 .scrap-confirm { width: 100%; padding: 11px 14px; font-size: 11px; letter-spacing: 0.1em; }
 .scrap-detail-hint { font-size: 8.5px; color: var(--dim); line-height: 1.4; margin: 0; }
+.scrap-packs-section { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.scrap-packs-intro .section-label { margin: 0 0 3px; }
+.scrap-packs-title { font-family: var(--display); font-size: 20px; letter-spacing: 0.04em; text-transform: uppercase; color: #f3e7d3; }
+.scrap-packs-sub { font-size: 10.5px; color: var(--muted); line-height: 1.45; margin-top: 3px; max-width: 720px; }
+.scrap-packs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+.scrap-pack-card { padding: 12px 13px; border: 1px solid var(--line); min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.scrap-pack-card.stocked { border-color: rgba(90, 210, 216, 0.45); background: linear-gradient(180deg, rgba(90, 210, 216, 0.08), rgba(255, 255, 255, 0.025)); }
+.scrap-pack-card.full { border-color: rgba(240, 181, 65, 0.55); background: linear-gradient(180deg, rgba(240, 181, 65, 0.12), rgba(255, 255, 255, 0.025)); }
+.scrap-pack-card.cant { border-color: rgba(226, 67, 56, 0.32); }
+.scrap-pack-head { display: flex; align-items: flex-start; gap: 9px; }
+.scrap-pack-icon { width: 36px; height: 36px; flex: 0 0 auto; border-radius: 8px; display: grid; place-items: center; border: 1px solid rgba(240, 181, 65, 0.35); background: rgba(240, 181, 65, 0.08); color: var(--gold-soft); }
+.scrap-pack-icon svg { width: 19px; height: 19px; fill: currentColor; display: block; }
+.scrap-pack-card.stocked .scrap-pack-icon { border-color: rgba(90, 210, 216, 0.5); color: #9ee9ee; background: rgba(90, 210, 216, 0.08); }
+.scrap-pack-title-wrap { min-width: 0; }
+.scrap-pack-name { font-family: var(--display); font-size: 19px; font-weight: 400; letter-spacing: 0.03em; line-height: 1.05; text-transform: uppercase; color: #f1e7d4; margin: 0; }
+.scrap-pack-effect { font-size: 10px; color: var(--gold-soft); line-height: 1.35; margin-top: 3px; }
+.scrap-pack-desc { font-size: 10px; line-height: 1.4; color: var(--muted); margin: 0; }
+.scrap-pack-stock { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
+.scrap-pack-stock-label { font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); font-weight: 700; }
+.scrap-pack-pips { display: inline-flex; gap: 4px; }
+.scrap-pack-pip { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.04); display: inline-block; }
+.scrap-pack-pip.on { border-color: #9ee9ee; background: linear-gradient(180deg, #9ee9ee, #3ba6ae); box-shadow: 0 0 6px rgba(90, 210, 216, 0.35); }
+.scrap-pack-stock-count { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--gold-soft); }
+.scrap-pack-ready { font-size: 8.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); line-height: 1.35; }
+.scrap-pack-ready.active { color: #9ee9ee; font-weight: 700; }
+.scrap-pack-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+.scrap-pack-buy { padding: 7px 16px; font-size: 10.5px; letter-spacing: 0.1em; }
+.scrap-pack-card.cant .scrap-pack-buy { opacity: 0.75; }
+.scrap-pack-feedback:empty { display: none; }
+
+@media (max-width: 980px) {
+  .scrap-packs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (orientation: portrait), (max-width: 760px) {
   #screen-scrap-exchange { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: 0; }
@@ -2521,6 +2554,8 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
   .scrap-detail-desc { font-size: 9.5px; line-height: 1.35; }
   .scrap-confirm { padding: 10px 12px; }
   .scrap-detail-hint { display: none; }
+  .scrap-packs-grid { grid-template-columns: 1fr; }
+  .scrap-pack-card { padding: 10px 11px; }
 }
 
 /* ============ Profile Perk Tree ============ */

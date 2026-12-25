@@ -85,8 +85,12 @@ import {
   SCRAP_EXCHANGE_UPGRADES,
   SCRAP_EXCHANGE_BY_ID,
   SCRAP_EXCHANGE_ORDER,
+  SCRAP_EXCHANGE_PACKS,
+  SCRAP_PACK_STOCK_CAP,
   buyScrapUpgrade,
+  buyScrapPack,
   getOwnedScrapUpgrades,
+  getScrapPackStock,
 } from './scrapExchange.js';
 import {
   $id,
@@ -503,6 +507,7 @@ export class UI {
     this.scrapExchangeReturn = 'title';
     this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
     this.scrapExchangeFeedback = null;
+    this.scrapPackFeedback = null;
     this.squadRows = [];
     this.shopToastTimer = null;
     this.bannerTimer = null;
@@ -4019,12 +4024,17 @@ export class UI {
       const buy = e.target.closest('[data-buy-scrap]');
       if (buy) this.buyScrapExchangeUpgrade(buy.dataset.buyScrap);
     });
+    $id('scrap-exchange-packs').addEventListener('click', (e) => {
+      const buy = e.target.closest('[data-buy-scrap-pack]');
+      if (buy) this.buyScrapExchangePack(buy.dataset.buyScrapPack);
+    });
   }
 
   openScrapExchange(from = 'title') {
     this.scrapExchangeReturn = from === 'daily' ? 'daily' : 'title';
     if (!SCRAP_EXCHANGE_BY_ID[this.scrapExchangeSelected]) this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
     this.scrapExchangeFeedback = null;
+    this.scrapPackFeedback = null;
     this.renderScrapExchange();
     this.showScreen('scrap-exchange');
     const el = $id('screen-scrap-exchange');
@@ -4079,6 +4089,39 @@ export class UI {
       this.scrapExchangeFeedback = {
         tone: 'error',
         text: `Not enough scrap — need ${res.shortfall} more for ${res.upgrade.name} (price ${res.upgrade.price}, banked ${res.balance}).`,
+      };
+      this.app.audio.deny?.();
+      this.renderScrapExchange();
+      return false;
+    }
+    return false;
+  }
+
+  buyScrapExchangePack(id) {
+    const res = buyScrapPack(this.profile, id);
+    if (res.ok) {
+      this.scrapPackFeedback = {
+        tone: 'success',
+        text: `Added ${res.pack.name} to stock (${res.stock} / ${res.cap}). Banked scrap: ${res.balance}.`,
+      };
+      saveProfile(this.profile);
+      this.app.audio.buy?.();
+      this.renderScrapExchange();
+      return true;
+    }
+    if (res.reason === 'cap') {
+      this.scrapPackFeedback = {
+        tone: 'owned',
+        text: `${res.pack.name} stock is full (${res.cap} / ${res.cap}) — spend packs in your next run first.`,
+      };
+      this.app.audio.deny?.();
+      this.renderScrapExchange();
+      return false;
+    }
+    if (res.reason === 'scrap') {
+      this.scrapPackFeedback = {
+        tone: 'error',
+        text: `Not enough scrap — need ${res.shortfall} more for ${res.pack.name} (price ${res.pack.price}, banked ${res.balance}).`,
       };
       this.app.audio.deny?.();
       this.renderScrapExchange();
@@ -4148,6 +4191,43 @@ export class UI {
         ${fb ? `<div class="scrap-feedback ${esc(fb.tone)}">${esc(fb.text)}</div>` : ''}
         <button class="btn primary scrap-confirm" data-buy-scrap="${esc(selected.id)}" type="button" ${isOwned ? 'disabled' : ''}>${isOwned ? 'OWNED' : `BUY · ⚙ ${selected.price} SCRAP`}</button>
         <p class="scrap-detail-hint">Owned upgrades apply automatically at the start of Survivor, Endless and Daily runs.</p>`;
+    }
+    const packStock = getScrapPackStock(p);
+    const packsGrid = $id('scrap-exchange-packs');
+    if (packsGrid) {
+      packsGrid.innerHTML = SCRAP_EXCHANGE_PACKS.map((pack) => {
+        const stock = packStock[pack.id] || 0;
+        const isFull = stock >= SCRAP_PACK_STOCK_CAP;
+        const canAfford = balance >= pack.price;
+        const state = isFull ? 'full' : stock > 0 ? 'stocked' : 'empty';
+        const pips = Array.from({ length: SCRAP_PACK_STOCK_CAP }, (_, i) => `<span class="scrap-pack-pip ${i < stock ? 'on' : ''}"></span>`).join('');
+        return `<article class="scrap-pack-card hud-card ${stock > 0 ? 'stocked' : ''} ${isFull ? 'full' : ''} ${canAfford ? '' : 'cant'}" data-scrap-pack="${esc(pack.id)}" data-stock="${stock}" data-stock-cap="${SCRAP_PACK_STOCK_CAP}" data-state="${state}" role="listitem">
+          <div class="scrap-pack-head">
+            <span class="scrap-pack-icon">${iconSvg(pack.icon)}</span>
+            <div class="scrap-pack-title-wrap">
+              <h3 class="scrap-pack-name">${esc(pack.name)}</h3>
+              <div class="scrap-pack-effect">${esc(pack.short)}</div>
+            </div>
+          </div>
+          <p class="scrap-pack-desc">${esc(pack.desc)}</p>
+          <div class="scrap-pack-stock">
+            <span class="scrap-pack-stock-label">STOCK</span>
+            <span class="scrap-pack-pips" aria-label="Stock ${stock} of ${SCRAP_PACK_STOCK_CAP}">${pips}</span>
+            <b class="scrap-pack-stock-count">${stock} / ${SCRAP_PACK_STOCK_CAP}</b>
+          </div>
+          <div class="scrap-pack-ready ${stock > 0 ? 'active' : ''}">${stock > 0 ? `${stock} pack${stock === 1 ? '' : 's'} ready for next run` : 'No packs stocked'}</div>
+          <div class="scrap-pack-foot">
+            <span class="scrap-price"><span aria-hidden="true">⚙</span> <b>${pack.price}</b><small>scrap</small></span>
+            ${isFull ? '<span class="scrap-owned-tag">✓ STOCK FULL</span>' : `<button class="btn primary scrap-pack-buy" data-buy-scrap-pack="${esc(pack.id)}" type="button">BUY</button>`}
+          </div>
+        </article>`;
+      }).join('');
+    }
+    const packFeedbackEl = $id('scrap-pack-feedback');
+    if (packFeedbackEl) {
+      const fb = this.scrapPackFeedback;
+      packFeedbackEl.className = `scrap-feedback scrap-pack-feedback${fb ? ` ${fb.tone}` : ''}`;
+      packFeedbackEl.textContent = fb ? fb.text : '';
     }
   }
 

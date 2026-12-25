@@ -1,4 +1,4 @@
-// Scrap Exchange: persistent banked-scrap upgrades that apply automatically at run start.
+// Scrap Exchange: persistent banked-scrap upgrades and one-run supply packs.
 
 export const SCRAP_EXCHANGE_UPGRADES = [
   {
@@ -35,39 +35,111 @@ export const SCRAP_EXCHANGE_UPGRADES = [
   },
 ];
 
+export const SCRAP_EXCHANGE_PACKS = [
+  {
+    id: 'field_dressing',
+    name: 'Field Dressing',
+    icon: 'medical',
+    price: 8,
+    short: '+1 medical charge next run',
+    desc: 'One-run supply pack: adds +1 medical charge to your starting kit at the start of your next Survivor, Endless or Daily run.',
+  },
+  {
+    id: 'board_bundle',
+    name: 'Board Bundle',
+    icon: 'boards',
+    price: 8,
+    short: '+3 boards next run',
+    desc: 'One-run supply pack: adds +3 wooden boards to your starting kit at the start of your next Survivor, Endless or Daily run.',
+  },
+  {
+    id: 'frag_pack',
+    name: 'Frag Pack',
+    icon: 'grenade',
+    price: 10,
+    short: '+1 grenade next run',
+    desc: 'One-run supply pack: adds +1 grenade to your starting kit at the start of your next Survivor, Endless or Daily run.',
+  },
+  {
+    id: 'ammo_tin',
+    name: 'Ammo Tin',
+    icon: 'ammo',
+    price: 12,
+    short: 'full ammo reserves next run',
+    desc: 'One-run supply pack: fills every ammo reserve to maximum at the start of your next Survivor, Endless or Daily run.',
+  },
+];
+
 export const SCRAP_EXCHANGE_ORDER = SCRAP_EXCHANGE_UPGRADES.map((u) => u.id);
 export const SCRAP_EXCHANGE_BY_ID = Object.fromEntries(SCRAP_EXCHANGE_UPGRADES.map((u) => [u.id, u]));
+export const SCRAP_EXCHANGE_PACK_ORDER = SCRAP_EXCHANGE_PACKS.map((p) => p.id);
+export const SCRAP_EXCHANGE_PACK_BY_ID = Object.fromEntries(SCRAP_EXCHANGE_PACKS.map((p) => [p.id, p]));
+export const SCRAP_PACK_STOCK_CAP = 3;
 
 export function defaultScrapExchange() {
-  return { owned: {} };
+  return { owned: {}, packs: {} };
 }
 
 export function normalizeScrapExchange(raw) {
   const owned = {};
-  const source = raw && typeof raw === 'object' ? (raw.owned && typeof raw.owned === 'object' ? raw.owned : raw) : {};
+  const rawObj = raw && typeof raw === 'object' ? raw : {};
+  const ownedSource = rawObj.owned && typeof rawObj.owned === 'object' ? rawObj.owned : rawObj;
   for (const id of SCRAP_EXCHANGE_ORDER) {
-    if (source[id]) owned[id] = true;
+    if (ownedSource[id]) owned[id] = true;
   }
-  return { owned };
+  const packs = {};
+  const packSource = rawObj.packs && typeof rawObj.packs === 'object' ? rawObj.packs : {};
+  for (const id of SCRAP_EXCHANGE_PACK_ORDER) {
+    const count = Math.max(0, Math.min(SCRAP_PACK_STOCK_CAP, Math.floor(Number(packSource[id]) || 0)));
+    if (count > 0) packs[id] = count;
+  }
+  return { owned, packs };
 }
 
 export function getOwnedScrapUpgrades(profile) {
   return normalizeScrapExchange(profile?.scrapExchange).owned;
 }
 
+export function getScrapPackStock(profile) {
+  const stored = normalizeScrapExchange(profile?.scrapExchange).packs;
+  const stock = {};
+  for (const id of SCRAP_EXCHANGE_PACK_ORDER) stock[id] = stored[id] || 0;
+  return stock;
+}
+
 export function buyScrapUpgrade(profile, id) {
   const upgrade = SCRAP_EXCHANGE_BY_ID[id];
   if (!profile || !upgrade) return { ok: false, reason: 'unknown' };
-  const owned = getOwnedScrapUpgrades(profile);
-  if (owned[id]) return { ok: false, reason: 'owned', upgrade, balance: Math.max(0, Math.floor(Number(profile.scrap) || 0)) };
+  const state = normalizeScrapExchange(profile.scrapExchange);
+  if (state.owned[id]) {
+    return { ok: false, reason: 'owned', upgrade, balance: Math.max(0, Math.floor(Number(profile.scrap) || 0)) };
+  }
   const balance = Math.max(0, Math.floor(Number(profile.scrap) || 0));
   if (balance < upgrade.price) {
     return { ok: false, reason: 'scrap', upgrade, balance, shortfall: upgrade.price - balance };
   }
   profile.scrap = balance - upgrade.price;
-  owned[id] = true;
-  profile.scrapExchange = { owned };
+  state.owned[id] = true;
+  profile.scrapExchange = { owned: state.owned, packs: state.packs };
   return { ok: true, upgrade, balance: profile.scrap };
+}
+
+export function buyScrapPack(profile, id) {
+  const pack = SCRAP_EXCHANGE_PACK_BY_ID[id];
+  if (!profile || !pack) return { ok: false, reason: 'unknown' };
+  const state = normalizeScrapExchange(profile.scrapExchange);
+  const stock = state.packs[id] || 0;
+  const balance = Math.max(0, Math.floor(Number(profile.scrap) || 0));
+  if (stock >= SCRAP_PACK_STOCK_CAP) {
+    return { ok: false, reason: 'cap', pack, stock, cap: SCRAP_PACK_STOCK_CAP, balance };
+  }
+  if (balance < pack.price) {
+    return { ok: false, reason: 'scrap', pack, stock, balance, shortfall: pack.price - balance };
+  }
+  profile.scrap = balance - pack.price;
+  state.packs[id] = stock + 1;
+  profile.scrapExchange = { owned: state.owned, packs: state.packs };
+  return { ok: true, pack, stock: stock + 1, cap: SCRAP_PACK_STOCK_CAP, balance: profile.scrap };
 }
 
 export function getScrapRunBonuses(profile) {
@@ -78,4 +150,26 @@ export function getScrapRunBonuses(profile) {
     extraGrenade: owned.grenade ? 1 : 0,
     shopVoucher: !!owned.voucher,
   };
+}
+
+export function consumeScrapPacks(profile) {
+  const state = normalizeScrapExchange(profile?.scrapExchange);
+  const stock = state.packs || {};
+  const bonuses = {
+    extraBoard: (stock.board_bundle || 0) * 3,
+    extraMed: stock.field_dressing || 0,
+    extraGrenade: stock.frag_pack || 0,
+    fullAmmo: (stock.ammo_tin || 0) > 0,
+    consumed: false,
+    consumedPacks: {},
+  };
+  for (const id of SCRAP_EXCHANGE_PACK_ORDER) {
+    const n = stock[id] || 0;
+    if (n > 0) bonuses.consumedPacks[id] = n;
+  }
+  bonuses.consumed = Object.keys(bonuses.consumedPacks).length > 0;
+  if (bonuses.consumed && profile) {
+    profile.scrapExchange = { owned: state.owned, packs: {} };
+  }
+  return bonuses;
 }

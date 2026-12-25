@@ -206,6 +206,7 @@ export class Game {
       extraMed: Math.max(0, Math.floor(Number(scrapBonuses?.extraMed) || 0)),
       extraGrenade: Math.max(0, Math.floor(Number(scrapBonuses?.extraGrenade) || 0)),
       shopVoucher: !!scrapBonuses?.shopVoucher,
+      fullAmmo: !!scrapBonuses?.fullAmmo,
     };
     this.squadOrder = 'follow';
     this.squadOrderNoDoorway = false;
@@ -672,6 +673,11 @@ export class Game {
       if (this.scrapBonuses.extraMed) p.medCharges += this.scrapBonuses.extraMed;
       if (this.scrapBonuses.extraGrenade) p.grenades += this.scrapBonuses.extraGrenade;
       if (this.scrapBonuses.shopVoucher) p.shopVoucher = true;
+      if (this.scrapBonuses.fullAmmo) {
+        for (const type of Object.keys(p.ammoReserves)) {
+          p.ammoReserves[type] = this.maxReserve(type, p);
+        }
+      }
       if (this.startingScrap > 0) p.scrap = (p.scrap || 0) + this.startingScrap;
     }
   }

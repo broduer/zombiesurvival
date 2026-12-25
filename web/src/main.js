@@ -9,7 +9,7 @@ import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normali
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
-import { getScrapRunBonuses } from './scrapExchange.js';
+import { getScrapRunBonuses, consumeScrapPacks } from './scrapExchange.js';
 
 class App {
   constructor() {
@@ -101,9 +101,20 @@ class App {
       saveProfile(this.profile);
     }
     const suppliesEligible = !!dailyKey || cleanMode === 'survivor' || cleanMode === 'endless';
-    const scrapBonuses = suppliesEligible
+    const packBonuses = suppliesEligible
+      ? consumeScrapPacks(this.profile)
+      : { extraBoard: 0, extraMed: 0, extraGrenade: 0, fullAmmo: false, consumed: false };
+    if (packBonuses.consumed) saveProfile(this.profile);
+    const baseScrapBonuses = suppliesEligible
       ? getScrapRunBonuses(this.profile)
       : { extraBoard: 0, extraMed: 0, extraGrenade: 0, shopVoucher: false };
+    const scrapBonuses = {
+      extraBoard: baseScrapBonuses.extraBoard + packBonuses.extraBoard,
+      extraMed: baseScrapBonuses.extraMed + packBonuses.extraMed,
+      extraGrenade: baseScrapBonuses.extraGrenade + packBonuses.extraGrenade,
+      shopVoucher: baseScrapBonuses.shopVoucher,
+      fullAmmo: packBonuses.fullAmmo,
+    };
     if (!daily) {
       this.loadout = { map: mapId, difficulty: difficultyId, items: cleanItems, mode: cleanMode, coop: cleanCoop, mutators: cleanMutators, role: selectedRole, weather: cleanWeather };
       saveLoadout(this.loadout);
