@@ -92,6 +92,12 @@ const AIRDROP_AMMO_FRAC = 0.25;
 const AIRDROP_TRINKET_PICKUP_LIFE = 45;
 const AIRDROP_MAX_PER_RUN = 2;
 const AIRDROP_MAX_CAP = 8;
+const TRAP_ARM_TIME = 0.8;
+const TRAP_DAMAGE = 180;
+const TRAP_ROOT_TIME = 3.0;
+const TRAP_BOSS_ROOT_MUL = 0.4;
+const TRAP_RADIUS = 14;
+const TRAP_TRIGGER_RADIUS = 18;
 const MAX_PARTICLES = 520;
 const MAX_FLOATING = 48;
 
@@ -299,6 +305,7 @@ export class Game {
     this.floatingTexts = [];
     this.pickups = [];
     this.turrets = [];
+    this.traps = [];
     this.pendingExplosions = [];
     this.delayedSpawns = [];
     this.flow = null;
@@ -384,6 +391,7 @@ export class Game {
       rations: 1,
       grenades: 1,
       turretKits: 0,
+      traps: 0,
       trinkets: [],
       toolId: 'tool_none',
       mult: {
@@ -573,6 +581,7 @@ export class Game {
     p.rations = 1 + (roleStart.rations || 0);
     p.grenades = 1 + (roleStart.grenades || 0);
     p.turretKits = (fx.startTurrets || 0) + (roleStart.turrets || 0);
+    p.traps = 0;
   }
 
   recomputeMultipliers(initial = false, p = this.player) {
@@ -1509,6 +1518,9 @@ export class Game {
 
     // Turrets
     this.updateTurrets(dt);
+
+    // Bear traps
+    this.updateTraps(dt);
 
     // Projectiles & bullets
     this.updateBullets(dt);
@@ -2705,6 +2717,7 @@ export class Game {
     if (input.wasPressed('heal', i)) this.startHeal(i);
     if (input.wasPressed('throw', i)) this.throwGrenade(i);
     if (input.wasPressed('turret', i)) this.deployTurret(i);
+    if (input.wasPressed('trap', i)) this.deployTrap(i);
 
     // Attack
     const fireHeld = input.isFiring(i);
@@ -3113,6 +3126,147 @@ export class Game {
     });
     this.audio.build();
     this.hooks.notify?.('Gun turret deployed', 'teal');
+  }
+
+  // ---------- Bear traps ----------
+  canPlaceTrapAt(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const cols = this.map.cols;
+    const rows = this.map.rows;
+    const gx = Math.floor(x / TILE);
+    const gy = Math.floor(y / TILE);
+    if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return false;
+    const idx = gy * cols + gx;
+    if (this.map.solid[idx]) return false;
+    const tile = this.map.tiles[idx];
+    if (tile === '#' || tile === 'D') return false;
+    if (this.pointBlockedWalls(x, y)) return false;
+    if (this.circleHitsSolid(x, y, 8)) return false;
+    const water = this.map.water;
+    if (water && gx >= water.x && gy >= water.y && gx < water.x + water.w && gy < water.y + water.h) return false;
+    const crate = this.map.crate;
+    if (dist2(x, y, crate.x, crate.y) < 48 * 48) return false;
+    for (const s of this.map.supplies) {
+      if (dist2(x, y, s.x, s.y) < 38 * 38) return false;
+    }
+    for (const slot of this.map.slots) {
+      if (dist2(x, y, slot.x, slot.y) < 34 * 34) return false;
+    }
+    for (const sp of this.map.spawns) {
+      if (dist2(x, y, sp.x, sp.y) < 28 * 28) return false;
+    }
+    return true;
+  }
+
+  deployTrap(i = 0) {
+    const p = this.players[i] || this.player;
+    if (!p) return;
+    if (this.mode !== 'survivor') return;
+    if (!p.alive) return;
+    if ((p.traps || 0) <= 0) {
+      this.audio.deny();
+      this.hooks.notify?.('No bear traps — buy more at the Arsenal', 'red');
+      return;
+    }
+    if (!this.canPlaceTrapAt(p.x, p.y)) {
+      this.audio.deny();
+      this.hooks.notify?.('Cannot place a bear trap here', 'red');
+      return;
+    }
+    p.traps--;
+    this.traps.push({
+      x: p.x,
+      y: p.y,
+      radius: TRAP_RADIUS,
+      armLeft: TRAP_ARM_TIME,
+      armTotal: TRAP_ARM_TIME,
+      armed: false,
+      ownerPlayer: p,
+      seed: Math.random() * 10,
+    });
+    this.spawnDust(p.x, p.y, 5);
+    this.audio.build();
+    this.hooks.notify?.('Bear trap placed — arming...', 'teal');
+  }
+
+  updateTraps(dt) {
+    if (!this.traps.length) return;
+    for (let i = 0; i < this.traps.length; i++) {
+      const tr = this.traps[i];
+      if (tr.armed) continue;
+      tr.armLeft -= dt;
+      if (tr.armLeft <= 0) {
+        tr.armed = true;
+        tr.armLeft = 0;
+        this.addParticle({
+          kind: 'ring',
+          x: tr.x,
+          y: tr.y,
+          r: 18,
+          vx: 0,
+          vy: 0,
+          life: 0.22,
+          maxLife: 0.22,
+          size: 2,
+          color: 'rgba(255,190,110,0.65)',
+          drag: 0,
+        });
+      }
+    }
+    if (this.mode !== 'survivor' || this.roundOver) return;
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const tr = this.traps[i];
+      if (!tr.armed) continue;
+      let victim = null;
+      let bestD = Infinity;
+      for (const z of this.zombies) {
+        if (z.dead || z.isPlayerZombie) continue;
+        if ((z.rootTimer || 0) > 0) continue;
+        const rr = TRAP_TRIGGER_RADIUS + z.radius;
+        const d = dist2(z.x, z.y, tr.x, tr.y);
+        if (d <= rr * rr && d < bestD) {
+          bestD = d;
+          victim = z;
+        }
+      }
+      if (!victim) continue;
+      this.springTrap(tr, victim);
+      this.traps.splice(i, 1);
+    }
+  }
+
+  springTrap(trap, z) {
+    if (!trap || !z) return;
+    const root = z.isBoss ? TRAP_ROOT_TIME * TRAP_BOSS_ROOT_MUL : TRAP_ROOT_TIME;
+    z.rootTimer = Math.max(z.rootTimer || 0, root);
+    if (z.lungeTimer > 0) z.lungeTimer = 0;
+    this.damageZombie(z, TRAP_DAMAGE, {
+      source: 'player',
+      owner: trap.ownerPlayer || null,
+      showNumber: true,
+      knock: 0,
+    });
+    this.spawnSparks(trap.x, trap.y, 12, '#ffcf8a');
+    this.spawnMist(trap.x, trap.y, 14);
+    this.addParticle({
+      kind: 'ring',
+      x: trap.x,
+      y: trap.y,
+      r: 30,
+      vx: 0,
+      vy: 0,
+      life: 0.3,
+      maxLife: 0.3,
+      size: 3,
+      color: 'rgba(255,150,70,0.75)',
+      drag: 0,
+    });
+    this.lights.push({ x: trap.x, y: trap.y, r: 90, color: '#ffb257', life: 0.16, maxLife: 0.16 });
+    this.audio.melee('heavy');
+    this.audio.meleeHit();
+    this.addFloating(trap.x, trap.y - 22, 'SNAPPED!', '#ffb257', false);
+    this.hooks.notify?.('Bear trap snapped shut!', 'gold');
+    this.shake = Math.min(12, (this.shake || 0) + 3);
   }
 
   collectSupply(i = 0) {
@@ -4124,6 +4278,7 @@ export class Game {
       else if (id === 'supply_medkit') p.medCharges += 2;
       else if (id === 'supply_rations') p.rations += 2;
       else if (id === 'supply_grenade') p.grenades += 1;
+      else if (id === 'supply_trap') p.traps = (p.traps || 0) + 1;
       else if (id === 'supply_turret') p.turretKits += 1;
       return done(`Bought ${supply.name}`, info);
     }
@@ -4234,6 +4389,7 @@ export class Game {
       killPoints: def.killPoints || 2,
       dead: false,
       slowTimer: 0,
+      rootTimer: 0,
       lungeCd: 1.2 + Math.random() * 2,
       lungeTimer: 0,
       specialCd: 2.2 + Math.random() * 1.5,
@@ -4267,14 +4423,20 @@ export class Game {
       z.specialCd -= dt;
       z.summonCd -= dt;
       z.slowTimer = Math.max(0, z.slowTimer - dt);
+      z.rootTimer = Math.max(0, (z.rootTimer || 0) - dt);
       if (z.telegraph > 0) z.telegraph -= dt;
 
-      // Knockback motion
-      if (Math.abs(z.knockVx) + Math.abs(z.knockVy) > 1) {
-        this.moveCircle(z, z.knockVx * dt, z.knockVy * dt, z.radius);
-        const f = Math.exp(-7 * dt);
-        z.knockVx *= f;
-        z.knockVy *= f;
+      // Knockback motion (a rooted zombie stays put)
+      if ((z.rootTimer || 0) <= 0) {
+        if (Math.abs(z.knockVx) + Math.abs(z.knockVy) > 1) {
+          this.moveCircle(z, z.knockVx * dt, z.knockVy * dt, z.radius);
+          const f = Math.exp(-7 * dt);
+          z.knockVx *= f;
+          z.knockVy *= f;
+        }
+      } else {
+        z.knockVx = 0;
+        z.knockVy = 0;
       }
 
       // Find nearest alive human
@@ -4340,7 +4502,7 @@ export class Game {
             continue;
           }
         } else if (bossType === 'nightmare') {
-          if (z.specialCd <= 0 && targetD > 120 && targetD < 420) {
+          if ((z.rootTimer || 0) <= 0 && z.specialCd <= 0 && targetD > 120 && targetD < 420) {
             z.specialCd = 5.5;
             const ang = Math.atan2(target.y - z.y, target.x - z.x);
             const bx = target.x - Math.cos(ang) * 88;
@@ -4401,7 +4563,7 @@ export class Game {
       // Lunge for fast zombies
       if (def.lunge) {
         if (z.lungeTimer > 0) z.lungeTimer -= dt;
-        else if (z.lungeCd <= 0 && targetD > 70 && targetD < 175 && this.hasLineOfSight(z.x, z.y, target.x, target.y)) {
+        else if ((z.rootTimer || 0) <= 0 && z.lungeCd <= 0 && targetD > 70 && targetD < 175 && this.hasLineOfSight(z.x, z.y, target.x, target.y)) {
           z.lungeCd = 3.3;
           z.lungeTimer = 0.34;
           z.angle = Math.atan2(target.y - z.y, target.x - z.x);
@@ -4509,6 +4671,12 @@ export class Game {
       } else {
         // Close but not attacking (attack cooldown) - hold position, face target
         z.angle = approachAngle(z.angle, Math.atan2(target.y - z.y, target.x - z.x), 6 * dt);
+      }
+
+      // Rooted zombies cannot move while the trap holds them
+      if ((z.rootTimer || 0) > 0) {
+        moveX = 0;
+        moveY = 0;
       }
 
       // Attack a barricade if it blocks the way

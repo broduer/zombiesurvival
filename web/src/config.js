@@ -875,6 +875,14 @@ export const SHOP_SUPPLIES = [
     cost: 20,
   },
   {
+    id: 'supply_trap',
+    cat: 'supplies',
+    name: 'Bear Trap',
+    icon: 'trap',
+    desc: '+1 bear trap. Press T (or TRAP) to place at your feet. Snaps on the first zombie, dealing heavy damage and rooting it briefly.',
+    cost: 25,
+  },
+  {
     id: 'supply_turret',
     cat: 'supplies',
     name: 'Gun Turret',

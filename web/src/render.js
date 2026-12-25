@@ -1532,6 +1532,7 @@ export class Renderer {
     this.drawSupplies(ctx, game);
     this.drawPickups(ctx, game);
     this.drawAirdrop(ctx, game);
+    this.drawTraps(ctx, game);
 
     // Barricades
     this.drawBarricades(ctx, game);
@@ -1728,6 +1729,10 @@ export class Renderer {
     }
     // Turret small light
     for (const t of game.turrets) cutLight(t.x, t.y, 90, 0.4);
+    // Armed bear traps glint faintly in the dark
+    for (const tr of game.traps || []) {
+      cutLight(tr.x, tr.y, tr.armed ? 68 : 42, tr.armed ? 0.32 : 0.16);
+    }
     // Crate glow
     cutLight(game.map.crate.x, game.map.crate.y, 120, 0.5);
     // Emergency airdrop glow
@@ -3402,6 +3407,106 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawTraps(ctx, game) {
+    const t = game.time;
+    for (const tr of game.traps || []) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 6 + tr.seed);
+      ctx.save();
+      ctx.translate(tr.x, tr.y);
+      // ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(2, 4, 17, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // steel base plate
+      ctx.fillStyle = '#2c241b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#100d09';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // jagged jaw ring
+      const teeth = 10;
+      const inner = tr.armed ? 6.2 : 4.2;
+      ctx.fillStyle = tr.armed ? '#bfc8cf' : '#7f878d';
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const a0 = (i / teeth) * Math.PI * 2;
+        const a1 = ((i + 0.5) / teeth) * Math.PI * 2;
+        const a2 = ((i + 1) / teeth) * Math.PI * 2;
+        const x0 = Math.cos(a0) * 13;
+        const y0 = Math.sin(a0) * 13;
+        const x1 = Math.cos(a1) * inner;
+        const y1 = Math.sin(a1) * inner;
+        const x2 = Math.cos(a2) * 13;
+        const y2 = Math.sin(a2) * 13;
+        if (i === 0) ctx.moveTo(x0, y0);
+        else ctx.lineTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20,24,26,0.65)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      // hinge bar and spring ends
+      ctx.strokeStyle = '#59636b';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-13.5, 0);
+      ctx.lineTo(13.5, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#939da5';
+      ctx.beginPath();
+      ctx.arc(-14.5, 0, 2.2, 0, Math.PI * 2);
+      ctx.arc(14.5, 0, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      // trigger plate and status lamp
+      ctx.fillStyle = tr.armed ? '#6f5a3a' : '#4b4031';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1a140e';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = tr.armed ? (pulse > 0.5 ? '#ff9c52' : '#7a3a1c') : `rgba(255,190,110,${0.35 + pulse * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      if (!tr.armed) {
+        // closed jaws during arming with a progress arc
+        ctx.fillStyle = 'rgba(150,160,168,0.52)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 10.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#343c42';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        const prog = clamp(1 - tr.armLeft / (tr.armTotal || 1), 0, 1);
+        ctx.strokeStyle = 'rgba(255,190,110,0.28)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffcf8a';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = `rgba(255,170,90,${0.16 + pulse * 0.2})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16 + pulse * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   drawBarricades(ctx, game) {
     const t = game.time;
     for (const slot of game.map.slots) {
@@ -4810,6 +4915,23 @@ export class Renderer {
 
   drawZombieOverlays(ctx, z, game, r, def) {
     const t = game.time;
+    if ((z.rootTimer || 0) > 0) {
+      const rootPulse = 0.5 + 0.5 * Math.sin(t * 14);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,160,80,${0.55 + rootPulse * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 1.14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(225,232,238,0.65)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     if (z.slowed > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(130,220,255,0.55)';

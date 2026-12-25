@@ -8,7 +8,7 @@ const P1_ACTIONS = {
   KeyF: 'heal',
   KeyG: 'throw',
   KeyV: 'turret',
-  KeyT: 'turret',
+  KeyT: 'trap',
   KeyB: 'shop',
   KeyC: 'classPicker',
   KeyX: 'order',
@@ -25,6 +25,7 @@ const P2_ACTIONS = {
   Period: ['reload'],
   Comma: ['swap'],
   ControlRight: ['dash'],
+  Semicolon: ['trap'],
 };
 
 function makeTouchState() {
@@ -52,6 +53,7 @@ function makePadState() {
     aimActive: false,
     firing: false,
     interactHeld: false,
+    trapHeld: false,
     buttons: [false, false, false, false],
   };
 }
@@ -65,6 +67,7 @@ function resetPadState(st) {
   st.aimActive = false;
   st.firing = false;
   st.interactHeld = false;
+  st.trapHeld = false;
   st.buttons = [false, false, false, false];
 }
 
@@ -265,10 +268,12 @@ export class Input {
         return !!(b.pressed || (b.value || 0) > 0.5);
       };
       const cur = [isDown(0), isDown(1), isDown(2), isDown(3)];
+      const trapDown = isDown(4);
       st.interactHeld = cur[0];
       if (st.padIndex !== entry.index) {
         // Fresh connection: adopt current buttons without firing stale edges.
         st.buttons = cur;
+        st.trapHeld = trapDown;
       } else {
         if (cur[0] && !st.buttons[0]) {
           this.pressedSets[pi].add('interact');
@@ -277,7 +282,9 @@ export class Input {
         if (cur[1] && !st.buttons[1]) this.pressedSets[pi].add('dash');
         if (cur[2] && !st.buttons[2]) this.pressedSets[pi].add('swap');
         if (cur[3] && !st.buttons[3]) this.pressedSets[pi].add('reload');
+        if (trapDown && !st.trapHeld) this.pressedSets[pi].add('trap');
         st.buttons = cur;
+        st.trapHeld = trapDown;
       }
       st.padIndex = entry.index;
     }

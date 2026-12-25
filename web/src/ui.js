@@ -138,6 +138,8 @@ function iconSvg(name) {
       return base + '<path d="M7 3h10l-1 8a4 4 0 0 1-3 3v7h-2v-7a4 4 0 0 1-3-3z"/></svg>';
     case 'grenade':
       return base + '<path d="M12 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0-3h4v3h-4zM8 4l2 2-2 1z"/></svg>';
+    case 'trap':
+      return base + '<path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 2.4a6.6 6.6 0 1 0 0 13.2 6.6 6.6 0 0 0 0-13.2zM3 11h5.2l1 2-1 2H3zm18 0h-5.2l-1 2 1 2H21zM11 0h2v4h-2zm0 20h2v4h-2z"/></svg>';
     case 'turret':
       return base + '<path d="M4 14h11v4H4zM12 9l8-3 1 3-8 3zM7 18h2v3H7zM14 18h2v3h-2z"/></svg>';
     case 'ammo':
@@ -1345,6 +1347,7 @@ export class UI {
     });
     bindButton('tbtn-heal', { action: 'heal', playerIndex: 0 });
     bindButton('tbtn-grenade', { action: 'throw', playerIndex: 0 });
+    bindButton('tbtn-trap', { action: 'trap', playerIndex: 0 });
     bindButton('tbtn-turret', { action: 'turret', playerIndex: 0 });
     bindButton('tbtn-shop', {
       onDown: () => {
@@ -1373,6 +1376,7 @@ export class UI {
     bindButton('tbtn2-swap', { action: 'swap', playerIndex: 1 });
     bindButton('tbtn2-reload', { action: 'reload', playerIndex: 1 });
     bindButton('tbtn2-dash', { action: 'dash', playerIndex: 1 });
+    bindButton('tbtn2-trap', { action: 'trap', playerIndex: 1 });
   }
 
   initKeyboard() {
@@ -1538,6 +1542,8 @@ export class UI {
     $id('progress-channel2').classList.add('hidden');
     $id('p2-panel').classList.add('hidden');
     $id('hud-airdrop').classList.add('hidden');
+    $id('tbtn-trap').classList.add('hidden');
+    $id('tbtn2-trap').classList.add('hidden');
     this._airdropSig = null;
     $id('shop-player-switch').classList.add('hidden');
     $id('legend-p2').classList.toggle('hidden', !game.coop);
@@ -1550,6 +1556,8 @@ export class UI {
     this.buildChips();
     // touch button visibility
     $id('tbtn-turret').classList.toggle('hidden', !game.player || !game.player.turretKits);
+    $id('tbtn-trap').classList.toggle('hidden', !game.player || !(game.player.traps > 0));
+    $id('tbtn2-trap').classList.add('hidden');
     this.applyTouchMode();
     this.updateHud(game);
   }
@@ -1591,6 +1599,7 @@ export class UI {
       <span class="inv-chip" data-chip="med">Med <b>0</b></span>
       <span class="inv-chip" data-chip="ration">Food <b>0</b></span>
       <span class="inv-chip" data-chip="grenade">Nades <b>0</b></span>
+      <span class="inv-chip" data-chip="trap">Traps <b>0</b></span>
       <span class="inv-chip" data-chip="turret">Turrets <b>0</b></span>`;
     this.invChips = {};
     inv.querySelectorAll('.inv-chip').forEach((el) => {
@@ -1830,6 +1839,7 @@ export class UI {
       med: p.medCharges,
       ration: p.rations,
       grenade: p.grenades,
+      trap: p.traps || 0,
       turret: p.turretKits,
     };
     for (const [k, v] of Object.entries(invVals)) {
@@ -1936,6 +1946,8 @@ export class UI {
     // Touch buttons visibility/labels
     if (touch) {
       $id('tbtn-turret').classList.toggle('hidden', p.turretKits <= 0);
+      $id('tbtn-trap').classList.toggle('hidden', (p.traps || 0) <= 0);
+      $id('tbtn2-trap').classList.toggle('hidden', !(game.coop && game.player2 && (game.player2.traps || 0) > 0));
       const useBtn = $id('tbtn-use');
       const useLabel = this.touchUseLabel(game.prompt);
       if (this._useLabel !== useLabel) {
@@ -2253,6 +2265,7 @@ export class UI {
     if (p.healChannel) chips.push(['HEALING', 'warn']);
     if (p.invuln > 0) chips.push(['GHOSTED', '']);
     if (p.mult.regen > 0 && p.hurtTimer > 4 && p.hp < p.hpMax) chips.push(['REGEN', '']);
+    if ((p.traps || 0) > 0) chips.push([`TRAPS ×${p.traps}`, '']);
     const sig = chips.map((c) => c[0] + c[1]).join('|');
     if (sig !== this._p2ChipSig) {
       this._p2ChipSig = sig;
@@ -3184,6 +3197,7 @@ export class UI {
           supply_medkit: `Medical charges: ${p.medCharges}`,
           supply_rations: `Rations: ${p.rations}`,
           supply_grenade: `Grenades: ${p.grenades}`,
+          supply_trap: `Bear traps: ${p.traps || 0}`,
           supply_turret: `Turret kits: ${p.turretKits}`,
         };
         for (const s of SHOP_SUPPLIES) {
@@ -3244,6 +3258,7 @@ export class UI {
       ['Medical charges', p.medCharges],
       ['Rations', p.rations],
       ['Grenades', p.grenades],
+      ['Bear traps', p.traps || 0],
       ['Turret kits', p.turretKits],
       ['Trinkets', p.trinkets.length ? p.trinkets.map((t) => TRINKETS[t]?.name || t).join(', ') : 'None'],
     ];
