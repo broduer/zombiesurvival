@@ -76,6 +76,9 @@ import {
   nextDailyStreakReward,
   syncDailyRewardTrack,
   applyDailyStreakRewards,
+  DAILY_WEEKLY_CRATES,
+  nextDailyWeeklyCrate,
+  syncDailyWeeklyCrates,
 } from './daily.js';
 import {
   SCRAP_EXCHANGE_UPGRADES,
@@ -237,6 +240,8 @@ function iconSvg(name) {
       return base + '<path d="M4 6l5 2-2 5 5-2 1 5 4-5 3 2-6 8-2-4-5 2 1-5-5 1z"/></svg>';
     case 'voucher':
       return base + '<path fill-rule="evenodd" d="M3 5h18v4.2a2.8 2.8 0 0 0 0 5.6V19H3v-4.2a2.8 2.8 0 0 0 0-5.6zm5 3v8h2V8zm4 1h6v2h-6zm0 4h4v2h-4z"/></svg>';
+    case 'gift':
+      return base + '<path d="M3 8h18v4h-1v9H4v-9H3zm8 0v13h2V8zM7 4a2.5 2.5 0 0 1 4.2-1.8L12 3l.8-.8A2.5 2.5 0 1 1 17 5v3h-2V5a.5.5 0 0 0-1-.8L12 6l-2-1.8A.5.5 0 0 0 9 5v3H7z"/></svg>';
     case 'heart':
       return base + '<path d="M12 21s-7-4.6-9.2-8.8C1 8.7 3 5 6.6 5c2 0 3.4 1 4.4 2.4l1 1.4 1-1.4C14 6 15.4 5 17.4 5 21 5 23 8.7 21.2 12.2 19 16.4 12 21 12 21z"/></svg>';
     case 'target':
@@ -3717,9 +3722,24 @@ export class UI {
       gainedXp = applyDailyStreakRewards(this.profile, res.newlyClaimed);
       if (gainedXp > 0) addXP(this.profile, gainedXp);
     }
+    const weekly = syncDailyWeeklyCrates(this.profile, referenceKey);
+    let weeklyXp = 0;
+    if (weekly.newlyClaimed.length) {
+      weeklyXp = applyDailyStreakRewards(this.profile, weekly.newlyClaimed);
+      if (weeklyXp > 0) addXP(this.profile, weeklyXp);
+    }
     const streakInfo = syncDailyStreak(this.profile, referenceKey);
-    if (res.changed || res.newlyClaimed.length || res.tokensAwarded || res.tokensSpent) saveProfile(this.profile);
-    return { ...res, streak: streakInfo.streak, bestStreak: streakInfo.bestStreak };
+    if (
+      res.changed ||
+      res.newlyClaimed.length ||
+      res.tokensAwarded ||
+      res.tokensSpent ||
+      weekly.changed ||
+      weekly.newlyClaimed.length
+    ) {
+      saveProfile(this.profile);
+    }
+    return { ...res, streak: streakInfo.streak, bestStreak: streakInfo.bestStreak, weekly };
   }
 
   startDailyChallenge() {
@@ -3747,6 +3767,10 @@ export class UI {
     const bestStreak = Math.max(daily.bestStreak || 0, streak);
     const trackProgress = Math.max(0, Math.min(DAILY_STREAK_TRACK_LENGTH, Number(track.progress) || 0));
     const nextReward = nextDailyStreakReward({ progress: trackProgress });
+    const weeklyState = track.weekly || { weekStart: null, completed: 0, claimed: {} };
+    const weeklyCompleted = Math.max(0, Math.min(7, Math.floor(Number(weeklyState.completed) || 0)));
+    const weeklyClaimed = weeklyState.claimed && typeof weeklyState.claimed === 'object' ? weeklyState.claimed : {};
+    const nextWeeklyCrate = nextDailyWeeklyCrate({ completed: weeklyCompleted });
 
     $id('daily-date').textContent = formatDailyLongDate(today);
     $id('daily-streak').innerHTML = `Streak <b>${streak}</b> · Best <b>${bestStreak}</b>`;
@@ -3797,6 +3821,38 @@ export class UI {
     const trackPct = nextReward ? Math.round((trackProgress / nextReward.day) * 100) : 100;
     const bankedScrap = Math.max(0, Math.floor(Number(this.profile.scrap) || 0));
     const freezeTokens = Math.max(0, Math.floor(Number(track.freezeTokens ?? this.profile.daily?.freezeTokens) || 0));
+    const weeklyNodes = DAILY_WEEKLY_CRATES.map((crate) => {
+      const key = String(crate.threshold);
+      const isClaimed = weeklyCompleted >= crate.threshold || !!weeklyClaimed[key];
+      const isCurrent = !isClaimed && !!nextWeeklyCrate && crate.threshold === nextWeeklyCrate.threshold;
+      const state = isClaimed ? 'claimed' : isCurrent ? 'current' : 'locked';
+      const stateTag = isClaimed ? '✓ CLAIMED' : isCurrent ? 'CURRENT' : this.lockSvg();
+      const remaining = Math.max(0, crate.threshold - weeklyCompleted);
+      const claimTxt = isClaimed
+        ? 'Crate claimed'
+        : isCurrent
+          ? `${remaining} more completion${remaining === 1 ? '' : 's'} to unlock`
+          : 'Crate locked';
+      return `<div class="weekly-crate-node ${state}" role="listitem" data-weekly-crate="${crate.threshold}" data-state="${state}">
+        <div class="wcn-head">
+          <span class="wcn-icon">${iconSvg('gift')}</span>
+          <div class="wcn-title-wrap">
+            <div class="wcn-name">${esc(crate.name)}</div>
+            <div class="wcn-threshold">${crate.threshold} completions</div>
+          </div>
+          <span class="wcn-state">${stateTag}</span>
+        </div>
+        <div class="wcn-reward">${esc(dailyStreakRewardLabel(crate))}</div>
+        <div class="wcn-claim">${esc(claimTxt)}</div>
+      </div>`;
+    }).join('');
+    const weeklyPct = Math.min(100, Math.round((weeklyCompleted / 5) * 100));
+    const weeklyNextTitle = nextWeeklyCrate
+      ? `Next weekly crate: ${nextWeeklyCrate.threshold} completions · ${esc(nextWeeklyCrate.label)}`
+      : 'All weekly crates claimed';
+    const weeklyNextSub = nextWeeklyCrate
+      ? `${nextWeeklyCrate.completionsRemaining} more completion${nextWeeklyCrate.completionsRemaining === 1 ? '' : 's'} this week · ${weeklyCompleted} completed`
+      : `All rewards claimed · ${weeklyCompleted} completion${weeklyCompleted === 1 ? '' : 's'} this week`;
     $id('daily-track').innerHTML = `<div class="daily-track-head">
         <div>
           <div class="section-label">SEVEN-DAY STREAK REWARDS <span class="muted">— complete consecutive days to claim</span></div>
@@ -3807,6 +3863,18 @@ export class UI {
       </div>
       <div class="daily-track-bar"><div class="daily-track-fill" style="width:${trackPct}%"></div></div>
       <div class="daily-track-nodes" role="list" aria-label="Seven-day streak reward track">${streakNodes.join('')}</div>
+      <div class="daily-weekly" data-week-start="${esc(weeklyState.weekStart || '')}" data-week-completed="${weeklyCompleted}">
+        <div class="daily-weekly-head">
+          <div>
+            <div class="section-label">WEEKLY CRATES <span class="muted">— Monday to Sunday</span></div>
+            <div class="daily-weekly-title">${weeklyNextTitle}</div>
+            <div class="daily-weekly-sub">${weeklyNextSub}</div>
+          </div>
+          <span class="daily-weekly-count">${Math.min(weeklyCompleted, 5)}<small> / 5</small></span>
+        </div>
+        <div class="daily-weekly-bar"><div class="daily-weekly-fill" style="width:${weeklyPct}%"></div></div>
+        <div class="daily-weekly-nodes" role="list" aria-label="Weekly daily challenge crates">${weeklyNodes}</div>
+      </div>
       <div class="daily-track-freeze ${freezeTokens > 0 ? 'has-tokens' : ''}" data-freeze-tokens="${freezeTokens}">
         <span class="dtf-title">STREAK FREEZE TOKENS <b>${freezeTokens}</b></span>
         <span class="dtf-desc">${freezeTokens > 0 ? 'Spent automatically to bridge one missed or failed day, keeping your streak and reward track progress.' : 'Complete a seven-day streak cycle to earn a token that bridges a missed or failed day.'}</span>
@@ -3840,6 +3908,11 @@ export class UI {
         <span class="section-label">NEXT STREAK REWARD</span>
         <b>${nextReward ? `Day ${nextReward.day} · ${esc(nextReward.label)}` : 'Seven-day cycle complete'}</b>
         <small>${nextReward ? `${nextReward.daysRemaining} day${nextReward.daysRemaining === 1 ? '' : 's'} to go · track ${trackProgress}/${DAILY_STREAK_TRACK_LENGTH}` : 'New cycle starts with your next daily completion.'}</small>
+      </div>
+      <div class="daily-next-reward daily-next-weekly ${nextWeeklyCrate ? '' : 'complete'}" data-weekly-completed="${weeklyCompleted}">
+        <span class="section-label">NEXT WEEKLY CRATE</span>
+        <b>${nextWeeklyCrate ? `${nextWeeklyCrate.threshold} completions · ${esc(nextWeeklyCrate.label)}` : 'All weekly crates claimed'}</b>
+        <small>${nextWeeklyCrate ? `${nextWeeklyCrate.completionsRemaining} more completion${nextWeeklyCrate.completionsRemaining === 1 ? '' : 's'} this week · ${weeklyCompleted} completed` : 'Resets Monday for a fresh weekly set.'}</small>
       </div>
       <div class="daily-conditions">
         ${condRows.map(([label, val]) => `<div class="daily-cond-row"><span>${esc(label)}</span><b>${esc(val)}</b></div>`).join('')}
@@ -5158,17 +5231,21 @@ export class UI {
       : ' · streak track complete (new cycle starts with your next completion)';
     const dailyFreezeTokens = Math.max(0, Math.floor(Number(dailyTrack.freezeTokens ?? p.daily?.freezeTokens) || 0));
     const dailyFreezeSuffix = ` · freeze tokens: ${dailyFreezeTokens} (${dailyFreezeTokens > 0 ? 'auto-spends to bridge a missed or failed day and keep your streak' : 'complete a seven-day cycle to earn one'})`;
+    const dailyWeeklyNext = nextDailyWeeklyCrate(dailyTrack.weekly || { completed: 0 });
+    const dailyWeeklySuffix = dailyWeeklyNext
+      ? ` · next weekly crate: ${dailyWeeklyNext.threshold} completions ${esc(dailyWeeklyNext.label)} (${dailyWeeklyNext.completionsRemaining} more this week)`
+      : ' · weekly crates complete this week';
     const dailySummaryEl = $id('records-daily-summary');
     if (dailySummaryEl) {
       if (dailyRec?.completed) {
         dailySummaryEl.className = 'records-daily-summary done';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
       } else if (dailyRec?.attempted) {
         dailySummaryEl.className = 'records-daily-summary failed';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
       } else {
         dailySummaryEl.className = 'records-daily-summary pending';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}${dailyRewardSuffix}${dailyFreezeSuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
       }
     }
 

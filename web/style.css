@@ -2295,6 +2295,34 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .streak-node.current .sn-state { color: var(--gold-soft); }
 .streak-node.locked { opacity: 0.62; }
 .streak-node.reward .sn-reward { color: var(--gold-soft); font-weight: 700; }
+.daily-weekly { display: flex; flex-direction: column; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); margin-top: 2px; }
+.daily-weekly-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.daily-weekly-head .section-label { margin: 0 0 3px; }
+.daily-weekly-title { font-size: 11.5px; font-weight: 700; color: var(--gold-soft); line-height: 1.35; }
+.daily-weekly-sub { font-size: 9.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.daily-weekly-count { font-family: var(--display); font-size: 22px; color: var(--gold-soft); line-height: 1; white-space: nowrap; }
+.daily-weekly-count small { font-size: 10px; color: var(--muted); }
+.daily-weekly-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.daily-weekly-fill { height: 100%; background: linear-gradient(90deg, #2d9b8a, #63e0cf); transition: width 0.25s ease; }
+.daily-weekly-nodes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.weekly-crate-node { display: flex; flex-direction: column; gap: 4px; padding: 8px 9px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, 0.025); min-width: 0; }
+.weekly-crate-node .wcn-head { display: flex; align-items: center; gap: 7px; }
+.wcn-icon { width: 26px; height: 26px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: var(--muted); }
+.wcn-icon svg { width: 15px; height: 15px; fill: currentColor; display: block; }
+.wcn-title-wrap { min-width: 0; flex: 1 1 auto; }
+.wcn-name { font-size: 10.5px; font-weight: 700; color: #e6dfd0; line-height: 1.25; }
+.wcn-threshold { font-size: 8px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-top: 1px; }
+.wcn-state { font-size: 8px; font-weight: 900; letter-spacing: 0.05em; color: var(--dim); white-space: nowrap; line-height: 1; }
+.wcn-state svg { width: 11px; height: 11px; display: block; fill: currentColor; }
+.wcn-reward { font-size: 9.5px; font-weight: 700; color: var(--gold-soft); line-height: 1.3; }
+.wcn-claim { font-size: 8px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); line-height: 1.35; }
+.weekly-crate-node.claimed { border-color: rgba(240, 181, 65, 0.5); background: linear-gradient(180deg, rgba(240, 181, 65, 0.15), rgba(45, 32, 12, 0.35)); }
+.weekly-crate-node.claimed .wcn-name, .weekly-crate-node.claimed .wcn-state { color: var(--gold-soft); }
+.weekly-crate-node.claimed .wcn-icon { border-color: rgba(240, 181, 65, 0.5); color: var(--gold-soft); background: rgba(240, 181, 65, 0.1); }
+.weekly-crate-node.current { border-color: rgba(90, 210, 216, 0.65); background: linear-gradient(180deg, rgba(90, 210, 216, 0.12), rgba(255, 255, 255, 0.02)); }
+.weekly-crate-node.current .wcn-state { color: #9ee9ee; }
+.weekly-crate-node.current .wcn-icon { border-color: rgba(90, 210, 216, 0.5); color: #9ee9ee; background: rgba(90, 210, 216, 0.08); }
+.weekly-crate-node.locked { opacity: 0.62; }
 .daily-track-bank { font-size: 9.5px; color: var(--muted); }
 .daily-track-bank b { color: var(--gold-soft); }
 .daily-track-freeze { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.02); font-size: 9.5px; color: var(--muted); line-height: 1.35; }
@@ -2308,6 +2336,10 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .daily-next-reward b { font-size: 11.5px; color: var(--gold-soft); }
 .daily-next-reward small { font-size: 9.5px; color: var(--muted); }
 .daily-next-reward.complete { border-color: rgba(240, 181, 65, 0.6); background: linear-gradient(180deg, rgba(240, 181, 65, 0.14), rgba(45, 32, 12, 0.35)); }
+.daily-next-weekly { border-color: rgba(90, 210, 216, 0.38); background: rgba(90, 210, 216, 0.06); }
+.daily-next-weekly b { color: #9ee9ee; }
+.daily-next-weekly.complete { border-color: rgba(240, 181, 65, 0.6); background: linear-gradient(180deg, rgba(240, 181, 65, 0.14), rgba(45, 32, 12, 0.35)); }
+.daily-next-weekly.complete b { color: var(--gold-soft); }
 .daily-main { grid-column: 1; grid-row: 4; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .daily-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
 .daily-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
@@ -2402,6 +2434,13 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
   .daily-track-nodes .streak-node { padding: 6px 5px; }
   .daily-track-nodes .sn-head { gap: 2px; }
   .daily-track-nodes .sn-day, .daily-track-nodes .sn-state { font-size: 6.5px; letter-spacing: 0.04em; }
+  .daily-weekly-nodes { gap: 5px; }
+  .weekly-crate-node { padding: 6px 6px; }
+  .weekly-crate-node .wcn-head { gap: 4px; }
+  .wcn-icon { width: 22px; height: 22px; }
+  .wcn-name { font-size: 9px; }
+  .wcn-state { font-size: 6.5px; }
+  .wcn-reward { font-size: 8.5px; }
 }
 
 /* ============ Scrap Exchange ============ */

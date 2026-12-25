@@ -1,6 +1,6 @@
 // Deterministic daily challenge board: dates, seeded challenge definitions and streak tracking.
 
-import { seededRng, hashString, formatTime, defaultDailyRewardTrack, normalizeDailyRewardTrack, normalizeFrozenDays } from './utils.js';
+import { seededRng, hashString, formatTime, defaultDailyRewardTrack, normalizeDailyRewardTrack, normalizeFrozenDays, defaultDailyWeeklyCrates, normalizeDailyWeeklyCrates } from './utils.js';
 import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER } from './config.js';
 import { MAP_LIST } from './maps.js';
 
@@ -11,6 +11,11 @@ export const DAILY_STREAK_REWARDS = [
   { day: 7, xp: 400, scrap: 25, perkPoints: 0 },
 ];
 export const DAILY_STREAK_REWARD_DAYS = DAILY_STREAK_REWARDS.map((r) => r.day);
+export const DAILY_WEEKLY_CRATES = [
+  { threshold: 3, name: 'Weekly Bonus Crate', xp: 200, scrap: 15, perkPoints: 0 },
+  { threshold: 5, name: 'Grand Weekly Crate', xp: 300, scrap: 0, perkPoints: 1 },
+];
+export const DAILY_WEEKLY_CRATE_THRESHOLDS = DAILY_WEEKLY_CRATES.map((c) => c.threshold);
 
 export function dailyStreakRewardForDay(day) {
   return DAILY_STREAK_REWARDS.find((r) => r.day === Number(day)) || null;
@@ -31,6 +36,52 @@ export function nextDailyStreakReward(track) {
   const reward = DAILY_STREAK_REWARDS.find((r) => r.day > progress);
   if (!reward) return null;
   return { ...reward, label: dailyStreakRewardLabel(reward), daysRemaining: reward.day - progress };
+}
+
+export function dailyWeekStartKey(dateKey) {
+  const key = isDateKey(dateKey) ? dateKey : todayKey();
+  const weekday = dateFromKey(key).getDay();
+  return shiftDateKey(key, -((weekday + 6) % 7));
+}
+
+export function nextDailyWeeklyCrate(state) {
+  const completed = Math.max(0, Math.min(7, Math.floor(Number(state?.completed) || 0)));
+  if (completed >= 5) return null;
+  const crate = DAILY_WEEKLY_CRATES.find((c) => c.threshold > completed);
+  if (!crate) return null;
+  return { ...crate, label: dailyStreakRewardLabel(crate), completionsRemaining: crate.threshold - completed };
+}
+
+export function syncDailyWeeklyCrates(profile, referenceKey) {
+  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0 };
+  profile.daily.days = profile.daily.days || {};
+  const prev = normalizeDailyWeeklyCrates(profile.daily.weeklyCrates);
+  const weekStart = dailyWeekStartKey(referenceKey);
+  const days = profile.daily.days;
+  let completed = 0;
+  for (let i = 0; i < 7; i++) {
+    const key = shiftDateKey(weekStart, i);
+    if (key <= referenceKey && days[key]?.completed) completed++;
+  }
+  let claimed = {};
+  let reset = false;
+  if (prev.weekStart === weekStart) {
+    claimed = { ...prev.claimed };
+  } else {
+    reset = prev.weekStart !== null || prev.completed > 0 || Object.keys(prev.claimed).length > 0;
+  }
+  const newlyClaimed = [];
+  for (const crate of DAILY_WEEKLY_CRATES) {
+    const key = String(crate.threshold);
+    if (completed >= crate.threshold && !claimed[key]) {
+      claimed[key] = referenceKey;
+      newlyClaimed.push(crate);
+    }
+  }
+  const state = { weekStart, completed, claimed };
+  const changed = JSON.stringify(prev) !== JSON.stringify(state);
+  profile.daily.weeklyCrates = state;
+  return { ...state, newlyClaimed, reset, changed };
 }
 
 function dayIsGood(days, frozen, key) {
@@ -395,11 +446,12 @@ export function computeDailyStreak(daily, referenceKey) {
 }
 
 export function syncDailyStreak(profile, referenceKey) {
-  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0, rewardTrack: defaultDailyRewardTrack() };
+  profile.daily = profile.daily || { days: {}, streak: 0, bestStreak: 0, rewardTrack: defaultDailyRewardTrack(), weeklyCrates: defaultDailyWeeklyCrates() };
   profile.daily.days = profile.daily.days || {};
   profile.daily.rewardTrack = normalizeDailyRewardTrack(profile.daily.rewardTrack);
   profile.daily.freezeTokens = Math.max(0, Math.floor(Number(profile.daily.freezeTokens) || 0));
   profile.daily.frozenDays = normalizeFrozenDays(profile.daily.frozenDays);
+  profile.daily.weeklyCrates = normalizeDailyWeeklyCrates(profile.daily.weeklyCrates);
   const streak = computeDailyStreak(profile.daily, referenceKey);
   const bestStreak = Math.max(profile.daily.bestStreak || 0, streak);
   profile.daily.streak = streak;

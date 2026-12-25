@@ -226,6 +226,27 @@ export function defaultDailyRewardTrack() {
   return { progress: 0, cycleStart: null, claimed: {} };
 }
 
+export function defaultDailyWeeklyCrates() {
+  return { weekStart: null, completed: 0, claimed: {} };
+}
+
+export function normalizeDailyWeeklyCrates(raw) {
+  const base = defaultDailyWeeklyCrates();
+  if (!raw || typeof raw !== 'object') return base;
+  const weekStart = typeof raw.weekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.weekStart) ? raw.weekStart : null;
+  if (!weekStart) return base;
+  const completed = Math.max(0, Math.min(7, Math.floor(Number(raw.completed) || 0)));
+  const claimed = {};
+  if (raw.claimed && typeof raw.claimed === 'object') {
+    for (const key of ['3', '5']) {
+      const value = raw.claimed[key];
+      if (typeof value === 'string' && value) claimed[key] = value;
+      else if (value === true) claimed[key] = true;
+    }
+  }
+  return { weekStart, completed, claimed };
+}
+
 export function normalizeFrozenDays(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
@@ -312,6 +333,7 @@ export function defaultProfile() {
       rewardTrack: defaultDailyRewardTrack(),
       freezeTokens: 0,
       frozenDays: {},
+      weeklyCrates: defaultDailyWeeklyCrates(),
     },
     runHistory: [],
     settings: {
@@ -385,6 +407,7 @@ export function loadProfile() {
         rewardTrack: normalizeDailyRewardTrack(dailyData.rewardTrack),
         freezeTokens: Math.max(0, Math.floor(Number(dailyData.freezeTokens) || 0)),
         frozenDays: normalizeFrozenDays(dailyData.frozenDays),
+        weeklyCrates: normalizeDailyWeeklyCrates(dailyData.weeklyCrates),
       },
       runHistory: normalizeRunHistory(data.runHistory),
       settings: { ...base.settings, ...(data.settings || {}) },

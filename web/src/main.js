@@ -8,7 +8,7 @@ import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
-import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, applyDailyStreakRewards, dailyStreakRewardLabel } from './daily.js';
+import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel } from './daily.js';
 import { getScrapRunBonuses } from './scrapExchange.js';
 
 class App {
@@ -229,6 +229,7 @@ class App {
         best: summary,
       };
       const rewardTrack = syncDailyRewardTrack(profile, result.dailyDate);
+      const weeklyCrates = syncDailyWeeklyCrates(profile, result.dailyDate);
       const streakInfo = syncDailyStreak(profile, result.dailyDate);
       let streakRewardXp = 0;
       let streakRewards = [];
@@ -242,6 +243,19 @@ class App {
           label: dailyStreakRewardLabel(r),
         }));
       }
+      let weeklyCrateXp = 0;
+      let weeklyCratesClaimed = [];
+      if (weeklyCrates.newlyClaimed.length) {
+        weeklyCrateXp = applyDailyStreakRewards(profile, weeklyCrates.newlyClaimed);
+        weeklyCratesClaimed = weeklyCrates.newlyClaimed.map((c) => ({
+          threshold: c.threshold,
+          name: c.name,
+          xp: c.xp || 0,
+          scrap: c.scrap || 0,
+          perkPoints: c.perkPoints || 0,
+          label: dailyStreakRewardLabel(c),
+        }));
+      }
       dailyInfo = {
         dateKey: result.dailyDate,
         challenge,
@@ -252,13 +266,16 @@ class App {
         bestStreak: streakInfo.bestStreak,
         streakRewards,
         streakRewardXp,
+        weeklyCrates: weeklyCratesClaimed,
+        weeklyCrateXp,
+        weekly: { weekStart: weeklyCrates.weekStart, completed: weeklyCrates.completed, claimed: { ...weeklyCrates.claimed } },
         rewardTrack: { progress: rewardTrack.progress, cycleStart: rewardTrack.cycleStart, claimed: { ...rewardTrack.claimed } },
       };
     }
     const perkFx = getPerkEffects(profile);
     if (perkFx.xpMul !== 1) result.xp = Math.round(result.xp * perkFx.xpMul);
     result.daily = dailyInfo;
-    result.xp += dailyBonusXp + (dailyInfo?.streakRewardXp || 0);
+    result.xp += dailyBonusXp + (dailyInfo?.streakRewardXp || 0) + (dailyInfo?.weeklyCrateXp || 0);
     const xpInfo = addXP(profile, result.xp);
     profile.runs = (profile.runs || 0) + 1;
     if (result.victory) profile.wins = (profile.wins || 0) + 1;
