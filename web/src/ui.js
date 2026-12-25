@@ -210,6 +210,146 @@ function iconSvg(name) {
   }
 }
 
+
+const GUIDE_TABS = [
+  { id: 'enemies', label: 'Enemies' },
+  { id: 'weapons', label: 'Weapons' },
+  { id: 'maps', label: 'Maps' },
+];
+const GUIDE_ENEMY_ORDER = [...BESTIARY_ORDER, ...Object.keys(BOSSES)];
+const GUIDE_BASE_WEAPON_ORDER = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].isVariant);
+
+const GUIDE_ENEMY_TIPS = {
+  fresh: 'Drop them first — their speed makes them dangerous in packs.',
+  classic: 'Keep a doorway between you and the pack; boarded doors slow them down.',
+  headcrab: 'A crowbar or any wide swing pulps them before they can close in.',
+  ghoul: 'Kill them at range — their claws slow your movement.',
+  fast: 'Strafe sideways when they lunge, then punish them during the recovery.',
+  bloated: 'Pop them from range; their death blast hurts survivors and damages barricades.',
+  poison: 'Break line of sight or use cover — their globs are slow but toxic.',
+  lurker: 'Watch the dark edges and keep your light swept across open flanks.',
+  lacerator: 'Kill it cleanly and back away — a headcrab bursts out of the body.',
+  butcher: 'Dodge the ground slam, keep moving, and repair barricades after he leaves.',
+  nightmare: 'Keep your distance until the blink lands, then punish it before it strikes again.',
+  bonemesh: 'Strafe the bone fan and thin out the summoned horde before focusing the boss.',
+};
+
+const GUIDE_BOSS_ABILITY = {
+  butcher: 'Cleave Slam — winds up, then smashes the ground around it, hurting survivors and damaging barricades.',
+  nightmare: 'Shadow Blink — teleports toward a survivor and strikes everything at the destination.',
+  bonemesh: 'Bone Volley — fires a fan of bone shards and calls horde zombies to its side.',
+};
+
+const GUIDE_MAP_TIPS = {
+  oldhouse: 'The farmhouse has tight interior chokepoints; board the doorways and fall back toward the Arsenal Crate room.',
+  deadmall: 'Four entrances and six storefronts: board the entrances early and watch the long concourse sightlines.',
+  asylum: 'Zombies spawn inside the ward wings — clear them early and keep the nurse-station doors boarded.',
+  ravenholm: 'Use the warehouse as your fallback point and keep the street cars between you and the spawns.',
+  subway: 'Stay off the tracks when the express horn sounds and use ticket gates as layered barricade choke points.',
+  harbor: 'The crane lane is a death trap when the horn sounds; fight around the container stacks and keep the pier path clear.',
+};
+
+function guideZombieSpecial(def) {
+  const bits = [];
+  if (def.toxic) bits.push('Toxic claws slow survivors');
+  if (def.lunge) bits.push('Lunges across open ground');
+  if (def.explosive) bits.push('Bursts into toxic bile on death');
+  if (def.ranged) bits.push('Lobs toxic globs from range');
+  if (def.spawnsCrab) bits.push('Spawns a headcrab when killed');
+  if (def.small) bits.push('Small, fast target');
+  if (!bits.length) bits.push('Standard melee attacker');
+  return bits.join(' · ');
+}
+
+function guideWeaponSpecial(def) {
+  const bits = [];
+  if (def.explosive) bits.push(`Explosive impact (${def.explosive.radius} radius, ${def.explosive.dmg} damage)`);
+  if (def.ricochet) bits.push('Rounds ricochet once off walls');
+  if (def.pierce > 0) bits.push(`Pierces ${def.pierce + 1} targets`);
+  if (def.auto) bits.push('Fully automatic fire');
+  if (def.cleave > 1) bits.push(`Cleaves up to ${def.cleave} zombies`);
+  if (def.headcrabMul) bits.push(`×${def.headcrabMul} damage to headcrabs`);
+  if (def.executeBonus) bits.push('Bonus damage to wounded zombies');
+  if (def.eraseBonus) bits.push('Damage rises as the magazine empties');
+  if (def.pellets > 1) bits.push(`${def.pellets} pellets per shot`);
+  if (!bits.length) bits.push(def.class === 'melee' ? 'Reliable melee swing' : 'Standard single-shot fire');
+  return bits.join(' · ');
+}
+
+function guideWeaponTip(def) {
+  if (def.isVariant) return 'Craft it at the Workbench to keep the base weapon rhythm with upgraded stats; check ammo before a wave.';
+  if (def.explosive) return 'Fire into packed groups and away from your own feet — the blast hurts survivors too.';
+  if (def.pierce > 0) return 'Line up a corridor of zombies before firing so one bolt skewers the whole column.';
+  if (def.ricochet) return 'Bounce rounds around corners when zombies bunch up in a doorway.';
+  if (def.class === 'melee') return 'Fight in doorways and corners so zombies enter your swing arc one at a time.';
+  if (def.pellets > 1) return 'Get close enough for most pellets to connect, then back off to reload.';
+  if (def.auto) return 'Short controlled bursts keep the spread tight and stretch your reserve ammo.';
+  return 'Aim for the head and keep spare ammo for boss waves.';
+}
+
+function codexIconSvg(category, id, def = null) {
+  const base = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  const end = '</svg>';
+  if (category === 'enemies') {
+    switch (id) {
+      case 'headcrab':
+        return base + '<ellipse cx="12" cy="13" rx="5.5" ry="4"/><path d="M6.5 11 3 9M6.3 13H2.5M6.8 15 4 18M17.5 11 21 9M17.7 13h3.8M17.2 15 20 18M10 9l-1-3M14 9l1-3"/></svg>';
+      case 'ghoul':
+        return base + '<path d="M4 4c4 3 7 7 8.5 12M8 3c3 3 5 7 6 12M12 3c2 3 3.5 6.5 4 10M5 20h14"/></svg>';
+      case 'fast':
+        return base + '<path d="M3 12h8M7 8l4 4-4 4M12 8l4 4-4 4M17 8l4 4-4 4"/></svg>';
+      case 'bloated':
+        return base + '<circle cx="12" cy="13" r="7"/><path d="M9 10h.01M15 10h.01M9 15h6M12 2v3M5 4l2 2M19 4l-2 2"/></svg>';
+      case 'poison':
+        return base + '<path d="M12 3c3 4 6 7 6 10a6 6 0 0 1-12 0c0-3 3-6 6-10z"/><path d="M9 14a3 3 0 0 0 3 3"/></svg>';
+      case 'lurker':
+        return base + '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+      case 'lacerator':
+        return base + '<path d="M4 4c4 3 7 7 8.5 12M8 3c3 3 5 7 6 12M12 3c2 3 3.5 6.5 4 10M5 20h14"/></svg>';
+      case 'butcher':
+        return base + '<path d="M5 4h9l3 5-3 4H5zM5 13h9v3H5zM8 16v5h3v-5"/><circle cx="15.5" cy="5.5" r="1"/></svg>';
+      case 'nightmare':
+        return base + '<path d="M16 4a8 8 0 1 0 4 12A6.5 6.5 0 0 1 16 4z"/><path d="M15 10h.01M18 13h.01"/></svg>';
+      case 'bonemesh':
+        return base + '<path d="M6 8a2.2 2.2 0 1 1 2.6 2.6l6.8 6.8A2.2 2.2 0 1 1 18 20a2.2 2.2 0 1 1-2.6-2.6L8.6 10.6A2.2 2.2 0 1 1 6 8z"/></svg>';
+      default:
+        return base + '<circle cx="12" cy="8" r="4.2"/><path d="M9.5 8.3h.01M14.5 8.3h.01M10 11.2h4M8 20c.6-3 2-4.2 4-4.2s3.4 1.2 4 4.2M8.5 17l-2 3M15.5 17l2 3"/></svg>';
+    }
+  }
+  if (category === 'weapons') {
+    switch (def?.icon || 'melee') {
+      case 'pistol':
+        return base + '<path d="M2 8h15v4h-4l-1 2H8l-1 5H4l1-5H2z"/></svg>';
+      case 'shotgun':
+        return base + '<path d="M2 10h18v3h-9l-3 2H5l-1 4H2z"/></svg>';
+      case 'smg':
+        return base + '<path d="M3 8h14v4h-3v3h-3v-3H7v5H4z"/></svg>';
+      case 'rifle':
+        return base + '<path d="M1 10h19v3h-8l-3 2H6v-3H1zM8 7h6v3"/></svg>';
+      case 'crossbow':
+        return base + '<path d="M12 3l4 6H8zM11 9v11M5 15l7-4 7 4M4 14l8 4 8-4"/></svg>';
+      default:
+        return base + '<path d="M19 4l1.5 1.5-9 9-2-2 9-9zM11 13l-3 3M5 19l4-4M4 20l2-2"/></svg>';
+    }
+  }
+  switch (id) {
+    case 'oldhouse':
+      return base + '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M10 20v-5h4v5"/></svg>';
+    case 'deadmall':
+      return base + '<path d="M4 8h16l-1 12H5zM8 8V6a4 4 0 0 1 8 0v2M9 12v4h6v-4"/></svg>';
+    case 'asylum':
+      return base + '<path d="M5 21V6h14v15M9 21v-5h6v5M12 7v4M10 9h4M3 21h18"/></svg>';
+    case 'ravenholm':
+      return base + '<path d="M3 12l5-4 5 4M11 12l5-4 5 4M5 11v9h14v-9M9 20v-5h4v5"/></svg>';
+    case 'subway':
+      return base + '<path d="M6 4h12v12a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM6 11h12M9 8h6M8 19l-2 2M16 19l2 2"/></svg>';
+    case 'harbor':
+      return base + '<path d="M12 3v16M9 6h6M5 12H3a9 9 0 0 0 18 0h-2M12 19a3 3 0 0 0 3-3H9a3 3 0 0 0 3 3z"/></svg>';
+    default:
+      return base + '<path d="M4 6h16v12H4zM4 10h16M9 6v12"/></svg>';
+  }
+}
+
 function loadoutKind(id) {
   if (WEAPONS[id]) return WEAPONS[id].class;
   if (TOOLS[id]) return 'tool';
@@ -277,6 +417,10 @@ export class UI {
     this._perkPadPrev = {};
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
+    this.guideReturn = 'title';
+    this.activeGuideTab = 'enemies';
+    this.guideSelected = null;
+    this.guideDetailOpen = false;
     this.statsReturn = 'title';
     this.milestonesReturn = 'title';
     this.activeMilestoneTab = 'combat';
@@ -304,6 +448,7 @@ export class UI {
   init() {
     this.initScreens();
     this.initHelp();
+    this.initFieldGuide();
     this.initSettings();
     this.initDeployScreen();
     this.initShop();
@@ -1409,6 +1554,14 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (this.currentScreen === 'field-guide') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          if (this.guideDetailOpen) this.closeGuideDetail();
+          else this.closeFieldGuide();
+        }
+        return;
+      }
       if (this.currentScreen === 'milestones') {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -3676,6 +3829,373 @@ export class UI {
     this.app.audio.buy?.();
     this.renderPerks();
     this.renderProfile();
+  }
+
+  // ================= Field Guide =================
+  initFieldGuide() {
+    $id('btn-field-guide')?.addEventListener('click', () => {
+      this.app.audio.ensure?.();
+      this.app.audio.uiClick();
+      this.openFieldGuide('title');
+    });
+    $id('help-field-guide-btn')?.addEventListener('click', () => {
+      this.app.audio.uiClick();
+      this.openFieldGuide('help');
+    });
+    $id('field-guide-back')?.addEventListener('click', () => this.closeFieldGuide());
+    $id('guide-tabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-guide-tab]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.setGuideTab(btn.dataset.guideTab);
+    });
+    $id('guide-grid')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-guide-entry]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.selectGuideEntry(btn.dataset.guideEntry);
+    });
+    $id('guide-detail')?.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-guide-detail-back]')) return;
+      this.app.audio.uiClick();
+      this.closeGuideDetail();
+    });
+  }
+
+  openFieldGuide(from = 'title') {
+    this.guideReturn = from === 'help' ? 'help' : 'title';
+    this.activeGuideTab = 'enemies';
+    this.guideSelected = null;
+    this.guideDetailOpen = false;
+    this.renderFieldGuide();
+    this.showScreen('field-guide');
+    const el = $id('screen-field-guide');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeFieldGuide() {
+    this.app.audio.uiClick();
+    this.guideDetailOpen = false;
+    this.guideSelected = null;
+    this.showScreen(this.guideReturn === 'help' ? 'help' : 'title');
+  }
+
+  setGuideTab(tab) {
+    if (!GUIDE_TABS.some((t) => t.id === tab)) tab = 'enemies';
+    if (tab === this.activeGuideTab) return;
+    this.activeGuideTab = tab;
+    this.guideSelected = null;
+    this.guideDetailOpen = false;
+    this.renderFieldGuide();
+    const wrap = $id('guide-grid-wrap');
+    if (wrap) wrap.scrollTop = 0;
+    const screen = $id('screen-field-guide');
+    if (screen) screen.scrollTop = 0;
+  }
+
+  selectGuideEntry(key, openDetail = true) {
+    if (!key) return;
+    const [category] = String(key).split(':');
+    if (category !== this.activeGuideTab) return;
+    this.guideSelected = key;
+    this.guideDetailOpen = !!openDetail;
+    const grid = $id('guide-grid');
+    if (grid) {
+      grid.querySelectorAll('.guide-card').forEach((card) => {
+        card.classList.toggle('selected', card.dataset.guideEntry === key);
+      });
+    }
+    this.renderGuideDetail();
+    if (openDetail) {
+      const screen = $id('screen-field-guide');
+      if (screen) screen.scrollTop = 0;
+      const detail = $id('guide-detail');
+      if (detail) detail.scrollTop = 0;
+    }
+  }
+
+  closeGuideDetail() {
+    this.guideDetailOpen = false;
+    this.guideSelected = null;
+    const grid = $id('guide-grid');
+    if (grid) grid.querySelectorAll('.guide-card.selected').forEach((card) => card.classList.remove('selected'));
+    this.renderGuideDetail();
+  }
+
+  guideIds(tab) {
+    if (tab === 'enemies') return GUIDE_ENEMY_ORDER.filter((id) => ZOMBIES[id] || BOSSES[id]);
+    if (tab === 'weapons') return [...GUIDE_BASE_WEAPON_ORDER, ...WEAPON_VARIANT_ORDER].filter((id) => WEAPONS[id]);
+    if (tab === 'maps') return MAP_LIST.map((m) => m.id);
+    return [];
+  }
+
+  guideUnlocked(category, id) {
+    const fg = this.profile?.fieldGuide;
+    return !!(fg && fg[category] && fg[category][id]);
+  }
+
+  guideEntry(category, id) {
+    const unlocked = this.guideUnlocked(category, id);
+    if (category === 'enemies') {
+      const bossDef = BOSSES[id];
+      const def = bossDef || ZOMBIES[id];
+      if (!def) return null;
+      const stats = [
+        ['Health', fmtNum(def.hp)],
+        ['Speed', fmtNum(Math.round(def.speed))],
+        ['Damage', fmtNum(def.dmg)],
+        ['Attack delay', `${def.attackDelay}s`],
+        ['Kill points', fmtNum(def.killPoints)],
+        [bossDef ? 'Boss round' : 'First wave', bossDef ? `Wave ${def.wave}` : `Wave ${def.minWave}+`],
+      ];
+      const special = bossDef ? GUIDE_BOSS_ABILITY[id] || def.desc : guideZombieSpecial(def);
+      return {
+        category,
+        id,
+        unlocked,
+        categoryLabel: bossDef ? 'Boss' : 'Enemy',
+        name: def.name,
+        subtitle: bossDef ? def.title : `Wave ${def.minWave}+ threat`,
+        desc: def.desc,
+        stats,
+        special,
+        hazards: null,
+        tip: GUIDE_ENEMY_TIPS[id] || 'Keep your distance, watch its pattern and finish it cleanly.',
+        hint: bossDef ? 'Defeat this boss in a run to unlock.' : 'Kill this zombie type in a run to unlock.',
+        icon: codexIconSvg('enemies', id),
+      };
+    }
+    if (category === 'weapons') {
+      const def = WEAPONS[id];
+      if (!def) return null;
+      const isMelee = def.class === 'melee';
+      const baseDef = def.isVariant ? WEAPONS[def.variantOf] : null;
+      const comp = def.component ? COMPONENTS[def.component] : null;
+      const stats = isMelee
+        ? [
+            ['Damage', fmtNum(def.dmg)],
+            ['Swing', `${def.delay}s`],
+            ['Range', fmtNum(def.range)],
+            ['Arc', `${Math.round((def.arc || 1.5) * (180 / Math.PI))}°`],
+            ['Cleave', fmtNum(def.cleave || 1)],
+            ['Knockback', fmtNum(def.knock || 0)],
+          ]
+        : [
+            ['Damage', def.pellets > 1 ? `${fmtNum(def.dmg)} × ${def.pellets}` : fmtNum(def.dmg)],
+            ['Magazine', fmtNum(def.clip)],
+            ['Fire delay', `${def.delay}s`],
+            ['Spread', `${def.spread ?? 0}°`],
+            ['Reload', `${def.reload ?? 0}s`],
+            ['Range', fmtNum(def.range)],
+            ['Knockback', fmtNum(def.knock || 0)],
+            ['Ammo', AMMO[def.ammo]?.name || def.ammo || '—'],
+          ];
+      const recipe = def.isVariant && baseDef && comp ? `Combine ${baseDef.name} with a ${comp.name} at the Arsenal Workbench.` : '';
+      return {
+        category,
+        id,
+        unlocked,
+        categoryLabel: def.isVariant ? 'Crafted Weapon' : isMelee ? 'Melee' : 'Firearm',
+        name: def.name,
+        subtitle: def.isVariant ? `Variant of ${baseDef?.name || 'base weapon'}` : `Tier ${def.tier ?? 0}`,
+        desc: def.desc,
+        stats,
+        special: guideWeaponSpecial(def),
+        recipe,
+        hazards: null,
+        tip: guideWeaponTip(def),
+        hint: def.isVariant ? 'Craft this variant at the Workbench to unlock.' : 'Use this weapon in a run to unlock.',
+        icon: codexIconSvg('weapons', id, def),
+      };
+    }
+    if (category === 'maps') {
+      const meta = MAP_LIST.find((m) => m.id === id);
+      if (!meta) return null;
+      const map = getMap(id);
+      const hazards = [];
+      if (map.train) {
+        hazards.push(`Express train: sweeps the tracks for ${map.train.damage} damage every ${map.train.interval}s; the horn and warning strobes give ${map.train.warn}s to clear the rails.`);
+      }
+      if (map.crane) {
+        hazards.push(`Gantry crane: a hanging container swings across the central lane for ${map.crane.damage} damage every ${map.crane.interval}s, announced by a horn and strobes ${map.crane.warn}s ahead.`);
+      }
+      if (map.serviceRoom) {
+        hazards.push('Service room: entering the central room locks the Service Denied and Night Line medals for that run.');
+      }
+      if (map.barrels?.length) {
+        hazards.push(`${map.barrels.length} red fuel barrels sit in fixed spots — shoot one from cover and back away before the fuse burns down.`);
+      }
+      if (!hazards.length) hazards.push('No special map hazard — the horde and the doorways you leave open are the danger.');
+      const stats = [
+        ['Threat', `${'☠'.repeat(meta.threat)} (${meta.threat})`],
+        ['Barricade doors', fmtNum(map.slots.length)],
+        ['Zombie entries', fmtNum(map.spawns.length)],
+        ['Supply caches', fmtNum(map.supplies.length)],
+        ['Fuel barrels', fmtNum(map.barrels?.length || 0)],
+        ['Grid size', `${map.cols} × ${map.rows}`],
+      ];
+      return {
+        category,
+        id,
+        unlocked,
+        categoryLabel: 'Map',
+        name: meta.name,
+        subtitle: meta.subtitle,
+        desc: meta.blurb,
+        stats,
+        special: hazards[0],
+        hazards,
+        tip: GUIDE_MAP_TIPS[id] || 'Learn the chokepoints, keep your exits covered and watch the wave timer.',
+        hint: 'Deploy on this map to unlock.',
+        icon: codexIconSvg('maps', id),
+      };
+    }
+    return null;
+  }
+
+  guideCard(category, id) {
+    const entry = this.guideEntry(category, id);
+    if (!entry) return '';
+    const key = `${category}:${id}`;
+    const selected = this.guideSelected === key;
+    if (!entry.unlocked) {
+      return `<button class="guide-card locked${selected ? ' selected' : ''}" data-guide-entry="${esc(key)}" data-entry-id="${esc(id)}" data-guide-category="${esc(category)}" data-status="locked" type="button">
+        <div class="guide-card-top">
+          <span class="guide-card-icon">${entry.icon}</span>
+          <div class="guide-card-title-wrap">
+            <span class="guide-card-cat">${esc(entry.categoryLabel)}</span>
+            <h3 class="guide-card-name">???</h3>
+          </div>
+          <span class="guide-card-lock">${this.lockSvg()}</span>
+        </div>
+        <p class="guide-card-hint">${esc(entry.hint)}</p>
+      </button>`;
+    }
+    const cardStats = entry.stats.slice(0, 4).map(([label, value]) => `<div class="guide-stat"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
+    return `<button class="guide-card unlocked${selected ? ' selected' : ''}" data-guide-entry="${esc(key)}" data-entry-id="${esc(id)}" data-guide-category="${esc(category)}" data-status="unlocked" type="button">
+      <div class="guide-card-top">
+        <span class="guide-card-icon">${entry.icon}</span>
+        <div class="guide-card-title-wrap">
+          <span class="guide-card-cat">${esc(entry.categoryLabel)}</span>
+          <h3 class="guide-card-name">${esc(entry.name)}</h3>
+          ${entry.subtitle ? `<div class="guide-card-sub">${esc(entry.subtitle)}</div>` : ''}
+        </div>
+        <span class="guide-card-unlocked-tag">Unlocked</span>
+      </div>
+      <div class="guide-card-stats">${cardStats}</div>
+      <p class="guide-card-special">${esc(entry.special)}</p>
+    </button>`;
+  }
+
+  renderFieldGuide() {
+    const tabs = GUIDE_TABS;
+    if (!tabs.some((t) => t.id === this.activeGuideTab)) this.activeGuideTab = 'enemies';
+    if (this.guideSelected && !this.guideSelected.startsWith(`${this.activeGuideTab}:`)) {
+      this.guideSelected = null;
+      this.guideDetailOpen = false;
+    }
+    const counts = {};
+    let total = 0;
+    let unlockedTotal = 0;
+    for (const tab of tabs) {
+      const ids = this.guideIds(tab.id);
+      const unlocked = ids.filter((id) => this.guideUnlocked(tab.id, id)).length;
+      counts[tab.id] = { unlocked, total: ids.length };
+      total += ids.length;
+      unlockedTotal += unlocked;
+    }
+    $id('guide-unlocked-count').textContent = String(unlockedTotal);
+    $id('guide-total-count').textContent = String(total);
+    const pct = total ? Math.round((unlockedTotal / total) * 100) : 0;
+    $id('guide-progress-fill').style.width = `${pct}%`;
+    $id('guide-progress-track').setAttribute('aria-valuenow', String(pct));
+    $id('guide-head-breakdown').innerHTML = tabs
+      .map((tab) => `<div class="guide-head-pill" data-guide-stat="${esc(tab.id)}"><span>${esc(tab.label)}</span><b>${counts[tab.id].unlocked}<small>/${counts[tab.id].total}</small></b></div>`)
+      .join('');
+    $id('guide-tabs')
+      .querySelectorAll('[data-guide-tab]')
+      .forEach((btn) => {
+        const tab = btn.dataset.guideTab;
+        const active = tab === this.activeGuideTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        const badge = btn.querySelector('span');
+        if (badge && counts[tab]) badge.textContent = `${counts[tab].unlocked}/${counts[tab].total}`;
+      });
+    const grid = $id('guide-grid');
+    if (grid) grid.innerHTML = this.guideIds(this.activeGuideTab).map((id) => this.guideCard(this.activeGuideTab, id)).join('');
+    this.renderGuideDetail();
+  }
+
+  renderGuideDetail() {
+    const el = $id('guide-detail');
+    if (!el) return;
+    let entry = null;
+    if (this.guideSelected) {
+      const [category, ...rest] = String(this.guideSelected).split(':');
+      const id = rest.join(':');
+      if (category === this.activeGuideTab) entry = this.guideEntry(category, id);
+    }
+    const open = !!(entry && this.guideDetailOpen);
+    el.classList.toggle('open', open);
+    el.classList.toggle('locked-detail', !!(entry && !entry.unlocked));
+    const body = $id('guide-body');
+    if (body) body.classList.toggle('detail-open', open);
+    const backBtn = '<button class="btn text guide-detail-back" data-guide-detail-back type="button">← BACK TO ENTRIES</button>';
+    if (!entry) {
+      el.innerHTML = `<div class="guide-detail-placeholder">
+        <div class="guide-detail-icon">${codexIconSvg('maps', 'oldhouse')}</div>
+        <h3>Select an entry</h3>
+        <p>Pick a card from the grid to inspect its stats, behaviours and survival notes. Locked entries show a silhouette and a hint on how to unlock them.</p>
+      </div>`;
+      return;
+    }
+    if (!entry.unlocked) {
+      el.innerHTML = `${backBtn}
+        <div class="guide-detail-head">
+          <span class="guide-detail-icon">${entry.icon}</span>
+          <div class="guide-detail-title-wrap">
+            <span class="guide-detail-cat">${esc(entry.categoryLabel)} · Locked</span>
+            <h3>Locked Entry</h3>
+            <div class="guide-detail-sub">Undiscovered silhouette</div>
+          </div>
+        </div>
+        <div class="guide-detail-section">
+          <div class="guide-detail-label">Unlock hint</div>
+          <p>${esc(entry.hint)}</p>
+        </div>`;
+      return;
+    }
+    const statsHtml = entry.stats.map(([label, value]) => `<div class="guide-detail-stat"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
+    const recipeHtml = entry.recipe
+      ? `<div class="guide-detail-section"><div class="guide-detail-label">Assembly recipe</div><p>${esc(entry.recipe)}</p></div>`
+      : '';
+    const notesHtml = entry.hazards
+      ? `<ul>${entry.hazards.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`
+      : `<p>${esc(entry.special)}</p>`;
+    el.innerHTML = `${backBtn}
+      <div class="guide-detail-head">
+        <span class="guide-detail-icon">${entry.icon}</span>
+        <div class="guide-detail-title-wrap">
+          <span class="guide-detail-cat">${esc(entry.categoryLabel)} · Unlocked</span>
+          <h3>${esc(entry.name)}</h3>
+          ${entry.subtitle ? `<div class="guide-detail-sub">${esc(entry.subtitle)}</div>` : ''}
+        </div>
+      </div>
+      <p class="guide-detail-desc">${esc(entry.desc)}</p>
+      <div class="guide-detail-section">
+        <div class="guide-detail-label">Stats</div>
+        <div class="guide-detail-stats">${statsHtml}</div>
+      </div>
+      ${recipeHtml}
+      <div class="guide-detail-section">
+        <div class="guide-detail-label">${entry.hazards ? 'Hazard notes' : 'Special behaviour'}</div>
+        <div class="guide-detail-notes">${notesHtml}</div>
+      </div>
+      <div class="guide-detail-section guide-detail-tip">
+        <div class="guide-detail-label">Survival tips</div>
+        <p>${esc(entry.tip)}</p>
+      </div>`;
   }
 
   // ================= Records & Medal Cabinet =================

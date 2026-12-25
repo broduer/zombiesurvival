@@ -58,6 +58,7 @@ import {
   approachAngle,
   weightedPick,
   saveProfile,
+  unlockFieldGuide,
 } from './utils.js';
 import { getMap } from './maps.js';
 
@@ -588,8 +589,10 @@ export class Game {
     p.toolId = toolId;
     p.melee = WEAPONS[meleeId] || WEAPONS.crowbar;
     if (trinketId) p.trinkets = [trinketId];
+    if (meleeId) unlockFieldGuide(this.profile, 'weapons', meleeId);
     if (gunId && WEAPONS[gunId]) {
       const def = WEAPONS[gunId];
+      unlockFieldGuide(this.profile, 'weapons', gunId);
       p.gun = { def, clip: def.clip };
       const cap = this.maxReserve(def.ammo, p);
       p.ammoReserves[def.ammo] = Math.min(cap, Math.floor(cap * 0.55 * (roleStart.ammoMul || 1)));
@@ -2970,6 +2973,7 @@ export class Game {
       return;
     }
     gun.clip--;
+    unlockFieldGuide(this.profile, 'weapons', def.id);
     const delay = def.delay / p.mult.attackSpeedMul;
     p.attackCd = delay;
     p.swingAnim = Math.min(0.14, delay * 0.7);
@@ -3031,6 +3035,7 @@ export class Game {
     const p = this.players[i] || this.player;
     if (!p) return;
     const def = this.getActiveMeleeDef(p) || WEAPONS.fists;
+    if (def.id) unlockFieldGuide(this.profile, 'weapons', def.id);
     p.attackCd = def.delay / p.mult.attackSpeedMul;
     p.swingAnim = 0.2;
     p.swingDur = 0.2;
@@ -4075,6 +4080,10 @@ export class Game {
       }
       return;
     }
+    const enemyId = z.def?.id;
+    if (enemyId && (ZOMBIES[enemyId] || BOSSES[enemyId])) {
+      unlockFieldGuide(this.profile, 'enemies', enemyId);
+    }
     if (z.isBoss) {
       this.pushFeedEvent(`Boss slain: ${z.name}`, 'boss-kill');
     } else {
@@ -4199,6 +4208,7 @@ export class Game {
     this.profile.craftedVariants = this.profile.craftedVariants || {};
     const isNew = !this.profile.craftedVariants[variantId];
     this.profile.craftedVariants[variantId] = true;
+    unlockFieldGuide(this.profile, 'weapons', variantId);
     saveProfile(this.profile);
     this.audio.build();
     this.audio.buy();
@@ -4310,6 +4320,7 @@ export class Game {
         p.activeSlot = 'melee';
         p.reloading = false;
         p.attackCd = 0.15;
+        unlockFieldGuide(this.profile, 'weapons', id);
         return done(`Equipped ${weapon.name}`, info);
       }
       if (weapon.class === 'gun') {
@@ -4331,6 +4342,7 @@ export class Game {
         p.activeSlot = 'gun';
         p.reloading = false;
         p.attackCd = 0.18;
+        unlockFieldGuide(this.profile, 'weapons', id);
         return done(`Equipped ${weapon.name}`, info);
       }
     }

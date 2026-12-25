@@ -200,6 +200,7 @@
           <button id="btn-daily" class="btn ghost daily-btn" type="button">DAILY CHALLENGE</button>
           <button id="btn-perks" class="btn ghost perks-btn" type="button">PROFILE PERKS</button>
           <button id="btn-help" class="btn ghost" type="button">HOW TO PLAY</button>
+          <button id="btn-field-guide" class="btn ghost" type="button">FIELD GUIDE</button>
           <button id="btn-records" class="btn ghost" type="button">RECORDS &amp; MEDALS</button>
           <button id="btn-stats" class="btn ghost" type="button">CAREER STATS</button>
           <button id="btn-milestones" class="btn ghost" type="button">MILESTONES</button>
@@ -309,6 +310,7 @@
           <h2>How to survive</h2>
         </div>
         <div class="head-spacer"></div>
+        <button id="help-field-guide-btn" class="btn ghost guide-header-btn" type="button">FIELD GUIDE</button>
       </header>
       <div class="help-grid">
         <article class="hud-card help-card">
@@ -334,6 +336,7 @@
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
             <li><b>Fuel barrels:</b> red fuel barrels sit at fixed spots on every map. Shoot one to start a short fuse flash — it then explodes, heavily damaging and knocking back nearby zombies and survivors while lighting any other barrel caught in the blast. A spent barrel leaves a scorch mark for the rest of the run, and barrel explosions count as your kills only when you triggered the first barrel.</li>
             <li><b>Combat feed:</b> a compact feed on the HUD lists recent events — zombie kills, boss arrivals and boss kills, bounty completions, airdrop calls and co-op downed/revived notices. Each line is colour-coded, fades after a few seconds, and the feed keeps at most four lines on screen.</li>
+            <li><b>Field Guide:</b> open FIELD GUIDE from the title screen or the top of this Help screen for a full-screen codex with Enemies, Weapons and Maps tabs. Entries unlock as you play — kill a zombie type, use or craft a weapon, or deploy on a map — and reveal concrete stats, special behaviours, hazard notes and survival tips. Locked entries show a silhouette and an unlock hint, and unlock progress is saved in your profile.</li>
           </ul>
         </article>
         <article class="hud-card help-card">
@@ -407,6 +410,41 @@
           <h3>Survival tips</h3>
           <ul id="tips-list"></ul>
         </article>
+      </div>
+    </section>
+
+    <!-- Field Guide -->
+    <section id="screen-field-guide" class="screen">
+      <header class="screen-head">
+        <button id="field-guide-back" class="btn text back-btn" type="button">← BACK</button>
+        <div>
+          <div class="kicker">SURVIVOR ARCHIVE</div>
+          <h2>Field Guide</h2>
+        </div>
+        <div class="head-spacer"></div>
+      </header>
+      <div class="guide-wrap">
+        <div class="guide-head hud-card">
+          <div class="guide-head-main">
+            <div class="guide-head-kicker">FIELD GUIDE PROGRESS</div>
+            <div class="guide-head-count"><b id="guide-unlocked-count">0</b><span>/ <span id="guide-total-count">0</span> entries unlocked</span></div>
+            <div class="guide-progress-track" id="guide-progress-track" role="progressbar" aria-label="Field guide unlock progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="guide-progress-fill" id="guide-progress-fill"></div>
+            </div>
+          </div>
+          <div class="guide-head-breakdown" id="guide-head-breakdown"></div>
+        </div>
+        <div class="guide-tabs" id="guide-tabs" role="tablist">
+          <button class="guide-tab active" data-guide-tab="enemies" type="button" role="tab" aria-selected="true">Enemies <span id="guide-tab-enemies">0/0</span></button>
+          <button class="guide-tab" data-guide-tab="weapons" type="button" role="tab" aria-selected="false">Weapons <span id="guide-tab-weapons">0/0</span></button>
+          <button class="guide-tab" data-guide-tab="maps" type="button" role="tab" aria-selected="false">Maps <span id="guide-tab-maps">0/0</span></button>
+        </div>
+        <div class="guide-body" id="guide-body">
+          <div class="guide-grid-wrap" id="guide-grid-wrap">
+            <div id="guide-grid" class="guide-grid"></div>
+          </div>
+          <aside id="guide-detail" class="guide-detail hud-card" aria-live="polite"></aside>
+        </div>
       </div>
     </section>
 

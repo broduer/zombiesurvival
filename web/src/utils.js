@@ -157,6 +157,40 @@ export function normalizeCareer(raw) {
   };
 }
 
+export function defaultFieldGuide() {
+  return { enemies: {}, weapons: {}, maps: {} };
+}
+
+function cleanUnlockBucket(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, value] of Object.entries(raw)) {
+    if (typeof id === 'string' && id && value) out[id] = true;
+  }
+  return out;
+}
+
+export function normalizeFieldGuide(raw) {
+  const base = defaultFieldGuide();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    enemies: cleanUnlockBucket(raw.enemies),
+    weapons: cleanUnlockBucket(raw.weapons),
+    maps: cleanUnlockBucket(raw.maps),
+  };
+}
+
+export function unlockFieldGuide(profile, category, id) {
+  if (!profile || !id) return false;
+  if (!['enemies', 'weapons', 'maps'].includes(category)) return false;
+  const base = normalizeFieldGuide(profile.fieldGuide);
+  if (base[category][id]) return false;
+  base[category][id] = true;
+  profile.fieldGuide = base;
+  saveProfile(profile);
+  return true;
+}
+
 export function defaultProfile() {
   return {
     level: 1,
@@ -175,6 +209,7 @@ export function defaultProfile() {
     mutatorBest: {},
     medals: {},
     craftedVariants: {},
+    fieldGuide: defaultFieldGuide(),
     perks: {},
     mapWeather: {},
     loadoutPresets: [],
@@ -222,6 +257,7 @@ export function loadProfile() {
       mutatorBest: { ...(data.mutatorBest || {}) },
       medals: { ...(data.medals || {}) },
       craftedVariants: { ...(data.craftedVariants || {}) },
+      fieldGuide: normalizeFieldGuide(data.fieldGuide),
       perks: { ...(data.perks || {}) },
       mapWeather: { ...(data.mapWeather || {}) },
       loadoutPresets: Array.isArray(data.loadoutPresets)

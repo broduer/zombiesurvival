@@ -5,7 +5,7 @@ import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
-import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer } from './utils.js';
+import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak } from './daily.js';
@@ -85,6 +85,7 @@ class App {
     }
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
+    unlockFieldGuide(this.profile, 'maps', mapId);
     const savedWeather = this.profile.mapWeather?.[mapId];
     const cleanWeather = WEATHERS[weather] ? weather : WEATHERS[savedWeather] ? savedWeather : 'clear';
     const cleanMode = mode === 'zombie' ? 'zombie' : mode === 'endless' ? 'endless' : mode === 'bossrush' ? 'bossrush' : 'survivor';
