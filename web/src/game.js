@@ -112,6 +112,8 @@ const SUPPLY_RUNNER_POINTS = 30;
 const SUPPLY_RUNNER_BOARDS = 3;
 const SUPPLY_RUNNER_AMMO_FRAC = 0.2;
 const SUPPLY_BUNDLE_PICKUP_LIFE = 35;
+const ENDLESS_EXTRACTION_MIN_WAVE = 3;
+const EXTRACTION_XP_BONUS = 0.2;
 const COMBO_TIER_BONUS = 0.1;
 const MOLOTOV_SPEED = 540;
 const MOLOTOV_MIN_RANGE = 110;
@@ -213,6 +215,13 @@ export class Game {
     this.startingWeatherId = this.weatherId;
     this.weather = WEATHERS[this.weatherId];
     this.usedServiceRoom = false;
+    this.extraction = {
+      available: false,
+      wave: 0,
+      timeLeft: 0,
+      zone: { x: this.map.playerSpawn.x, y: this.map.playerSpawn.y },
+    };
+    this.extracted = false;
     this.airdrop = {
       state: 'idle',
       timer: AIRDROP_FIRST_DELAY,
@@ -1744,6 +1753,7 @@ export class Game {
     // Phase timers
     this.updatePhase(dt);
     this.updateHumanKnockback(dt);
+    this.pollExtractionChoice();
 
     if (this.mode === 'zombie') {
       // Zombie controller: aim, class/evolve keys, respawn timer
@@ -1868,6 +1878,7 @@ export class Game {
   updatePhase(dt) {
     if (this.phase === 'prep' || this.phase === 'intermission') {
       this.phaseTime -= dt;
+      if (this.extraction?.available) this.extraction.timeLeft = Math.max(0, this.phaseTime);
       if (this.phaseTime <= 0) {
         this.startWave(this.wave + 1);
       }
@@ -1927,6 +1938,10 @@ export class Game {
   startWave(waveNum) {
     if (waveNum > NUMBER_OF_WAVES && !this.endless && !this.bossRush) return;
     if (this.bossRush && waveNum > BOSS_RUSH_ROUNDS.length) return;
+    if (this.extraction) {
+      this.extraction.available = false;
+      this.extraction.timeLeft = 0;
+    }
     this.wave = waveNum;
     this.phase = 'wave';
     this.waveDuration = (this.bossRush ? this.getBossRushRound(waveNum).time : this.getWaveLength(waveNum));
@@ -2123,18 +2138,18 @@ export class Game {
     this.reviveSquad();
     this.flowDirty = true;
     if (this.endless) {
+      this.beginExtractionWindow();
+      const extractText = this.extraction.available ? ' · Extraction ready (+20% XP)' : '';
       const perkText = perkDraft
         ? ` · Perk draft ready — choose your reward`
         : ` · Endless continues — next perk draft after wave ${Math.ceil((this.wave + 1) / ENDLESS_PERK_INTERVAL) * ENDLESS_PERK_INTERVAL}`;
       this.hooks.banner?.(
         `ENDLESS WAVE ${this.wave} SURVIVED`,
-        `+${bonus} bonus points${perkText}`,
+        `+${bonus} bonus points${perkText}${extractText}`,
         'clear'
       );
       this.hooks.notify?.(
-        perkDraft
-          ? `Wave ${this.wave} cleared! +${bonus} points · Choose one of three survivor perks`
-          : `Wave ${this.wave} cleared! +${bonus} points`,
+        `${perkDraft ? `Wave ${this.wave} cleared! +${bonus} points · Choose one of three survivor perks` : `Wave ${this.wave} cleared! +${bonus} points`}${extractText}`,
         'gold'
       );
       if (perkDraft) {
@@ -2157,6 +2172,35 @@ export class Game {
       this.phaseTime = 0.02;
       this.audio.uiClick();
     }
+  }
+
+  beginExtractionWindow() {
+    if (!this.endless || this.bossRush || this.mode !== 'survivor') return false;
+    if (this.wave < ENDLESS_EXTRACTION_MIN_WAVE) return false;
+    this.extraction.available = true;
+    this.extraction.wave = this.wave;
+    this.extraction.timeLeft = Math.max(0, this.phaseTime);
+    return true;
+  }
+
+  pollExtractionChoice() {
+    if (!this.endless || this.roundOver || this.phase !== 'intermission' || !this.extraction?.available) return false;
+    for (let i = 0; i < this.players.length; i++) {
+      const pl = this.players[i];
+      if (!pl || !pl.alive) continue;
+      if (this.input.wasPressed('interact', i)) return this.confirmExtraction();
+    }
+    return false;
+  }
+
+  confirmExtraction() {
+    if (!this.endless || this.roundOver || this.phase !== 'intermission' || !this.extraction?.available) return false;
+    if (this.extraction.wave < ENDLESS_EXTRACTION_MIN_WAVE) return false;
+    this.extracted = true;
+    this.extraction.available = false;
+    this.hooks.notify?.('Extraction confirmed — helicopter inbound!', 'gold');
+    this.endRound(true);
+    return true;
   }
 
   clearZombies(withFade = false) {
@@ -6383,6 +6427,10 @@ export class Game {
     this.airdropNoise = null;
     this.stormStrikeWarnings = [];
     this.stormStrikeFlashes = [];
+    if (this.extraction) {
+      this.extraction.available = false;
+      if (this.extracted) this.extraction.wave = this.wave;
+    }
     if (this.train) {
       this.train.state = 'idle';
       this.train.timer = this.map.train?.interval || TRAIN_INTERVAL_FALLBACK;
@@ -6414,6 +6462,9 @@ export class Game {
         this.audio.defeat();
         this.hooks.banner?.('BOSS RUSH FAILED', `Fell on round ${Math.max(1, this.wave)} with ${cleared}/${BOSS_RUSH_ROUNDS.length} rounds cleared`, 'defeat');
       }
+    } else if (this.extracted) {
+      this.audio.victory();
+      this.hooks.banner?.('EXTRACTION COMPLETE', `Squad lifted out after wave ${Math.max(1, this.wave)} · +20% XP`, 'victory');
     } else if (victory) {
       this.audio.victory();
       this.hooks.banner?.('SURVIVORS WIN', `You held out through all ${NUMBER_OF_WAVES} waves`, 'victory');
@@ -6498,10 +6549,17 @@ export class Game {
         s.wavesSurvived * 26 +
         s.bossKills * 45 +
         Math.floor(s.pointsEarned * 0.12);
-      const xp = Math.max(10, Math.round(baseXP * this.difficulty.xp * this.mutatorXpMul));
+      const baseXpFinal = Math.max(10, Math.round(baseXP * this.difficulty.xp * this.mutatorXpMul));
+      const extracted = !!this.extracted;
+      const xp = extracted ? Math.max(10, Math.round(baseXpFinal * (1 + EXTRACTION_XP_BONUS))) : baseXpFinal;
+      const extractionXpBonus = extracted ? Math.max(0, xp - baseXpFinal) : 0;
       return {
         mode: 'endless',
-        victory: false,
+        victory: extracted,
+        extracted,
+        extractionWave: extracted ? this.wave : null,
+        extractionXpBonus,
+        extractionXpPct: extracted ? Math.round(EXTRACTION_XP_BONUS * 100) : 0,
         mapId: this.map.id,
         mapName: this.map.name,
         difficulty: this.difficultyId,

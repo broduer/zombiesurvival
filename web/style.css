@@ -3696,3 +3696,46 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
   .history-row td .history-cell { text-align: right; min-width: 0; }
   .history-row td .history-date { white-space: normal; }
 }
+
+/* ============ Endless Extraction ============ */
+.wave-actions { display: flex; gap: 6px; justify-content: center; align-items: stretch; flex-wrap: wrap; }
+.extract-btn {
+  margin-top: 7px;
+  border-color: rgba(130, 235, 175, 0.75);
+  background: linear-gradient(180deg, rgba(70, 160, 110, 0.45), rgba(28, 70, 50, 0.58));
+  color: #d7ffe7;
+  font-weight: 800;
+  box-shadow: 0 0 12px rgba(90, 220, 150, 0.18);
+}
+.extract-btn:hover { border-color: #a8ffc8; background: linear-gradient(180deg, rgba(82, 185, 128, 0.58), rgba(32, 82, 58, 0.66)); }
+.extract-btn b { font-family: var(--mono); font-size: 11px; color: #fff5cf; margin-left: 3px; }
+.extract-btn kbd { margin-left: 4px; }
+.extract-btn.urgent { animation: extractPulse 0.65s ease-in-out infinite alternate; border-color: #ffe3a3; }
+body.touch-mode .extract-btn kbd { display: none; }
+@keyframes extractPulse {
+  from { box-shadow: 0 0 8px rgba(255, 210, 120, 0.15); }
+  to { box-shadow: 0 0 16px rgba(255, 210, 120, 0.55); }
+}
+.result-extraction {
+  margin-top: 14px;
+  padding: 16px;
+  border-color: rgba(130, 235, 175, 0.4);
+  background: linear-gradient(180deg, rgba(70, 160, 110, 0.12), rgba(255, 255, 255, 0.02));
+}
+.result-extraction h3 {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 400;
+  margin: 0 0 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold-soft);
+}
+.extraction-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.extraction-summary-stat { padding: 8px 9px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, 0.18); text-align: center; min-width: 0; }
+.extraction-summary-stat b { display: block; font-family: var(--display); font-size: 24px; font-weight: 400; line-height: 1; color: #ffe1a0; }
+.extraction-summary-stat small { display: block; font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 4px; line-height: 1.3; }
+.extraction-summary-line { margin-top: 10px; font-size: 10.5px; line-height: 1.45; color: #d9d2c4; }
+@media (max-width: 760px) {
+  .extraction-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

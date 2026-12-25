@@ -1,7 +1,7 @@
 // Canvas renderer: pre-rendered maps, atmospheric lighting, characters and effects.
 
 import { TILE, COMPONENTS, WEATHERS } from './config.js';
-import { clamp, seededRng, hashString } from './utils.js';
+import { clamp, seededRng, hashString, formatTime } from './utils.js';
 
 const MAP_SCALE = 2.5;
 
@@ -1536,6 +1536,7 @@ export class Renderer {
     this.drawBarrels(ctx, game);
     this.drawFirePatches(ctx, game);
     this.drawStormWarnings(ctx, game);
+    this.drawExtractionZone(ctx, game);
 
     // Barricades
     this.drawBarricades(ctx, game);
@@ -1749,6 +1750,12 @@ export class Renderer {
     for (const pk of game.pickups || []) {
       if (pk.type === 'supply_pack') cutLight(pk.x, pk.y, 128, 0.85);
     }
+    // Extraction zone beacon during Endless intermissions
+    if (game.extraction?.available && game.phase === 'intermission' && !game.roundOver) {
+      const ez = game.extraction.zone || game.map.playerSpawn;
+      const ep = 0.5 + 0.5 * Math.sin(game.time * 5);
+      cutLight(ez.x, ez.y, 175, 0.42 + ep * 0.3);
+    }
     // Lit fuel barrel fuses flash in the dark
     for (const b of game.barrels || []) {
       if (b.state !== 'fusing') continue;
@@ -1936,6 +1943,22 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (game.extraction?.available && game.phase === 'intermission' && !game.roundOver) {
+      const ez = game.extraction.zone || game.map.playerSpawn;
+      const p = toScreen(ez.x, ez.y);
+      if (p.x > -120 && p.x < w + 120 && p.y > -120 && p.y < h + 120) {
+        const pulse = 0.55 + 0.45 * Math.sin(game.time * 5);
+        const rr = (112 + pulse * 12) * z;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+        g.addColorStop(0, `rgba(150,255,190,${0.2 * pulse})`);
+        g.addColorStop(0.45, `rgba(255,214,120,${0.14 * pulse})`);
+        g.addColorStop(1, 'rgba(120,255,170,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     for (const w of game.stormStrikeWarnings || []) {
       const delay = Math.max(0.05, w.delay || 1.7);
@@ -3979,6 +4002,79 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  drawExtractionZone(ctx, game) {
+    const ex = game.extraction;
+    if (!ex || !ex.available || game.phase !== 'intermission' || game.roundOver) return;
+    const z = ex.zone || game.map.playerSpawn;
+    if (!z) return;
+    const t = game.time;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+    const remaining = Math.max(0, game.phaseTime || 0);
+    ctx.save();
+    const glow = ctx.createRadialGradient(z.x, z.y, 8, z.x, z.y, 86);
+    glow.addColorStop(0, `rgba(150,255,190,${0.12 + pulse * 0.08})`);
+    glow.addColorStop(0.55, `rgba(255,214,120,${0.1 + pulse * 0.07})`);
+    glow.addColorStop(1, 'rgba(120,255,170,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(z.x, z.y, 86, 0, Math.PI * 2);
+    ctx.fill();
+    // outer landing ring
+    ctx.strokeStyle = `rgba(255,214,120,${0.65 + pulse * 0.3})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(z.x, z.y, 58 + pulse * 3, 0, Math.PI * 2);
+    ctx.stroke();
+    // rotating dashed inner ring
+    ctx.strokeStyle = 'rgba(150,255,190,0.62)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -t * 22;
+    ctx.beginPath();
+    ctx.arc(z.x, z.y, 44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // helipad H
+    ctx.strokeStyle = 'rgba(255,235,175,0.78)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(z.x - 11, z.y - 14);
+    ctx.lineTo(z.x - 11, z.y + 14);
+    ctx.moveTo(z.x + 11, z.y - 14);
+    ctx.lineTo(z.x + 11, z.y + 14);
+    ctx.moveTo(z.x - 11, z.y);
+    ctx.lineTo(z.x + 11, z.y);
+    ctx.stroke();
+    // pulsing perimeter beacons
+    for (let i = 0; i < 4; i++) {
+      const a = t * 0.8 + (i * Math.PI) / 2;
+      const bx = z.x + Math.cos(a) * 58;
+      const by = z.y + Math.sin(a) * 58;
+      const blink = 0.45 + 0.55 * Math.abs(Math.sin(t * 8 + i));
+      ctx.fillStyle = `rgba(160,255,200,${blink})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,214,120,${0.5 * blink})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(bx, by, 8 + blink * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // label and countdown
+    ctx.font = 'bold 12px "Trebuchet MS", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillStyle = '#ffe6a6';
+    const label = `EXTRACTION  ${formatTime(remaining)}`;
+    ctx.strokeText(label, z.x, z.y - 74);
+    ctx.fillText(label, z.x, z.y - 74);
+    ctx.restore();
   }
 
   drawBarricades(ctx, game) {

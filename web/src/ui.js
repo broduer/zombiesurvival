@@ -548,6 +548,9 @@ export class UI {
     $id('skip-phase-btn').addEventListener('click', () => {
       if (this.activeGame) this.activeGame.skipPhase();
     });
+    $id('extract-btn').addEventListener('click', () => {
+      if (this.activeGame) this.activeGame.confirmExtraction();
+    });
   }
 
   showScreen(name) {
@@ -1749,9 +1752,11 @@ export class UI {
     this._bountySig = null;
     this._weatherSig = null;
     this._airdropSig = null;
+    this._extractionSig = null;
     this._bleedSig = null;
     this._hpState = null;
     $id('hud-airdrop').classList.add('hidden');
+    $id('extract-btn').classList.add('hidden');
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
       ? 'B · Evolution upgrades'
@@ -1908,6 +1913,8 @@ export class UI {
     $id('progress-channel2').classList.add('hidden');
     $id('p2-panel').classList.add('hidden');
     $id('bleedout-hud').classList.add('hidden');
+    $id('extract-btn').classList.add('hidden');
+    this._extractionSig = null;
     document.body.classList.remove('has-bleedout');
     $id('legend-p2').classList.add('hidden');
     $id('legend-p2-label').classList.add('hidden');
@@ -1932,6 +1939,7 @@ export class UI {
     this.updateRoleHud(game);
     this.updateWeatherHud(game);
     this.updateAirdropHud(game);
+    this.updateExtractionHud(game);
     if (game.mode === 'zombie') {
       this.updateHudZombie(game);
       return;
@@ -1945,6 +1953,7 @@ export class UI {
     const isInter = game.phase === 'intermission';
     const isEndless = !!game.endless;
     const isBossRush = !!game.bossRush;
+    const extractionReady = isEndless && isInter && !!game.extraction?.available && !game.roundOver;
     const bossRushTotal = game.bossRushTotalRounds || BOSS_RUSH_ROUNDS.length;
     let stateTxt = isEndless ? 'ENDLESS HORDE' : isBossRush ? 'BOSS RUSH' : 'PREPARATION';
     let titleTxt = 'Get ready';
@@ -1960,7 +1969,7 @@ export class UI {
       totalT = game.waveDuration || WAVE_LENGTHS[game.wave - 1] || 60;
       fillCls = '';
     } else if (isInter) {
-      stateTxt = isBossRush ? 'BOSS RUSH · INTERMISSION' : 'INTERMISSION';
+      stateTxt = isBossRush ? 'BOSS RUSH · INTERMISSION' : extractionReady ? 'EXTRACTION READY' : 'INTERMISSION';
       titleTxt = isBossRush ? `Round ${game.wave} cleared` : `Wave ${game.wave} cleared`;
       totalT = INTERMISSION_TIME;
       fillCls = 'inter';
@@ -2005,7 +2014,7 @@ export class UI {
       else if (n > 14) threatTxt = `Undead: ${n} · HEAVY`;
       else if (n > 6) threatTxt = `Undead: ${n} · RISING`;
     } else if (isPrep) threatTxt = isBossRush ? 'Prepare for round 1' : 'Board up & buy';
-    else if (isInter) threatTxt = 'Re-arm & repair';
+    else if (isInter) threatTxt = extractionReady ? 'Extract (+20% XP) or hold out' : 'Re-arm & repair';
     $id('wave-enemies').textContent = threatTxt;
     const skipBtn = $id('skip-phase-btn');
     if ((isPrep || isInter) && game.phaseTime > 0.6 && !game.roundOver) {
@@ -2507,6 +2516,33 @@ export class UI {
     el.classList.remove('hidden');
     el.dataset.state = state;
     el.innerHTML = `<span class="hud-airdrop-chip airdrop-${state}" title="${esc('Emergency supply airdrop — ' + value)}"><span class="ad-tag">Airdrop</span> ${esc(value)}</span>`;
+  }
+
+  updateExtractionHud(game) {
+    const btn = $id('extract-btn');
+    const cd = $id('extract-countdown');
+    if (!btn || !cd) return;
+    const active =
+      !!game.endless &&
+      !game.bossRush &&
+      game.mode === 'survivor' &&
+      !!game.extraction?.available &&
+      game.phase === 'intermission' &&
+      !game.roundOver;
+    if (!active) {
+      if (!btn.classList.contains('hidden')) btn.classList.add('hidden');
+      btn.classList.remove('urgent');
+      this._extractionSig = null;
+      return;
+    }
+    btn.classList.remove('hidden');
+    const remaining = Math.max(0, Math.min(game.phaseTime || 0, game.extraction.timeLeft ?? game.phaseTime ?? 0));
+    const text = formatTime(remaining);
+    if (this._extractionSig !== text) {
+      this._extractionSig = text;
+      cd.textContent = text;
+    }
+    btn.classList.toggle('urgent', remaining <= 3);
   }
 
   updateMutatorHud(game) {
@@ -5549,13 +5585,40 @@ export class UI {
         dailyContent.innerHTML = '';
       }
     }
+    const extractionEl = $id('result-extraction');
+    if (extractionEl) {
+      const extractionContent = $id('result-extraction-content');
+      if (result.mode === 'endless' && result.extracted) {
+        const wave = Math.max(0, Number(result.extractionWave ?? result.wavesSurvived) || 0);
+        const bonusXp = Math.max(0, Math.round(Number(result.extractionXpBonus) || 0));
+        extractionEl.classList.remove('hidden');
+        extractionContent.innerHTML = `<div class="extraction-summary-grid">
+            <div class="extraction-summary-stat"><b>${esc(String(wave))}</b><small>Wave extracted</small></div>
+            <div class="extraction-summary-stat"><b>${esc(formatTime(result.time || 0))}</b><small>Extraction time</small></div>
+            <div class="extraction-summary-stat"><b>${fmtNum(result.kills || 0)}</b><small>Kills</small></div>
+            <div class="extraction-summary-stat gold"><b>+20%</b><small>XP bonus${bonusXp > 0 ? ` · +${fmtNum(bonusXp)} XP` : ''}</small></div>
+          </div>
+          <div class="extraction-summary-line">Helicopter extraction confirmed after wave ${esc(String(wave))} on ${esc(result.mapName)} (${esc(result.difficultyName)}). The run is banked as a victory.</div>`;
+      } else {
+        extractionEl.classList.add('hidden');
+        extractionContent.innerHTML = '';
+      }
+    }
     let stats;
     if (result.mode === 'endless') {
       const rec = result.endlessRecord || { newRecord: false, best: { waves: result.wavesSurvived, time: result.time }, previous: null };
-      title.textContent = rec.newRecord ? 'NEW ENDLESS RECORD' : 'ENDLESS HORDE OVERRUN';
-      title.classList.toggle('defeat', !rec.newRecord);
-      $id('result-kicker').textContent = 'AFTER ACTION REPORT · ENDLESS HORDE';
-      $id('result-sub').textContent = `The squad held ${result.mapName} (${result.difficultyName}) for ${formatTime(result.time)} and ${result.wavesSurvived} full wave${result.wavesSurvived === 1 ? '' : 's'} before being overrun on wave ${result.waveReached}.`;
+      const extracted = !!result.extracted;
+      if (extracted) {
+        title.textContent = rec.newRecord ? 'EXTRACTION COMPLETE · NEW RECORD' : 'EXTRACTION COMPLETE';
+        title.classList.remove('defeat');
+        $id('result-kicker').textContent = 'AFTER ACTION REPORT · ENDLESS HORDE';
+        $id('result-sub').textContent = `The squad called extraction after wave ${result.extractionWave ?? result.wavesSurvived} on ${result.mapName} (${result.difficultyName}) and lifted out in ${formatTime(result.time)}. +20% extraction XP bonus applied.`;
+      } else {
+        title.textContent = rec.newRecord ? 'NEW ENDLESS RECORD' : 'ENDLESS HORDE OVERRUN';
+        title.classList.toggle('defeat', !rec.newRecord);
+        $id('result-kicker').textContent = 'AFTER ACTION REPORT · ENDLESS HORDE';
+        $id('result-sub').textContent = `The squad held ${result.mapName} (${result.difficultyName}) for ${formatTime(result.time)} and ${result.wavesSurvived} full wave${result.wavesSurvived === 1 ? '' : 's'} before being overrun on wave ${result.waveReached}.`;
+      }
       recordEl.classList.remove('hidden');
       recordEl.classList.toggle('new-record', !!rec.newRecord);
       const prevTxt = rec.newRecord && rec.previous
@@ -5579,6 +5642,10 @@ export class UI {
         ['Perks earned', perkSummary],
         ['Airdrops opened', result.airdropsOpened || 0],
       ];
+      if (extracted) {
+        stats.push(['Extracted after', `Wave ${result.extractionWave ?? result.wavesSurvived}`]);
+        stats.push(['Extraction bonus', '+20% XP']);
+      }
     } else if (result.mode === 'bossrush') {
       recordEl.classList.add('hidden');
       recordEl.innerHTML = '';

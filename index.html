@@ -37,7 +37,10 @@
           <div class="combo-track"><div id="combo-fill"></div></div>
         </div>
         <div id="hud-mutators" class="mutator-chips hidden" aria-label="Active challenge mutators"></div>
-        <button id="skip-phase-btn" class="btn tiny ui-interactive hidden" type="button">START WAVE <kbd>Enter</kbd></button>
+        <div class="wave-actions">
+          <button id="extract-btn" class="btn tiny extract-btn ui-interactive hidden" type="button" aria-label="Call extraction helicopter"><span>EXTRACT</span> <b id="extract-countdown">0:08</b><kbd>E</kbd></button>
+          <button id="skip-phase-btn" class="btn tiny ui-interactive hidden" type="button">START WAVE <kbd>Enter</kbd></button>
+        </div>
       </div>
       <div id="boss-hud" class="hidden">
         <div class="boss-head"><span id="boss-name">BOSS</span><span id="boss-hp-text"></span></div>
@@ -391,7 +394,7 @@
             <li><b>Waves:</b> zombies spawn from the edges and inside far rooms, drawn to the nearest human by scent. Boarded doorways slow them down — or make them tear at your boards.</li>
             <li><b>Turning:</b> a downed survivor rises as a zombie. Fallen squadmates rejoin at the next intermission, and so do you if anyone is left. In local co-op, a turned player first enters a short bleed-out at their death spot — the other player can hold interact nearby to revive them at partial health with a brief invulnerability before the timer runs out.</li>
             <li><b>Bosses:</b> wave 3, 5 and 6 bring The Butcher, Nightmare and Bonemesh.</li>
-            <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, every three waves the squad drafts a new survivor perk from three random choices, and the weather rotates to a new front every three waves. Records are tracked separately per map and difficulty.</li>
+            <li><b>Endless Horde:</b> a deployment mode with no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave 6, every three waves the squad drafts a new survivor perk from three random choices, and the weather rotates to a new front every three waves. From the intermission after wave 3 onward, a timed EXTRACT prompt offers a helicopter extraction instead of holding out: confirm with interact (E, gamepad A or the HUD/touch EXTRACT button) before the countdown ends to finish immediately as a victory with a +20% XP bonus and an extraction summary on the result screen; ignoring it starts the next wave normally. Records are tracked separately per map and difficulty.</li>
             <li><b>Boss Rush:</b> a solo Survivor gauntlet of five short timed rounds against The Butcher, Nightmare and Bonemesh, each with a rotating modifier and support zombies. Kill the boss before the round timer runs out; each clear is followed by a brief intermission. Best clear times and rounds cleared are tracked per map and difficulty, and the wave HUD shows the round counter.</li>
             <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
             <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points), Scarce Supplies (half the scrap and pickups), Hardcore (downed squadmates stay down and your death ends the run immediately) and Blitz (waves are 25% shorter, zombies spawn faster and points earned are increased by 50%). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
@@ -871,6 +874,10 @@
         <div class="hud-card result-bossrush hidden" id="result-bossrush">
           <h3>Boss Rush Breakdown <span id="result-bossrush-record" class="result-bounties-count"></span></h3>
           <div id="result-bossrush-list"></div>
+        </div>
+        <div class="hud-card result-extraction hidden" id="result-extraction">
+          <h3>Extraction Summary</h3>
+          <div id="result-extraction-content"></div>
         </div>
         <div class="hud-card result-daily hidden" id="result-daily">
           <h3>Daily Challenge</h3>
