@@ -288,6 +288,8 @@ export class Game {
       airdropsOpened: 0,
     };
     this.bounties = [];
+    this.feedEvents = [];
+    this._feedId = 0;
     this.waveDamage = 0;
     this.initBounties();
 
@@ -2002,6 +2004,7 @@ export class Game {
     const otherLabel = this.playerLabel(other);
     this.hooks.banner?.(`${label.toUpperCase()} DOWN`, `Bleed-out — revive within ${COOP_BLEEDOUT_TIME}s`, 'defeat');
     this.hooks.notify?.(`${label} is down! ${otherLabel}: hold interact nearby to revive (${COOP_BLEEDOUT_TIME}s).`, 'red');
+    this.pushFeedEvent(`${label} downed`, 'downed');
   }
 
   updateCoopBleedOut(dt) {
@@ -2053,6 +2056,7 @@ export class Game {
     const targetLabel = this.playerLabel(target);
     this.hooks.banner?.('REVIVED', `${targetLabel} is back on their feet`, 'clear');
     this.hooks.notify?.(`${this.playerLabel(reviver)} revived ${targetLabel}!`, 'teal');
+    this.pushFeedEvent(`${targetLabel} revived by ${this.playerLabel(reviver)}`, 'revived');
     return true;
   }
 
@@ -2245,6 +2249,7 @@ export class Game {
     a.dropsUsed++;
     this.spawnAirdropSmoke(zone);
     this.hooks.notify?.('Emergency airdrop inbound — follow the smoke flare!', 'gold');
+    this.pushFeedEvent('Airdrop called: supply inbound', 'airdrop');
     this.audio.uiClick?.();
     return true;
   }
@@ -3431,6 +3436,7 @@ export class Game {
     this.audio.buy?.();
     this.hooks.notify?.(`Bounty complete: ${b.name} · +${reward.points} points, +${reward.scrap} scrap`, 'gold');
     this.hooks.banner?.('BOUNTY COMPLETE', `${b.name} · +${reward.points} points · +${reward.scrap} scrap`, 'clear');
+    this.pushFeedEvent(`Bounty complete: ${b.name}`, 'bounty');
   }
 
   // ---------- Squad orders ----------
@@ -4069,6 +4075,11 @@ export class Game {
       }
       return;
     }
+    if (z.isBoss) {
+      this.pushFeedEvent(`Boss slain: ${z.name}`, 'boss-kill');
+    } else {
+      this.pushFeedEvent(`Killed ${z.name}`, 'kill');
+    }
     if (credits) {
       this.stats.kills++;
       const typeId = z.def?.id || 'unknown';
@@ -4380,6 +4391,7 @@ export class Game {
     z.killPoints = def.killPoints;
     this.activeBoss = z;
     this.zombies.push(z);
+    this.pushFeedEvent(`Boss incoming: ${def.name}`, 'boss');
     this.audio.bossRoar();
     this.audio.setIntensity(1);
     this.shake = Math.min(18, this.shake + 10);
@@ -6145,6 +6157,16 @@ export class Game {
     const result = this.buildResult();
     this.input.setEnabled(false);
     this.hooks.onEnd?.(result);
+  }
+
+  // ---------- Combat feed ----------
+  pushFeedEvent(text, tone = 'kill') {
+    if (!text) return null;
+    const ev = { id: (this._feedId = (this._feedId || 0) + 1), text: String(text), tone: tone || 'kill', at: this.time || 0 };
+    this.feedEvents = this.feedEvents || [];
+    this.feedEvents.push(ev);
+    if (this.feedEvents.length > 24) this.feedEvents.shift();
+    return ev;
   }
 
   // ---------- FX helpers ----------

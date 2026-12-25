@@ -1538,6 +1538,10 @@ export class UI {
     $id('game-layer').classList.remove('hidden');
     $id('game-layer').setAttribute('aria-hidden', 'false');
     $id('toasts').innerHTML = '';
+    $id('kill-feed').innerHTML = '';
+    $id('kill-feed').classList.add('hidden');
+    this._feedSeen = 0;
+    this._feedItems = [];
     $id('banner').classList.add('hidden');
     $id('banner').classList.remove('show');
     this._slotLabel = null;
@@ -1677,12 +1681,17 @@ export class UI {
     $id('legend-p2').classList.add('hidden');
     $id('legend-p2-label').classList.add('hidden');
     $id('shop-player-switch').classList.add('hidden');
+    $id('kill-feed').innerHTML = '';
+    $id('kill-feed').classList.add('hidden');
+    this._feedSeen = 0;
+    this._feedItems = [];
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
     if (squadEyebrow) squadEyebrow.textContent = 'SQUAD';
   }
 
   updateHud(game) {
     if (!this.activeGame || this.activeGame !== game) return;
+    this.updateKillFeed(game);
     this.updateBountyHud(game);
     this.updateMutatorHud(game);
     this.updateRoleHud(game);
@@ -2121,6 +2130,43 @@ export class UI {
         </div>`;
       })
       .join('');
+  }
+
+  updateKillFeed(game) {
+    const el = $id('kill-feed');
+    if (!el) return;
+    const now = performance.now();
+    const events = Array.isArray(game.feedEvents) ? game.feedEvents : [];
+    if (!Array.isArray(this._feedItems)) this._feedItems = [];
+    if (typeof this._feedSeen !== 'number') this._feedSeen = 0;
+    for (const ev of events) {
+      if (!ev || ev.id <= this._feedSeen) continue;
+      this._feedSeen = ev.id;
+      const row = document.createElement('div');
+      const tone = ev.tone || 'kill';
+      row.className = `kill-feed-row feed-${tone}`;
+      row.dataset.tone = tone;
+      row.dataset.eventId = String(ev.id);
+      row.textContent = ev.text;
+      el.appendChild(row);
+      this._feedItems.push({ id: ev.id, el: row, expires: now + 4200 });
+    }
+    while (this._feedItems.length > 4) {
+      const old = this._feedItems.shift();
+      if (old.el && old.el.parentNode) old.el.remove();
+    }
+    for (let i = this._feedItems.length - 1; i >= 0; i--) {
+      const item = this._feedItems[i];
+      if (now >= item.expires) {
+        if (item.el && item.el.parentNode) item.el.remove();
+        this._feedItems.splice(i, 1);
+      }
+    }
+    if (this._feedItems.length) {
+      if (el.classList.contains('hidden')) el.classList.remove('hidden');
+    } else if (!el.classList.contains('hidden')) {
+      el.classList.add('hidden');
+    }
   }
 
   updateRoleHud(game) {
