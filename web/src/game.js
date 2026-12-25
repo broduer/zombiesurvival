@@ -95,6 +95,9 @@ const AIRDROP_AMMO_FRAC = 0.25;
 const AIRDROP_TRINKET_PICKUP_LIFE = 45;
 const AIRDROP_MAX_PER_RUN = 2;
 const AIRDROP_MAX_CAP = 8;
+const COMBO_WINDOW = 3.5;
+const COMBO_MAX_TIER = 5;
+const COMBO_TIER_BONUS = 0.1;
 const MOLOTOV_SPEED = 540;
 const MOLOTOV_MIN_RANGE = 110;
 const MOLOTOV_MAX_RANGE = 380;
@@ -297,6 +300,7 @@ export class Game {
       airdropsOpened: 0,
     };
     this.bounties = [];
+    this.combo = { streak: 0, tier: 0, timer: 0, window: COMBO_WINDOW, maxTier: COMBO_MAX_TIER, tierBonus: COMBO_TIER_BONUS };
     this.feedEvents = [];
     this._feedId = 0;
     this.waveDamage = 0;
@@ -1322,6 +1326,49 @@ export class Game {
     }
   }
 
+  // ---------- Kill-streak combo ----------
+  isComboMode() {
+    return this.mode === 'survivor' && !this.bossRush;
+  }
+
+  getComboPointsMul() {
+    if (!this.isComboMode() || !this.combo) return 1;
+    if ((this.combo.timer || 0) <= 0 || (this.combo.tier || 0) <= 0) return 1;
+    return 1 + Math.min(COMBO_MAX_TIER, this.combo.tier) * COMBO_TIER_BONUS;
+  }
+
+  registerComboKill() {
+    if (!this.isComboMode() || !this.combo) return;
+    const c = this.combo;
+    if ((c.timer || 0) <= 0) {
+      c.streak = 0;
+      c.tier = 0;
+    }
+    c.streak = (c.streak || 0) + 1;
+    c.tier = Math.min(COMBO_MAX_TIER, (c.tier || 0) + 1);
+    c.timer = COMBO_WINDOW;
+    c.window = COMBO_WINDOW;
+    c.maxTier = COMBO_MAX_TIER;
+    c.tierBonus = COMBO_TIER_BONUS;
+  }
+
+  resetCombo() {
+    if (!this.combo) return;
+    const had = (this.combo.streak || 0) > 0 || (this.combo.tier || 0) > 0 || (this.combo.timer || 0) > 0;
+    this.combo.streak = 0;
+    this.combo.tier = 0;
+    this.combo.timer = 0;
+    if (had) this.hooks.updateHud?.(this);
+  }
+
+  updateCombo(dt) {
+    if (!this.isComboMode() || !this.combo) return;
+    const c = this.combo;
+    if ((c.timer || 0) <= 0) return;
+    c.timer = Math.max(0, c.timer - dt);
+    if (c.timer <= 0) this.resetCombo();
+  }
+
   // ---------- Challenge mutators ----------
   hasMutator(id) {
     return this.mutators.includes(id);
@@ -1493,6 +1540,7 @@ export class Game {
     const dt = rawDt;
     this.time += dt;
     this.updateWeather(dt);
+    this.updateCombo(dt);
     this.updateCoopBleedOut(dt);
     this.updateAirdrop(dt);
     this.spawnTimer -= dt;
@@ -1799,6 +1847,7 @@ export class Game {
 
   waveCleared() {
     if (this.phase !== 'wave') return;
+    this.resetCombo();
     if (this.mode === 'zombie') {
       this.clearZombies(true);
       this.pendingExplosions.length = 0;
@@ -4053,6 +4102,7 @@ export class Game {
       this.recordBounty('zDamage', applied);
     }
     h.hp -= dmg;
+    if (h.isPlayer && dmg > 0) this.resetCombo();
     if (opts.knock) {
       const k = h.isPlayer ? 0.85 : 1;
       h.knockVx = (h.knockVx || 0) + Math.cos(opts.angle || 0) * opts.knock * k;
@@ -4245,7 +4295,10 @@ export class Game {
       this.stats.killsByType[typeId] = (this.stats.killsByType[typeId] || 0) + 1;
       if (opts.source === 'player' && opts.melee) this.recordBounty('meleeKills', 1);
       const pts = Math.max(1, z.killPoints || z.def.killPoints || 1);
-      this.addPoints(pts, z.x, z.y - z.radius - 12, false);
+      const comboMul = this.getComboPointsMul();
+      const award = comboMul !== 1 ? Math.max(1, Math.ceil(pts * comboMul - 1e-9)) : pts;
+      this.addPoints(award, z.x, z.y - z.radius - 12, false);
+      this.registerComboKill();
     }
     if (z.isBoss) {
       this.stats.bossKills++;

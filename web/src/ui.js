@@ -1693,6 +1693,9 @@ export class UI {
     $id('game-layer').classList.remove('hidden');
     $id('game-layer').setAttribute('aria-hidden', 'false');
     $id('toasts').innerHTML = '';
+    $id('combo-hud').classList.add('hidden');
+    $id('combo-hud').classList.remove('max');
+    this._comboSig = '';
     $id('kill-feed').innerHTML = '';
     $id('kill-feed').classList.add('hidden');
     this._feedSeen = 0;
@@ -1843,6 +1846,9 @@ export class UI {
     $id('shop-player-switch').classList.add('hidden');
     $id('kill-feed').innerHTML = '';
     $id('kill-feed').classList.add('hidden');
+    $id('combo-hud').classList.add('hidden');
+    $id('combo-hud').classList.remove('max');
+    this._comboSig = '';
     this._feedSeen = 0;
     this._feedItems = [];
     const squadEyebrow = document.querySelector('#squad-panel .eyebrow');
@@ -1851,6 +1857,7 @@ export class UI {
 
   updateHud(game) {
     if (!this.activeGame || this.activeGame !== game) return;
+    this.updateComboHud(game);
     this.updateKillFeed(game);
     this.updateBountyHud(game);
     this.updateMutatorHud(game);
@@ -2330,6 +2337,31 @@ export class UI {
     } else if (!el.classList.contains('hidden')) {
       el.classList.add('hidden');
     }
+  }
+
+  updateComboHud(game) {
+    const el = $id('combo-hud');
+    if (!el) return;
+    const active = game.isComboMode ? game.isComboMode() : false;
+    const c = game.combo;
+    if (!active || !c || (c.streak || 0) <= 0 || (c.timer || 0) <= 0) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      el.classList.remove('max');
+      this._comboSig = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    const maxTier = c.maxTier || 5;
+    el.classList.toggle('max', (c.tier || 0) >= maxTier);
+    const sig = `${c.streak}|${c.tier}|${Math.round((game.getComboPointsMul ? game.getComboPointsMul() : 1) * 100)}`;
+    if (this._comboSig !== sig) {
+      this._comboSig = sig;
+      $id('combo-streak').textContent = String(c.streak);
+      $id('combo-mult').textContent = `×${(game.getComboPointsMul ? game.getComboPointsMul() : 1).toFixed(2)}`;
+    }
+    const pct = clamp((c.timer || 0) / Math.max(0.1, c.window || 3.5), 0, 1);
+    $id('combo-fill').style.width = `${pct * 100}%`;
+    $id('combo-time').textContent = `${Math.max(0, c.timer || 0).toFixed(1)}s`;
   }
 
   updateRoleHud(game) {

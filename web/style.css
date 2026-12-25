@@ -3347,3 +3347,39 @@ body.touch-mode .kill-feed-row {
   from { opacity: 0; transform: translateX(18px); }
   to { opacity: 1; transform: none; }
 }
+
+/* ============ Kill-streak combo meter ============ */
+.combo-hud {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 8px 6px;
+  border: 1px solid rgba(255, 150, 70, 0.55);
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(58, 24, 10, 0.88), rgba(24, 11, 8, 0.88));
+  color: #ffd2a8;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-align: left;
+}
+.combo-label { font-weight: 800; color: #ffb37a; }
+.combo-hud b {
+  font-family: var(--display);
+  font-size: 20px;
+  line-height: 0.9;
+  color: #ffe1a0;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+.combo-mult { font-family: var(--mono); font-size: 10px; color: #ffd98a; margin-right: auto; letter-spacing: 0.02em; }
+.combo-time { font-family: var(--mono); font-size: 9px; color: #ffb37a; letter-spacing: 0.02em; }
+.combo-track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.1); }
+#combo-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #e2532f, #ffd27a); transition: width 0.08s linear; }
+.combo-hud.max { border-color: rgba(255, 204, 112, 0.9); box-shadow: 0 0 12px rgba(255, 140, 60, 0.28); }
+body.touch-mode .combo-hud { margin-top: 4px; padding: 2px 6px 4px; gap: 4px; font-size: 7.5px; }
+body.touch-mode .combo-hud b { font-size: 15px; }
+body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }

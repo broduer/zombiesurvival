@@ -29,6 +29,13 @@
           <span id="wave-time">0:00</span>
           <span id="wave-enemies">Threat: calm</span>
         </div>
+        <div id="combo-hud" class="combo-hud combo-meter hidden" aria-label="Kill streak combo" title="Kill streak combo">
+          <span class="combo-label">Combo</span>
+          <b id="combo-streak">0</b>
+          <span id="combo-mult" class="combo-mult">×1.00</span>
+          <span id="combo-time" class="combo-time">0.0s</span>
+          <div class="combo-track"><div id="combo-fill"></div></div>
+        </div>
         <div id="hud-mutators" class="mutator-chips hidden" aria-label="Active challenge mutators"></div>
         <button id="skip-phase-btn" class="btn tiny ui-interactive hidden" type="button">START WAVE <kbd>Enter</kbd></button>
       </div>
@@ -338,6 +345,7 @@
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
             <li><b>Fuel barrels:</b> red fuel barrels sit at fixed spots on every map. Shoot one to start a short fuse flash — it then explodes, heavily damaging and knocking back nearby zombies and survivors while lighting any other barrel caught in the blast. A spent barrel leaves a scorch mark for the rest of the run, and barrel explosions count as your kills only when you triggered the first barrel.</li>
             <li><b>Combat feed:</b> a compact feed on the HUD lists recent events — zombie kills, boss arrivals and boss kills, bounty completions, airdrop calls and co-op downed/revived notices. Each line is colour-coded, fades after a few seconds, and the feed keeps at most four lines on screen.</li>
+            <li><b>Kill-streak combo:</b> in Survivor and Endless runs, consecutive kills within a short window build a combo streak and raise a bonus points multiplier on subsequent kills, capped at a few tiers. The compact meter in the wave HUD shows your current streak, multiplier and remaining window; it resets when the window runs out or a player is hurt.</li>
             <li><b>Field Guide:</b> open FIELD GUIDE from the title screen or the top of this Help screen for a full-screen codex with Enemies, Weapons and Maps tabs. Entries unlock as you play — kill a zombie type, use or craft a weapon, or deploy on a map — and reveal concrete stats, special behaviours, hazard notes and survival tips. Locked entries show a silhouette and an unlock hint, and unlock progress is saved in your profile.</li>
           </ul>
         </article>
