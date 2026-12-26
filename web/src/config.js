@@ -1889,9 +1889,29 @@ export const WEATHERS = {
     maskedFootsteps: 0,
     zombieSpeedMul: 0.9,
   },
+  bloodmoon: {
+    id: 'bloodmoon',
+    name: 'Blood Moon',
+    desc: 'A crimson moon stains the sky red while embers drift on a hot wind.',
+    effect: 'Frenzied dead',
+    effectDesc: 'The blood moon drives the horde into a frenzy — zombies move 10% faster and lamp reach is slightly reduced.',
+    darknessMul: 1.04,
+    fogDensity: 0,
+    lampMul: 0.88,
+    rain: 0,
+    ash: 0,
+    wet: 0,
+    snow: 0,
+    frost: 0,
+    lightning: 0,
+    reloadMul: 1,
+    maskedFootsteps: 0,
+    zombieSpeedMul: 1.1,
+    bloodMoon: 1,
+  },
 };
 
-export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm', 'snow'];
+export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm', 'snow', 'bloodmoon'];
 
 // ---------- Career milestone goals ----------
 export const MILESTONE_CATEGORIES = [

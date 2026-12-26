@@ -2523,14 +2523,56 @@ export class Renderer {
     const wet = clamp(weather.wet || 0, 0, 1);
     const snow = Math.max(0, weather.snow || 0);
     const frost = clamp(weather.frost || 0, 0, 1);
+    const bloodMoon = clamp(weather.bloodMoon || 0, 0, 1);
     const flash = clamp(game.lightningFlash || 0, 0, 1);
     const gust = this.blizzardIntensity(game);
     const blizzard = game.blizzard || null;
     const bTime = blizzard && blizzard.visualTime != null ? blizzard.visualTime : t;
     const bDir = blizzard && blizzard.dir ? blizzard.dir : 1;
     const bSeed = blizzard && blizzard.seed != null ? blizzard.seed : 0;
-    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !gust && !(kind === 'storm' && flash > 0)) return;
+    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !bloodMoon && !gust && !(kind === 'storm' && flash > 0)) return;
     ctx.save();
+
+    // Blood moon: crimson sky wash and drifting red embers
+    if (bloodMoon > 0) {
+      const sky = ctx.createRadialGradient(w * 0.5, h * 0.16, Math.min(w, h) * 0.08, w * 0.5, h * 0.46, Math.max(w, h) * 0.78);
+      sky.addColorStop(0, `rgba(205, 38, 34, ${0.24 * bloodMoon})`);
+      sky.addColorStop(0.55, `rgba(155, 22, 30, ${0.15 * bloodMoon})`);
+      sky.addColorStop(1, `rgba(64, 8, 18, ${0.22 * bloodMoon})`);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+      const pulse = 0.75 + 0.25 * Math.sin(t * 0.8);
+      const edge = ctx.createLinearGradient(0, 0, 0, h);
+      edge.addColorStop(0, `rgba(210, 30, 34, ${0.16 * bloodMoon * pulse})`);
+      edge.addColorStop(0.5, 'rgba(210, 30, 34, 0)');
+      edge.addColorStop(1, `rgba(88, 10, 20, ${0.16 * bloodMoon})`);
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const count = Math.round(64 * bloodMoon);
+      for (let i = 0; i < count; i++) {
+        const rise = 18 + (i % 5) * 9;
+        const sway = Math.sin(t * 0.7 + i * 1.7) * 24 + Math.sin(t * 0.23 + i * 0.6) * 12;
+        const x = ((i * 73.1 + sway + t * (10 + (i % 4) * 5)) % (w + 80) + (w + 80)) % (w + 80) - 40;
+        const y = (((i * 109.3 - t * rise + (i % 11) * 31) % (h + 60)) + (h + 60)) % (h + 60) - 30;
+        const flicker = 0.55 + 0.45 * Math.sin(t * (2.1 + (i % 3) * 0.4) + i * 2.3);
+        const radius = 1 + (i % 4) * 0.7;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, radius * 4.5);
+        g.addColorStop(0, `rgba(255, 96, 62, ${(0.32 + 0.3 * flicker) * bloodMoon})`);
+        g.addColorStop(0.45, `rgba(255, 48, 36, ${(0.14 + 0.12 * flicker) * bloodMoon})`);
+        g.addColorStop(1, 'rgba(255, 40, 30, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, radius * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 150, 110, ${(0.5 + 0.4 * flicker) * bloodMoon})`;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Fog density: rolling fog banks that thicken with density
     if (fogDensity > 0) {
