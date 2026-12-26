@@ -498,6 +498,7 @@ export class UI {
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
     this.activeHistoryFilter = 'all';
+    this.historySelectedIndex = null;
     this.guideReturn = 'title';
     this.activeGuideTab = 'enemies';
     this.guideSelected = null;
@@ -5231,10 +5232,23 @@ export class UI {
       this.app.audio.uiClick();
       this.setHistoryFilter(btn.dataset.historyFilter);
     });
+    $id('history-rows').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-history-index]');
+      if (!row) return;
+      this.selectHistoryRun(Number(row.dataset.historyIndex));
+    });
+    $id('history-rows').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.code !== 'Space') return;
+      const row = e.target.closest('[data-history-index]');
+      if (!row) return;
+      e.preventDefault();
+      this.selectHistoryRun(Number(row.dataset.historyIndex));
+    });
   }
 
   openHistory() {
     this.activeHistoryFilter = 'all';
+    this.historySelectedIndex = null;
     this.renderHistory();
     this.showScreen('history');
     const el = $id('screen-history');
@@ -5249,6 +5263,16 @@ export class UI {
   setHistoryFilter(filter) {
     if (!RUN_HISTORY_FILTERS.some((f) => f.id === filter)) filter = 'all';
     this.activeHistoryFilter = filter;
+    this.historySelectedIndex = null;
+    this.renderHistory();
+  }
+
+  selectHistoryRun(index) {
+    if (!Number.isInteger(index)) return;
+    const list = Array.isArray(this.profile.runHistory) ? this.profile.runHistory : [];
+    if (index < 0 || index >= list.length) return;
+    this.app.audio.uiClick();
+    this.historySelectedIndex = this.historySelectedIndex === index ? null : index;
     this.renderHistory();
   }
 
@@ -5267,7 +5291,7 @@ export class UI {
     return `Wave ${Math.max(0, Math.round(Number(run.wave) || Number(run.waves) || 0))}`;
   }
 
-  historyRow(run) {
+  historyRow(run, index = -1, selected = false) {
     const outcome = run.outcome === 'victory' ? 'victory' : 'defeat';
     const mode = RUN_HISTORY_MODE_NAMES[run.mode] ? run.mode : 'survivor';
     const mapDef = MAP_LIST.find((m) => m.id === run.mapId);
@@ -5284,7 +5308,11 @@ export class UI {
       : '';
     const dateFull = run.completedAt ? new Date(run.completedAt).toLocaleString('en-US') : '';
     const toneClass = outcome === 'victory' ? 'win' : 'loss';
-    return `<tr class="history-row ${outcome} ${toneClass} mode-${esc(mode)}" data-outcome="${outcome}" data-mode="${esc(mode)}">
+    const selectable = index >= 0;
+    const rowAttrs = selectable
+      ? ` data-history-index="${index}" tabindex="0" aria-expanded="${selected ? 'true' : 'false'}" title="Select this run to view its breakdown"`
+      : '';
+    const row = `<tr class="history-row ${outcome} ${toneClass} mode-${esc(mode)}${selected ? ' selected' : ''}" data-outcome="${outcome}" data-mode="${esc(mode)}"${rowAttrs}>
       <td data-label="Result"><span class="history-cell"><span class="history-badge ${outcome}">${outcome === 'victory' ? 'VICTORY' : 'DEFEAT'}</span></span></td>
       <td data-label="Map"><span class="history-cell">
         <span class="history-map">${esc(mapName)}</span>
@@ -5298,12 +5326,107 @@ export class UI {
       <td data-label="XP"><span class="history-cell history-xp">+${fmtNum(run.xp)}</span></td>
       <td data-label="Date"><span class="history-cell history-date" title="${esc(dateFull)}">${esc(formatHistoryDate(run.completedAt))}</span></td>
     </tr>`;
+    if (!selected || !selectable) return row;
+    return row + this.historyDetailRow(run, index);
+  }
+
+  historyDetailRow(run, index) {
+    return `<tr class="history-detail-row" data-history-detail="${index}">
+      <td colspan="8">${this.historyDetailHtml(run)}</td>
+    </tr>`;
+  }
+
+  historyDetailHtml(run) {
+    const outcome = run.outcome === 'victory' ? 'victory' : 'defeat';
+    const mode = RUN_HISTORY_MODE_NAMES[run.mode] ? run.mode : 'survivor';
+    const mapDef = MAP_LIST.find((m) => m.id === run.mapId);
+    const mapName = run.mapName || mapDef?.name || run.mapId || 'Unknown map';
+    const roleName =
+      mode === 'zombie'
+        ? 'Zombie side'
+        : run.role && ROLES[run.role]
+          ? ROLES[run.role].name
+          : run.role || 'Unspecified';
+    const weatherName = WEATHERS[run.weather]?.name || run.weather || 'Clear';
+    const difficultyName = run.difficultyName || DIFFICULTIES[run.difficulty]?.name || run.difficulty || 'Standard';
+    const modeName = RUN_HISTORY_MODE_NAMES[mode];
+    const wavesLabel = this.runHistoryWaveLabel({ ...run, mode });
+    const durationLabel =
+      run.duration != null && Number.isFinite(Number(run.duration)) ? formatTime(Number(run.duration)) : '—';
+    const dateFull = run.completedAt ? new Date(run.completedAt).toLocaleString('en-US') : '';
+    const mutatorIds = Array.isArray(run.mutators) ? run.mutators.filter((id) => typeof id === 'string' && id) : [];
+    const bounties = Array.isArray(run.bounties) ? run.bounties : [];
+    const airdrops = Array.isArray(run.airdrops) ? run.airdrops : [];
+    const stat = (field, label, valueHtml) =>
+      `<div class="history-detail-stat" data-history-field="${field}"><small>${esc(label)}</small><b>${valueHtml}</b></div>`;
+    const mutatorsHtml = mutatorIds.length
+      ? `<div class="history-run-mutator-list">${mutatorIds
+          .map((id) => `<span class="history-run-mutator" title="${esc(MUTATORS[id]?.desc || '')}">${esc(MUTATORS[id]?.name || id)}</span>`)
+          .join('')}</div>`
+      : '<span class="history-run-empty">No mutators active.</span>';
+    const bountiesHtml = bounties.length
+      ? bounties
+          .map((bounty) => {
+            const reward = bounty?.reward && typeof bounty.reward === 'object' ? bounty.reward : {};
+            const desc = typeof bounty?.desc === 'string' && bounty.desc ? bounty.desc : '';
+            return `<div class="history-run-bounty"><b>${esc(bounty?.name || 'Bounty')}</b><small>${esc(desc)}${desc ? ' · ' : ''}+${fmtNum(reward.points || 0)} points · +${fmtNum(reward.scrap || 0)} scrap</small></div>`;
+          })
+          .join('')
+      : '<span class="history-run-empty">No completed bounties recorded.</span>';
+    const airdropsHtml = airdrops.length
+      ? airdrops
+          .map(
+            (entry) =>
+              `<div class="history-run-bounty"><b>Wave ${fmtNum(entry?.wave || 1)}</b><small>+${fmtNum(entry?.points || 0)} points · +${fmtNum(entry?.boards || 0)} boards · ammo · ${esc(entry?.trinket || 'Trinket')} pickup</small></div>`
+          )
+          .join('')
+      : '<span class="history-run-empty">No airdrops opened.</span>';
+    const extraction = run.extraction && typeof run.extraction === 'object' ? run.extraction : null;
+    let extractionHtml;
+    if (extraction) {
+      extractionHtml = `<div class="history-run-extraction-summary"><b>Extracted after wave ${fmtNum(extraction.wave || 0)}</b><small>+${fmtNum(extraction.xpPct || 20)}% XP bonus${extraction.xpBonus ? ` · +${fmtNum(extraction.xpBonus)} XP` : ''}</small></div>`;
+    } else if (mode === 'endless' && outcome === 'victory') {
+      extractionHtml = '<span class="history-run-empty">Extraction recorded — detailed summary unavailable for older runs.</span>';
+    } else if (mode === 'endless') {
+      extractionHtml = '<span class="history-run-empty">No extraction — the run ended before extraction.</span>';
+    } else {
+      extractionHtml = '<span class="history-run-empty">Not applicable for this mode.</span>';
+    }
+    return `<div class="history-run-detail" role="region" aria-label="Run breakdown for ${esc(mapName)}">
+      <div class="history-run-detail-head">
+        <div>
+          <div class="section-label">RUN BREAKDOWN${dateFull ? ` <span class="muted">— ${esc(dateFull)}</span>` : ''}</div>
+          <div class="history-run-detail-title">${esc(mapName)} <span class="history-run-detail-outcome ${outcome}">${outcome === 'victory' ? 'VICTORY' : 'DEFEAT'}</span></div>
+        </div>
+      </div>
+      <div class="history-detail-summary">
+        ${stat('map', 'Map', esc(mapName))}
+        ${stat('difficulty', 'Difficulty', esc(difficultyName))}
+        ${stat('mode', 'Mode', esc(modeName))}
+        ${stat('role', 'Role', esc(roleName))}
+        ${stat('weather', 'Weather', esc(weatherName))}
+        ${stat('waves', 'Waves', esc(wavesLabel))}
+        ${stat('kills', 'Kills', fmtNum(run.kills))}
+        ${stat('points', 'Points', fmtNum(run.points))}
+        ${stat('xp', 'XP', `+${fmtNum(run.xp)}`)}
+        ${stat('duration', 'Duration', esc(durationLabel))}
+      </div>
+      <div class="history-detail-sections">
+        <div class="history-run-section"><div class="history-run-section-title">Mutators</div>${mutatorsHtml}</div>
+        <div class="history-run-section"><div class="history-run-section-title"><span>Completed bounties</span><span class="muted">${bounties.length}</span></div>${bountiesHtml}</div>
+        <div class="history-run-section"><div class="history-run-section-title"><span>Opened airdrops</span><span class="muted">${airdrops.length}</span></div>${airdropsHtml}</div>
+        <div class="history-run-section"><div class="history-run-section-title">Extraction summary</div>${extractionHtml}</div>
+      </div>
+    </div>`;
   }
 
   renderHistory() {
     const list = Array.isArray(this.profile.runHistory) ? this.profile.runHistory : [];
     const filter = RUN_HISTORY_FILTERS.some((f) => f.id === this.activeHistoryFilter) ? this.activeHistoryFilter : 'all';
     this.activeHistoryFilter = filter;
+    if (!Number.isInteger(this.historySelectedIndex) || this.historySelectedIndex < 0 || this.historySelectedIndex >= list.length) {
+      this.historySelectedIndex = null;
+    }
     $id('history-total').textContent = fmtNum(list.length);
     $id('history-filters')
       .querySelectorAll('[data-history-filter]')
@@ -5312,7 +5435,9 @@ export class UI {
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
-    const filtered = filter === 'all' ? list : list.filter((run) => run.mode === filter);
+    const indexed = list.map((run, index) => ({ run, index }));
+    const filtered = filter === 'all' ? indexed : indexed.filter(({ run }) => run.mode === filter);
+    if (!filtered.some(({ index }) => index === this.historySelectedIndex)) this.historySelectedIndex = null;
     const wrap = $id('history-table-wrap');
     const empty = $id('history-empty');
     if (!filtered.length) {
@@ -5330,7 +5455,11 @@ export class UI {
     wrap.classList.remove('hidden');
     empty.classList.add('hidden');
     empty.textContent = '';
-    $id('history-rows').innerHTML = filtered.map((run) => this.historyRow(run)).join('');
+    const scrollTop = wrap.scrollTop;
+    $id('history-rows').innerHTML = filtered
+      .map(({ run, index }) => this.historyRow(run, index, index === this.historySelectedIndex))
+      .join('');
+    wrap.scrollTop = scrollTop;
   }
 
   initStats() {

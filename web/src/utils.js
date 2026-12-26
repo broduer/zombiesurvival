@@ -189,6 +189,10 @@ export function normalizeRunHistory(raw) {
       'mutators',
       'weather',
       'completedAt',
+      'duration',
+      'bounties',
+      'airdrops',
+      'extraction',
     ].some((key) => key in item);
     if (!hasKnownField) continue;
     const mode = RUN_HISTORY_MODES.includes(item.mode) ? item.mode : 'survivor';
@@ -197,6 +201,44 @@ export function normalizeRunHistory(raw) {
       ? Array.from(new Set(item.mutators.filter((id) => typeof id === 'string' && id)))
       : [];
     const completedAt = Number(item.completedAt);
+    const durationRaw = Number(item.duration);
+    const duration = item.duration != null && Number.isFinite(durationRaw) && durationRaw >= 0 ? Math.round(durationRaw) : null;
+    const bounties = [];
+    if (Array.isArray(item.bounties)) {
+      for (const bounty of item.bounties.slice(0, 8)) {
+        if (!bounty || typeof bounty !== 'object') continue;
+        const reward = bounty.reward && typeof bounty.reward === 'object' ? bounty.reward : {};
+        const id = typeof bounty.id === 'string' ? bounty.id : '';
+        const name = typeof bounty.name === 'string' ? bounty.name : '';
+        if (!id && !name) continue;
+        bounties.push({
+          id,
+          name: name || 'Bounty',
+          desc: typeof bounty.desc === 'string' ? bounty.desc : '',
+          reward: { points: cleanCount(reward.points), scrap: cleanCount(reward.scrap) },
+        });
+      }
+    }
+    const airdrops = [];
+    if (Array.isArray(item.airdrops)) {
+      for (const entry of item.airdrops.slice(0, 20)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const trinketRaw = entry.trinket ?? entry.trinketName ?? entry.trinketId;
+        airdrops.push({
+          wave: Math.max(1, cleanCount(entry.wave) || 1),
+          points: cleanCount(entry.points),
+          boards: cleanCount(entry.boards),
+          trinket: typeof trinketRaw === 'string' && trinketRaw ? trinketRaw : 'Trinket',
+        });
+      }
+    }
+    let extraction = null;
+    if (item.extraction && typeof item.extraction === 'object') {
+      const wave = cleanCount(item.extraction.wave);
+      const xpBonus = cleanCount(item.extraction.xpBonus);
+      const xpPct = cleanCount(item.extraction.xpPct);
+      if (wave > 0 || xpBonus > 0 || xpPct > 0) extraction = { wave, xpBonus, xpPct: xpPct || 20 };
+    }
     out.push({
       outcome,
       mode,
@@ -212,6 +254,10 @@ export function normalizeRunHistory(raw) {
       role: typeof item.role === 'string' && item.role ? item.role : null,
       mutators,
       weather: typeof item.weather === 'string' && item.weather ? item.weather : 'clear',
+      duration,
+      bounties,
+      airdrops,
+      extraction,
       completedAt: Number.isFinite(completedAt) && completedAt > 0 ? completedAt : 0,
     });
     if (out.length >= RUN_HISTORY_LIMIT) break;

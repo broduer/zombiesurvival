@@ -458,6 +458,41 @@ class App {
       }
     }
     const runMapDef = MAP_LIST.find((m) => m.id === result.mapId);
+    const bountySummary = result.bounties && typeof result.bounties === 'object' ? result.bounties : null;
+    const completedBounties = Array.isArray(bountySummary?.list)
+      ? bountySummary.list
+          .filter((bounty) => bounty && bounty.done)
+          .map((bounty) => ({
+            id: typeof bounty.id === 'string' ? bounty.id : '',
+            name: typeof bounty.name === 'string' ? bounty.name : 'Bounty',
+            desc: typeof bounty.desc === 'string' ? bounty.desc : '',
+            reward: {
+              points: Math.max(0, Math.round(Number(bounty.reward?.points) || 0)),
+              scrap: Math.max(0, Math.round(Number(bounty.reward?.scrap) || 0)),
+            },
+          }))
+      : [];
+    const airdrops = Array.isArray(result.airdrops)
+      ? result.airdrops.map((entry) => ({
+          wave: Math.max(1, Math.round(Number(entry?.wave) || 1)),
+          points: Math.max(0, Math.round(Number(entry?.points) || 0)),
+          boards: Math.max(0, Math.round(Number(entry?.boards) || 0)),
+          trinket:
+            typeof entry?.trinketName === 'string' && entry.trinketName
+              ? entry.trinketName
+              : typeof entry?.trinketId === 'string' && entry.trinketId
+                ? entry.trinketId
+                : 'Trinket',
+        }))
+      : [];
+    const extraction =
+      modeKey === 'endless' && result.extracted
+        ? {
+            wave: Math.max(0, Math.round(Number(result.extractionWave ?? result.wavesSurvived) || 0)),
+            xpBonus: Math.max(0, Math.round(Number(result.extractionXpBonus) || 0)),
+            xpPct: Math.max(0, Math.round(Number(result.extractionXpPct) || 20)),
+          }
+        : null;
     const runHistoryEntry = {
       outcome: result.victory ? 'victory' : 'defeat',
       mode: modeKey,
@@ -487,6 +522,10 @@ class App {
       role: result.role && ROLES[result.role] ? result.role : null,
       mutators: activeMutators,
       weather: result.weather && WEATHERS[result.weather] ? result.weather : 'clear',
+      duration: Math.max(0, Math.round(Number(result.time) || 0)),
+      bounties: completedBounties,
+      airdrops,
+      extraction,
       completedAt: Date.now(),
     };
     profile.runHistory = normalizeRunHistory([
