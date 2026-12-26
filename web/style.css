@@ -1720,6 +1720,28 @@ body.touch-mode.coop-mode .squad-row { padding: 0; gap: 1px 8px; }
 .bounty-name { font-size: 10px; font-weight: 700; line-height: 1.25; color: #e6dfd0; }
 .bounty-progress { font-family: var(--mono); font-size: 9.5px; color: var(--gold-soft); flex: 0 0 auto; }
 .bounty-desc { font-size: 9px; line-height: 1.35; color: var(--muted); margin-top: 1px; }
+#daily-bonus-hud { width: 100%; padding: 7px 11px 8px; background: rgba(12, 14, 18, 0.86); text-align: left; pointer-events: auto; border: 1px solid rgba(240, 181, 65, 0.32); }
+.daily-bonus-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.daily-bonus-head .eyebrow { font-size: 9px; color: var(--gold-soft); }
+.daily-bonus-reward { font-size: 8.5px; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; }
+.daily-bonus-row { display: flex; gap: 7px; align-items: flex-start; }
+.daily-bonus-check { width: 14px; height: 14px; flex: 0 0 auto; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 3px; display: grid; place-items: center; font-size: 10px; font-weight: 900; color: #1a1305; background: rgba(0, 0, 0, 0.25); margin-top: 1px; }
+#daily-bonus-hud.done { border-color: rgba(240, 181, 65, 0.55); background: linear-gradient(180deg, rgba(240, 181, 65, 0.12), rgba(12, 14, 18, 0.9)); }
+#daily-bonus-hud.done .daily-bonus-check { background: linear-gradient(180deg, #ffe19b, #e3a83e); border-color: #ffe3a3; }
+#daily-bonus-hud.failed { border-color: rgba(226, 67, 56, 0.45); }
+#daily-bonus-hud.failed .daily-bonus-check { color: var(--red-bright); border-color: rgba(226, 67, 56, 0.5); }
+.daily-bonus-info { min-width: 0; flex: 1; }
+.daily-bonus-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.daily-bonus-name { font-size: 10.5px; font-weight: 700; color: #e6dfd0; line-height: 1.25; }
+.daily-bonus-progress { font-family: var(--mono); font-size: 9.5px; color: var(--gold-soft); white-space: nowrap; }
+.daily-bonus-desc { font-size: 9px; line-height: 1.35; color: var(--muted); margin-top: 1px; }
+.daily-bonus-track { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; margin-top: 4px; }
+#daily-bonus-fill { height: 100%; background: linear-gradient(90deg, #b8822c, #ffd578); transition: width 0.2s ease; }
+#daily-bonus-hud.failed #daily-bonus-fill { background: linear-gradient(90deg, #7a2c26, #e24338); }
+body.touch-mode .daily-bonus-desc { display: none; }
+body.touch-mode #daily-bonus-hud { padding: 5px 8px 6px; }
+body.touch-mode .daily-bonus-name { font-size: 9px; }
+body.touch-mode .daily-bonus-progress { font-size: 8.5px; }
 
 .result-bounties { margin-top: 14px; padding: 16px; }
 .result-bossrush { margin-top: 14px; padding: 16px; }
@@ -2340,6 +2362,15 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .daily-next-weekly b { color: #9ee9ee; }
 .daily-next-weekly.complete { border-color: rgba(240, 181, 65, 0.6); background: linear-gradient(180deg, rgba(240, 181, 65, 0.14), rgba(45, 32, 12, 0.35)); }
 .daily-next-weekly.complete b { color: var(--gold-soft); }
+.daily-bonus-card { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid rgba(240, 181, 65, 0.38); border-radius: 5px; background: rgba(240, 181, 65, 0.06); }
+.daily-bonus-card .section-label { margin: 0; }
+.daily-bonus-card b { font-size: 11.5px; color: var(--gold-soft); }
+.daily-bonus-card-desc { font-size: 10.5px; color: #d7d0c1; line-height: 1.4; }
+.daily-bonus-card small { font-size: 9.5px; color: var(--muted); line-height: 1.4; }
+.daily-bonus-card.done { border-color: rgba(79, 191, 126, 0.5); background: linear-gradient(180deg, rgba(79, 191, 126, 0.12), rgba(255, 255, 255, 0.02)); }
+.daily-bonus-card.done small { color: var(--green); }
+.daily-bonus-card.missed { border-color: rgba(226, 67, 56, 0.4); background: rgba(226, 67, 56, 0.07); }
+.daily-bonus-card.missed small { color: var(--red-bright); }
 .daily-main { grid-column: 1; grid-row: 4; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .daily-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
 .daily-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
@@ -2379,6 +2410,10 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .dhr-body { flex: 1; min-width: 0; }
 .dhr-map { font-size: 10.5px; font-weight: 700; color: #e6dfd0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dhr-meta { font-size: 9px; color: var(--muted); line-height: 1.35; margin-top: 1px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dhr-bonus { font-size: 8.5px; line-height: 1.35; margin-top: 2px; color: var(--dim); }
+.dhr-bonus.done { color: var(--green); }
+.dhr-bonus.missed { color: #c98b82; }
+.dhr-bonus.pending { color: var(--gold-soft); }
 .dhr-stamp { flex: 0 0 auto; width: 20px; text-align: center; font-size: 13px; font-weight: 900; color: var(--dim); }
 .daily-history-row.done .dhr-stamp { color: var(--gold); }
 .daily-history-row.failed .dhr-stamp { color: var(--red-bright); }
@@ -2404,6 +2439,9 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .daily-result-line { font-size: 11.5px; color: #d7d0c1; line-height: 1.45; }
 .daily-result-line.daily-result-reward { color: var(--gold-soft); }
 .daily-result-line.daily-result-medal { color: var(--gold-soft); font-weight: 700; }
+.daily-result-line.daily-result-bonus { margin-top: 4px; padding: 5px 7px; border-radius: 4px; border: 1px solid var(--line); font-size: 10.5px; }
+.daily-result-line.daily-result-bonus.done { color: #9de8b8; border-color: rgba(79, 191, 126, 0.45); background: rgba(79, 191, 126, 0.1); }
+.daily-result-line.daily-result-bonus.missed { color: #ffb3a6; border-color: rgba(226, 67, 56, 0.4); background: rgba(226, 67, 56, 0.08); }
 
 @media (orientation: portrait), (max-width: 760px) {
   .daily-wrap { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }

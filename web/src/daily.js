@@ -17,6 +17,80 @@ export const DAILY_WEEKLY_CRATES = [
 ];
 export const DAILY_WEEKLY_CRATE_THRESHOLDS = DAILY_WEEKLY_CRATES.map((c) => c.threshold);
 export const DAILY_MEDAL_ORDER = ['first_seed', 'three_day_run', 'full_cycle', 'streak_keeper'];
+export const DAILY_BONUS_REWARD = { xp: 100, scrap: 5 };
+
+const DAILY_BONUS_POOLS = {
+  survivor: [
+    { id: 'melee_kills', kind: 'counter', stat: 'meleeKills', name: 'Close Quarters', desc: 'Kill 5 zombies with melee attacks.', target: 5 },
+    { id: 'keep_barricades', kind: 'keep_barricades', name: 'Hold the Line', desc: 'Complete the daily run without losing a barricade.', target: 1 },
+    { id: 'boss_kill', kind: 'counter', stat: 'bossKills', name: 'Giant Hunter', desc: 'Eliminate a boss zombie.', target: 1 },
+    { id: 'beat_time', kind: 'time', name: 'Against the Clock', desc: 'Complete the daily challenge within 5:00.', target: 300 },
+  ],
+  endless: [
+    { id: 'melee_kills', kind: 'counter', stat: 'meleeKills', name: 'Close Quarters', desc: 'Kill 5 zombies with melee attacks.', target: 5 },
+    { id: 'keep_barricades', kind: 'keep_barricades', name: 'Hold the Line', desc: 'Complete the daily run without losing a barricade.', target: 1 },
+    { id: 'boss_kill', kind: 'counter', stat: 'bossKills', name: 'Giant Hunter', desc: 'Eliminate a boss zombie.', target: 1 },
+    { id: 'endless_time', kind: 'time', name: 'Against the Clock', desc: 'Reach the target waves within 7:00.', target: 420 },
+  ],
+  zombie: [
+    { id: 'infect_survivors', kind: 'counter', stat: 'survivorsInfected', name: 'Spread the Infection', desc: 'Infect 2 survivors in this run.', target: 2 },
+    { id: 'damage_survivors', kind: 'counter', stat: 'damageToSurvivors', name: 'Tear Them Down', desc: 'Deal 250 damage to survivors.', target: 250 },
+    { id: 'buy_evolutions', kind: 'counter', stat: 'evolutionsBought', name: 'Apex Predator', desc: 'Buy 2 evolution upgrades.', target: 2 },
+    { id: 'outbreak_time', kind: 'time', name: 'Quick Outbreak', desc: 'Win the outbreak within 4:00.', target: 240 },
+  ],
+};
+
+export function getDailyBonusObjective(dateKey, mode) {
+  const key = isDateKey(dateKey) ? dateKey : todayKey();
+  const pool = DAILY_BONUS_POOLS[mode] || DAILY_BONUS_POOLS.survivor;
+  const rng = seededRng(hashString(`zs-daily-bonus-v1:${key}`));
+  const def = pool[Math.floor(rng() * pool.length)] || pool[0];
+  return { ...def, rewardXp: DAILY_BONUS_REWARD.xp, rewardScrap: DAILY_BONUS_REWARD.scrap };
+}
+
+export function dailyBonusProgress(objective, stats = {}, time = 0) {
+  if (!objective) return null;
+  const base = { ...objective };
+  if (objective.kind === 'counter') {
+    const current = Math.max(0, Number(stats[objective.stat]) || 0);
+    return { ...base, current, progress: Math.min(objective.target, current), completed: current >= objective.target };
+  }
+  if (objective.kind === 'keep_barricades') {
+    const lost = Math.max(0, Number(stats.barricadesLost) || 0);
+    return { ...base, current: lost, progress: lost === 0 ? 1 : 0, completed: lost === 0 };
+  }
+  if (objective.kind === 'time') {
+    const elapsed = Math.max(0, Number(time) || 0);
+    return { ...base, current: elapsed, progress: Math.min(objective.target, elapsed), completed: false, onPace: elapsed <= objective.target };
+  }
+  return { ...base, current: 0, progress: 0, completed: false };
+}
+
+export function evaluateDailyBonusObjective(objective, result, dailyCompleted = false) {
+  if (!objective || !result) return null;
+  const base = {
+    id: objective.id,
+    kind: objective.kind,
+    name: objective.name,
+    desc: objective.desc,
+    target: objective.target,
+    rewardXp: objective.rewardXp ?? DAILY_BONUS_REWARD.xp,
+    rewardScrap: objective.rewardScrap ?? DAILY_BONUS_REWARD.scrap,
+  };
+  if (objective.kind === 'counter') {
+    const current = Math.max(0, Number(result[objective.stat]) || 0);
+    return { ...base, current, progress: Math.min(objective.target, current), completed: current >= objective.target };
+  }
+  if (objective.kind === 'keep_barricades') {
+    const lost = Math.max(0, Number(result.barricadesLost) || 0);
+    return { ...base, current: lost, progress: lost === 0 ? 1 : 0, completed: !!dailyCompleted && lost === 0 };
+  }
+  if (objective.kind === 'time') {
+    const elapsed = Math.max(0, Number(result.time) || 0);
+    return { ...base, current: elapsed, progress: Math.min(objective.target, elapsed), completed: !!dailyCompleted && elapsed <= objective.target };
+  }
+  return { ...base, current: 0, progress: 0, completed: false };
+}
 
 function dailyHistorySummary(daily) {
   const days = daily?.days || {};
@@ -443,6 +517,7 @@ export function getDailyChallenge(dateKey) {
     conditionLabel,
     conditionDesc,
     rewardXp,
+    bonusObjective: getDailyBonusObjective(key, mode),
   };
   challengeCache.set(key, challenge);
   return challenge;
@@ -473,6 +548,11 @@ export function dailyResultSummary(result) {
     time: Math.round((result.time || 0) * 10) / 10,
     kills: result.kills || 0,
     survivorsInfected: result.survivorsInfected || 0,
+    meleeKills: result.meleeKills || 0,
+    barricadesLost: result.barricadesLost || 0,
+    bossKills: result.bossKills || 0,
+    evolutionsBought: result.evolutionsBought || 0,
+    damageToSurvivors: result.damageToSurvivors || 0,
     rewardXp: 0,
   };
 }

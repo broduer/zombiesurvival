@@ -65,6 +65,7 @@ import {
   unlockFieldGuide,
 } from './utils.js';
 import { getMap } from './maps.js';
+import { dailyBonusProgress } from './daily.js';
 
 const HUMAN_SPEED = 188;
 const DASH_COOLDOWN = 2.1;
@@ -185,7 +186,7 @@ class MinHeap {
 }
 
 export class Game {
-  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, weather, dailyDate, dailyCondition, startingScrap, scrapBonuses }) {
+  constructor({ renderer, input, audio, mapId, difficultyId, loadout, profile, hooks, mode, endless, coop, bossRush, mutators, role, weather, dailyDate, dailyCondition, startingScrap, scrapBonuses, dailyBonusObjective }) {
     this.renderer = renderer;
     this.input = input;
     this.audio = audio;
@@ -200,6 +201,8 @@ export class Game {
     this.role = this.mode === 'zombie' || this.coop || !ROLES[role] ? null : role;
     this.dailyDate = typeof dailyDate === 'string' ? dailyDate : null;
     this.dailyCondition = typeof dailyCondition === 'string' ? dailyCondition : null;
+    this.dailyBonusObjective =
+      dailyBonusObjective && typeof dailyBonusObjective === 'object' && dailyBonusObjective.kind ? { ...dailyBonusObjective } : null;
     this.startingScrap = Math.max(0, Math.floor(Number(startingScrap) || 0));
     this.scrapBonuses = {
       extraBoard: Math.max(0, Math.floor(Number(scrapBonuses?.extraBoard) || 0)),
@@ -340,6 +343,8 @@ export class Game {
       bountiesCompleted: 0,
       bountyScrap: 0,
       airdropsOpened: 0,
+      meleeKills: 0,
+      barricadesLost: 0,
     };
     this.bounties = [];
     this.combo = { streak: 0, tier: 0, timer: 0, window: COMBO_WINDOW, maxTier: COMBO_MAX_TIER, tierBonus: COMBO_TIER_BONUS };
@@ -3849,6 +3854,11 @@ export class Game {
     this.stats.bountyScrap = 0;
   }
 
+  getDailyBonusState() {
+    if (!this.dailyBonusObjective) return null;
+    return dailyBonusProgress(this.dailyBonusObjective, this.stats, this.time);
+  }
+
   getBountySummary() {
     const list = this.bounties.map((b) => ({
       id: b.id,
@@ -4557,7 +4567,10 @@ export class Game {
         if (!this.stats.eliteKillsByAffix) this.stats.eliteKillsByAffix = {};
         this.stats.eliteKillsByAffix[z.eliteAffix] = (this.stats.eliteKillsByAffix[z.eliteAffix] || 0) + 1;
       }
-      if (opts.source === 'player' && opts.melee) this.recordBounty('meleeKills', 1);
+      if (opts.source === 'player' && opts.melee) {
+        this.stats.meleeKills = (this.stats.meleeKills || 0) + 1;
+        this.recordBounty('meleeKills', 1);
+      }
       const pts = Math.max(1, z.killPoints || z.def.killPoints || 1);
       const comboMul = this.getComboPointsMul();
       const award = comboMul !== 1 ? Math.max(1, Math.ceil(pts * comboMul - 1e-9)) : pts;
@@ -5487,6 +5500,7 @@ export class Game {
       this.spawnWoodBurst(slot.x, slot.y, 16);
       this.addFloating(slot.x, slot.y - 18, 'BREACHED', '#ff8a5c', true);
       if (!slot.boards.length) {
+        this.stats.barricadesLost = (this.stats.barricadesLost || 0) + 1;
         this.hooks.notify?.('A barricade was smashed open!', 'red');
         this.shake = Math.min(12, this.shake + 5);
       } else {
@@ -6601,6 +6615,8 @@ export class Game {
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
+      meleeKills: s.meleeKills || 0,
+      barricadesLost: s.barricadesLost || 0,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
         pointsSpent: s.pointsSpent,
@@ -6662,6 +6678,8 @@ export class Game {
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
+      meleeKills: s.meleeKills || 0,
+      barricadesLost: s.barricadesLost || 0,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
         pointsSpent: s.pointsSpent,
@@ -6714,6 +6732,8 @@ export class Game {
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         evolutionsBought: s.evolutionsBought || 0,
+        meleeKills: s.meleeKills || 0,
+        barricadesLost: s.barricadesLost || 0,
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
         role: null,
@@ -6762,6 +6782,8 @@ export class Game {
       eliteKills: s.eliteKills || 0,
       eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
       bossKills: s.bossKills,
+      meleeKills: s.meleeKills || 0,
+      barricadesLost: s.barricadesLost || 0,
       damageDealt: Math.round(s.damageDealt),
       pointsEarned: s.pointsEarned,
       pointsSpent: s.pointsSpent,

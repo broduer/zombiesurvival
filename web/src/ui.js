@@ -80,6 +80,7 @@ import {
   nextDailyWeeklyCrate,
   syncDailyWeeklyCrates,
   awardDailyMedals,
+  evaluateDailyBonusObjective,
 } from './daily.js';
 import {
   SCRAP_EXCHANGE_UPGRADES,
@@ -1808,6 +1809,10 @@ export class UI {
     $id('combo-hud').classList.add('hidden');
     $id('combo-hud').classList.remove('max');
     this._comboSig = '';
+    this._dailyBonusSig = '';
+    this._bountySig = null;
+    $id('daily-bonus-hud').classList.add('hidden');
+    $id('daily-bonus-hud').classList.remove('done', 'failed');
     $id('kill-feed').innerHTML = '';
     $id('kill-feed').classList.add('hidden');
     this._feedSeen = 0;
@@ -1962,6 +1967,9 @@ export class UI {
     $id('kill-feed').classList.add('hidden');
     $id('combo-hud').classList.add('hidden');
     $id('combo-hud').classList.remove('max');
+    $id('daily-bonus-hud').classList.add('hidden');
+    $id('daily-bonus-hud').classList.remove('done', 'failed');
+    this._dailyBonusSig = '';
     this._comboSig = '';
     this._feedSeen = 0;
     this._feedItems = [];
@@ -1974,6 +1982,7 @@ export class UI {
     this.updateComboHud(game);
     this.updateKillFeed(game);
     this.updateBountyHud(game);
+    this.updateDailyBonusHud(game);
     this.updateMutatorHud(game);
     this.updateRoleHud(game);
     this.updateWeatherHud(game);
@@ -2637,6 +2646,55 @@ export class UI {
         </div>`;
       })
       .join('');
+  }
+
+  updateDailyBonusHud(game) {
+    const panel = $id('daily-bonus-hud');
+    if (!panel) return;
+    const obj = game.dailyBonusObjective;
+    if (!obj) {
+      if (!panel.classList.contains('hidden')) panel.classList.add('hidden');
+      this._dailyBonusSig = '';
+      return;
+    }
+    panel.classList.remove('hidden');
+    const state = game.getDailyBonusState ? game.getDailyBonusState() : null;
+    if (!state) {
+      panel.classList.add('hidden');
+      return;
+    }
+    let progressText = '';
+    let pct = 0;
+    let cls = 'active';
+    if (state.kind === 'counter') {
+      const cur = Math.min(state.target, Math.max(0, Number(state.current) || 0));
+      progressText = `${cur}/${state.target}`;
+      pct = state.target > 0 ? Math.round((cur / state.target) * 100) : 100;
+      cls = state.completed ? 'done' : 'active';
+    } else if (state.kind === 'keep_barricades') {
+      const lost = Math.max(0, Number(state.current) || 0);
+      progressText = lost === 0 ? 'Intact' : `${lost} lost`;
+      pct = lost === 0 ? 100 : Math.max(0, 100 - lost * 35);
+      cls = lost === 0 ? 'active' : 'failed';
+    } else if (state.kind === 'time') {
+      const elapsed = Math.max(0, Number(state.current) || 0);
+      progressText = `${formatTime(elapsed)} / ${formatTime(state.target)}`;
+      pct = state.target > 0 ? Math.min(100, Math.round((elapsed / state.target) * 100)) : 100;
+      cls = elapsed <= state.target ? 'active' : 'failed';
+    }
+    const sig = `${obj.id}|${progressText}|${cls}|${pct}`;
+    if (sig === this._dailyBonusSig) return;
+    this._dailyBonusSig = sig;
+    panel.dataset.bonusId = obj.id || '';
+    panel.dataset.state = cls;
+    panel.classList.toggle('done', cls === 'done');
+    panel.classList.toggle('failed', cls === 'failed');
+    $id('daily-bonus-name').textContent = obj.name || 'Bonus Objective';
+    $id('daily-bonus-desc').textContent = obj.desc || '';
+    $id('daily-bonus-progress').textContent = progressText;
+    $id('daily-bonus-reward').textContent = `+${obj.rewardXp ?? 100} XP · +${obj.rewardScrap ?? 5} scrap`;
+    $id('daily-bonus-check').textContent = cls === 'done' ? '✓' : cls === 'failed' ? '✕' : '';
+    $id('daily-bonus-fill').style.width = `${pct}%`;
   }
 
   updateP2Hud(game) {
@@ -3762,6 +3820,18 @@ export class UI {
     this.app.startRun({ dailyDate: dateKey });
   }
 
+  dailyBonusRecordInfo(challenge, rec) {
+    const def = challenge?.bonusObjective;
+    if (!def) return null;
+    if (rec?.bonusObjective && typeof rec.bonusObjective === 'object') {
+      return { ...def, ...rec.bonusObjective, completed: !!rec.bonusObjective.completed };
+    }
+    if (rec?.result) {
+      return evaluateDailyBonusObjective(def, rec.result, !!rec.completed) || { ...def, completed: false };
+    }
+    return null;
+  }
+
   renderDaily() {
     const today = todayKey();
     const challenge = getDailyChallenge(today);
@@ -3779,6 +3849,7 @@ export class UI {
     const weeklyCompleted = Math.max(0, Math.min(7, Math.floor(Number(weeklyState.completed) || 0)));
     const weeklyClaimed = weeklyState.claimed && typeof weeklyState.claimed === 'object' ? weeklyState.claimed : {};
     const nextWeeklyCrate = nextDailyWeeklyCrate({ completed: weeklyCompleted });
+    const todayBonus = this.dailyBonusRecordInfo(challenge, todayRec);
 
     $id('daily-date').textContent = formatDailyLongDate(today);
     $id('daily-streak').innerHTML = `Streak <b>${streak}</b> · Best <b>${bestStreak}</b>`;
@@ -3925,6 +3996,12 @@ export class UI {
       <div class="daily-conditions">
         ${condRows.map(([label, val]) => `<div class="daily-cond-row"><span>${esc(label)}</span><b>${esc(val)}</b></div>`).join('')}
       </div>
+      ${challenge.bonusObjective ? `<div class="daily-bonus-card ${todayBonus ? (todayBonus.completed ? 'done' : 'missed') : ''}" data-bonus-id="${esc(challenge.bonusObjective.id)}">
+        <span class="section-label">OPTIONAL BONUS OBJECTIVE</span>
+        <b>${esc(challenge.bonusObjective.name)}</b>
+        <span class="daily-bonus-card-desc">${esc(challenge.bonusObjective.desc)}</span>
+        <small>Bonus reward: +${challenge.bonusObjective.rewardXp ?? 100} XP · +${challenge.bonusObjective.rewardScrap ?? 5} scrap${todayBonus ? ` · ${todayBonus.completed ? '✓ Completed' : '✕ Missed'}` : ' · Optional'}</small>
+      </div>` : ''}
       ${completed ? `<div class="daily-done-stamp"><span>✓ COMPLETED TODAY</span><small>Reward claimed: +${todayRec.rewardXp || challenge.rewardXp} XP</small></div>` : ''}`;
 
     const pbSummary = todayRec?.result || null;
@@ -3970,11 +4047,17 @@ export class UI {
         }
         const detail = rec?.result ? dailyResultLabel(ch, rec) : `${ch.modeName} · ${ch.mapName} · ${ch.difficultyName}`;
         const dateLabel = isToday ? 'Today' : formatDailyShortDate(key);
+        const bonusDef = ch.bonusObjective;
+        const bonusRec = this.dailyBonusRecordInfo(ch, rec);
+        const bonusDone = !!(bonusRec && bonusRec.completed);
+        const bonusState = bonusRec ? (bonusDone ? 'done' : 'missed') : isToday ? 'pending' : 'missed';
+        const bonusText = bonusRec ? (bonusDone ? '✓ Completed' : '✕ Missed') : isToday ? 'Pending' : '✕ Missed';
         return `<div class="daily-history-row ${cls}" data-date="${key}">
           <div class="dhr-date"><b>${esc(dateLabel)}</b><small>${esc(status)}</small></div>
           <div class="dhr-body">
             <div class="dhr-map">${esc(ch.mapName)} · ${esc(ch.modeName)}</div>
             <div class="dhr-meta">${esc(detail)}</div>
+            ${bonusDef ? `<div class="dhr-bonus ${bonusState}" title="${esc(bonusDef.desc)}">Bonus: ${esc(bonusDef.name)} — ${esc(bonusText)}</div>` : ''}
           </div>
           <span class="dhr-stamp" aria-hidden="true">${stamp}</span>
         </div>`;
@@ -6013,7 +6096,8 @@ export class UI {
           <div class="daily-result-line">${esc(ch.mapName)} · ${esc(ch.difficultyName)} · ${esc(ch.modeName)} — ${esc(ch.conditionLabel)}</div>
           <div class="daily-result-line">${d.completed ? `Reward claimed: +${d.rewardXp} XP` : `Reward missed: +${ch.rewardXp} XP`} · Streak ${d.streak} (best ${d.bestStreak})</div>
           ${Array.isArray(d.streakRewards) && d.streakRewards.length ? `<div class="daily-result-line daily-result-reward">Streak rewards claimed: ${d.streakRewards.map((r) => `Day ${r.day} — ${esc(r.label)}`).join(' · ')}</div>` : ''}
-          ${Array.isArray(d.medals) && d.medals.length ? `<div class="daily-result-line daily-result-medal">Daily medals earned: ${d.medals.map((m) => esc(m.name)).join(' · ')}</div>` : ''}`;
+          ${Array.isArray(d.medals) && d.medals.length ? `<div class="daily-result-line daily-result-medal">Daily medals earned: ${d.medals.map((m) => esc(m.name)).join(' · ')}</div>` : ''}
+          ${d.bonusObjective ? `<div class="daily-result-line daily-result-bonus ${d.bonusObjective.completed ? 'done' : 'missed'}">Bonus objective: ${esc(d.bonusObjective.name)} — ${d.bonusObjective.completed ? `✓ COMPLETED (+${d.bonusObjective.rewardXp ?? 100} XP · +${d.bonusObjective.rewardScrap ?? 5} scrap)` : '✕ MISSED'} · ${esc(d.bonusObjective.desc)}</div>` : ''}`;
       } else {
         dailyEl.classList.add('hidden');
         dailyContent.innerHTML = '';

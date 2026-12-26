@@ -8,7 +8,7 @@ import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
-import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
+import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, evaluateDailyBonusObjective, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
 import { getScrapRunBonuses, consumeScrapPacks } from './scrapExchange.js';
 
 class App {
@@ -141,6 +141,7 @@ class App {
       role: cleanRole,
       dailyDate: dailyKey,
       dailyCondition: daily?.zombieCondition || null,
+      dailyBonusObjective: daily?.bonusObjective || null,
       startingScrap,
       scrapBonuses,
       loadout: { items: cleanItems },
@@ -230,6 +231,16 @@ class App {
       const completed = !!evaluation.completed || alreadyCompleted;
       dailyBonusXp = evaluation.completed && !alreadyCompleted ? challenge.rewardXp : 0;
       const summary = dailyResultSummary(result);
+      const bonusObjective = evaluateDailyBonusObjective(challenge.bonusObjective, result, !!evaluation.completed);
+      const prevBonusCompleted = !!(prev.bonusObjective && prev.bonusObjective.completed);
+      const bonusCompleted = !!(bonusObjective && bonusObjective.completed);
+      const bonusClaimedNow = bonusCompleted && !prevBonusCompleted;
+      const bonusRewardXp = bonusClaimedNow ? bonusObjective.rewardXp ?? 100 : 0;
+      const bonusRewardScrap = bonusClaimedNow ? bonusObjective.rewardScrap ?? 5 : 0;
+      const finalBonusObjective = bonusObjective
+        ? { ...bonusObjective, completed: bonusCompleted || prevBonusCompleted }
+        : prev.bonusObjective || null;
+      if (bonusRewardScrap > 0) profile.scrap = Math.max(0, Math.floor(Number(profile.scrap) || 0)) + bonusRewardScrap;
       profile.daily.days[result.dailyDate] = {
         ...prev,
         attempted: true,
@@ -238,6 +249,8 @@ class App {
         finishedAt: Date.now(),
         result: summary,
         best: summary,
+        bonusObjective: finalBonusObjective,
+        bonusObjectiveCompleted: !!(finalBonusObjective && finalBonusObjective.completed),
       };
       const rewardTrack = syncDailyRewardTrack(profile, result.dailyDate);
       const weeklyCrates = syncDailyWeeklyCrates(profile, result.dailyDate);
@@ -286,13 +299,20 @@ class App {
         weeklyCrateXp,
         weekly: { weekStart: weeklyCrates.weekStart, completed: weeklyCrates.completed, claimed: { ...weeklyCrates.claimed } },
         medals: dailyMedals,
+        bonusObjective: finalBonusObjective,
+        bonusObjectiveRewardXp: bonusRewardXp,
+        bonusObjectiveRewardScrap: bonusRewardScrap,
         rewardTrack: { progress: rewardTrack.progress, cycleStart: rewardTrack.cycleStart, claimed: { ...rewardTrack.claimed } },
       };
     }
     const perkFx = getPerkEffects(profile);
     if (perkFx.xpMul !== 1) result.xp = Math.round(result.xp * perkFx.xpMul);
     result.daily = dailyInfo;
-    result.xp += dailyBonusXp + (dailyInfo?.streakRewardXp || 0) + (dailyInfo?.weeklyCrateXp || 0);
+    result.xp +=
+      dailyBonusXp +
+      (dailyInfo?.streakRewardXp || 0) +
+      (dailyInfo?.weeklyCrateXp || 0) +
+      (dailyInfo?.bonusObjectiveRewardXp || 0);
     const xpInfo = addXP(profile, result.xp);
     profile.runs = (profile.runs || 0) + 1;
     if (result.victory) profile.wins = (profile.wins || 0) + 1;
