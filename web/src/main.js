@@ -284,6 +284,7 @@ class App {
       if (dailyMedals.length) {
         result.medals = Array.isArray(result.medals) ? result.medals : [];
         result.medals.push(...dailyMedals);
+        profile.daily.days[result.dailyDate].medals = dailyMedals.map((m) => m.id);
       }
       dailyInfo = {
         dateKey: result.dailyDate,

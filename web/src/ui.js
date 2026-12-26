@@ -66,6 +66,7 @@ import {
   dailyDateParts,
   formatDailyLongDate,
   formatDailyShortDate,
+  shiftDateKey,
   lastNDateKeys,
   computeDailyStreak,
   syncDailyStreak,
@@ -77,6 +78,8 @@ import {
   syncDailyRewardTrack,
   applyDailyStreakRewards,
   DAILY_WEEKLY_CRATES,
+  dailyWeekStartKey,
+  DAILY_MEDAL_ORDER,
   nextDailyWeeklyCrate,
   syncDailyWeeklyCrates,
   awardDailyMedals,
@@ -509,6 +512,9 @@ export class UI {
     this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
     this.scrapExchangeFeedback = null;
     this.scrapPackFeedback = null;
+    this.dailyCalendarYear = null;
+    this.dailyCalendarMonth = null;
+    this.dailyCalendarSelected = null;
     this.squadRows = [];
     this.shopToastTimer = null;
     this.bannerTimer = null;
@@ -545,6 +551,7 @@ export class UI {
     this.initStats();
     this.initMilestones();
     this.initDaily();
+    this.initDailyCalendar();
     this.initScrapExchange();
     this.initProfilePerks();
     this.initTraining();
@@ -1686,6 +1693,13 @@ export class UI {
         if (e.code === 'Escape') {
           e.preventDefault();
           this.closeDaily();
+        }
+        return;
+      }
+      if (this.currentScreen === 'daily-calendar') {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeDailyCalendar();
         }
         return;
       }
@@ -4078,6 +4092,317 @@ export class UI {
       startBtn.innerHTML = 'START CHALLENGE <span class="arrow">→</span>';
       note.textContent = "One attempt only · all modifiers and rewards are fixed for today's seed.";
     }
+  }
+
+  // ================= Daily Challenge Calendar =================
+  initDailyCalendar() {
+    $id('daily-calendar-btn').addEventListener('click', () => {
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.openDailyCalendar();
+    });
+    $id('daily-calendar-back').addEventListener('click', () => this.closeDailyCalendar());
+    $id('daily-calendar-prev').addEventListener('click', () => this.shiftDailyCalendarMonth(-1));
+    $id('daily-calendar-next').addEventListener('click', () => this.shiftDailyCalendarMonth(1));
+    $id('daily-calendar-today').addEventListener('click', () => this.goDailyCalendarToday());
+    $id('daily-calendar-grid').addEventListener('click', (e) => {
+      const cell = e.target.closest('[data-date]');
+      if (!cell) return;
+      this.selectDailyCalendarDay(cell.dataset.date);
+    });
+    $id('daily-calendar-detail').addEventListener('click', (e) => {
+      if (e.target.closest('[data-calendar-close]')) this.closeDailyCalendarDetail();
+    });
+  }
+
+  openDailyCalendar() {
+    const parts = todayKey().split('-').map(Number);
+    this.dailyCalendarYear = parts[0];
+    this.dailyCalendarMonth = parts[1];
+    this.dailyCalendarSelected = null;
+    this.renderDailyCalendar();
+    this.showScreen('daily-calendar');
+    const el = $id('screen-daily-calendar');
+    if (el) el.scrollTop = 0;
+  }
+
+  closeDailyCalendar() {
+    this.app.audio.uiClick();
+    this.renderDaily();
+    this.showScreen('daily');
+    const el = $id('screen-daily');
+    if (el) el.scrollTop = 0;
+  }
+
+  shiftDailyCalendarMonth(delta) {
+    if (!this.dailyCalendarYear || !this.dailyCalendarMonth) {
+      const parts = todayKey().split('-').map(Number);
+      this.dailyCalendarYear = parts[0];
+      this.dailyCalendarMonth = parts[1];
+    }
+    const d = new Date(this.dailyCalendarYear, this.dailyCalendarMonth - 1 + delta, 1);
+    this.dailyCalendarYear = d.getFullYear();
+    this.dailyCalendarMonth = d.getMonth() + 1;
+    this.dailyCalendarSelected = null;
+    this.app.audio.uiClick();
+    this.renderDailyCalendar();
+    const el = $id('screen-daily-calendar');
+    if (el) el.scrollTop = 0;
+  }
+
+  goDailyCalendarToday() {
+    const parts = todayKey().split('-').map(Number);
+    this.dailyCalendarYear = parts[0];
+    this.dailyCalendarMonth = parts[1];
+    this.dailyCalendarSelected = null;
+    this.app.audio.uiClick();
+    this.renderDailyCalendar();
+    const el = $id('screen-daily-calendar');
+    if (el) el.scrollTop = 0;
+  }
+
+  selectDailyCalendarDay(key) {
+    if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
+    this.dailyCalendarSelected = key;
+    this.app.audio.uiClick();
+    this.renderDailyCalendar();
+  }
+
+  closeDailyCalendarDetail() {
+    this.dailyCalendarSelected = null;
+    this.app.audio.uiClick();
+    this.renderDailyCalendar();
+  }
+
+  dailyCalendarDayState(key, today, daily) {
+    const days = daily?.days || {};
+    const frozen = daily?.frozenDays || {};
+    const rec = days[key] || null;
+    const isFuture = key > today;
+    const isToday = key === today;
+    const isFrozen = !!frozen[key];
+    let state = 'missed';
+    if (isFuture) state = 'locked';
+    else if (isToday) state = 'today';
+    else if (rec?.completed) state = 'completed';
+    else if (isFrozen) state = 'frozen';
+    else if (rec?.attempted) state = 'attempted';
+    return { key, rec, isFuture, isToday, isFrozen, state };
+  }
+
+  dailyCalendarStateLabel(state) {
+    return (
+      {
+        completed: 'Completed',
+        attempted: 'Attempted',
+        missed: 'Missed',
+        frozen: 'Frozen',
+        today: 'Today',
+        locked: 'Locked',
+      }[state] || state
+    );
+  }
+
+  buildDailyCalendarMarkers(daily) {
+    const markers = {};
+    const add = (key, marker) => {
+      if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return;
+      markers[key] = markers[key] || [];
+      if (!markers[key].some((m) => m.type === marker.type && m.id === marker.id)) markers[key].push(marker);
+    };
+    const days = daily?.days && typeof daily.days === 'object' ? daily.days : {};
+    const completedKeys = Object.keys(days)
+      .filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key) && days[key]?.completed)
+      .sort();
+    const weeklyCounts = new Map();
+    for (const key of completedKeys) {
+      const weekStart = dailyWeekStartKey(key);
+      const list = weeklyCounts.get(weekStart) || [];
+      list.push(key);
+      weeklyCounts.set(weekStart, list);
+      if (list.length === 3) {
+        const crate = DAILY_WEEKLY_CRATES.find((c) => c.threshold === 3);
+        add(key, { type: 'crate', id: 'crate3', threshold: 3, name: crate?.name || 'Weekly Bonus Crate' });
+      } else if (list.length === 5) {
+        const crate = DAILY_WEEKLY_CRATES.find((c) => c.threshold === 5);
+        add(key, { type: 'crate', id: 'crate5', threshold: 5, name: crate?.name || 'Grand Weekly Crate' });
+      }
+    }
+    const weekly = daily?.weeklyCrates && typeof daily.weeklyCrates === 'object' ? daily.weeklyCrates : null;
+    if (weekly?.claimed && typeof weekly.claimed === 'object') {
+      for (const threshold of [3, 5]) {
+        const key = weekly.claimed[String(threshold)];
+        if (typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+          const crate = DAILY_WEEKLY_CRATES.find((c) => c.threshold === threshold);
+          add(key, { type: 'crate', id: `crate${threshold}`, threshold, name: crate?.name || 'Weekly Crate' });
+        }
+      }
+    }
+    const dailyMedalSet = new Set(Array.isArray(DAILY_MEDAL_ORDER) ? DAILY_MEDAL_ORDER : []);
+    for (const [key, rec] of Object.entries(days)) {
+      if (!rec || !Array.isArray(rec.medals)) continue;
+      for (const id of rec.medals) {
+        if (typeof id === 'string' && dailyMedalSet.has(id) && MEDALS[id]) {
+          add(key, { type: 'medal', id, name: MEDALS[id].name });
+        }
+      }
+    }
+    const ownedMedals = this.profile.medals && typeof this.profile.medals === 'object' ? this.profile.medals : {};
+    if (completedKeys.length && (ownedMedals.first_seed || ownedMedals.three_day_run || ownedMedals.full_cycle || ownedMedals.streak_keeper)) {
+      const frozen = daily?.frozenDays && typeof daily.frozenDays === 'object' ? daily.frozenDays : {};
+      const endKey = completedKeys[completedKeys.length - 1];
+      let cursor = completedKeys[0];
+      let chain = 0;
+      for (let i = 0; i < 3700 && cursor <= endKey; i++) {
+        if (days[cursor]?.completed) {
+          chain++;
+          if (chain === 1 && ownedMedals.first_seed) add(cursor, { type: 'medal', id: 'first_seed', name: MEDALS.first_seed?.name || 'First Seed' });
+          if (chain === 3 && ownedMedals.three_day_run) add(cursor, { type: 'medal', id: 'three_day_run', name: MEDALS.three_day_run?.name || 'Three-Day Run' });
+          if (chain === 7 && ownedMedals.full_cycle) add(cursor, { type: 'medal', id: 'full_cycle', name: MEDALS.full_cycle?.name || 'Full Cycle' });
+          if (chain === 14 && ownedMedals.streak_keeper) add(cursor, { type: 'medal', id: 'streak_keeper', name: MEDALS.streak_keeper?.name || 'Streak Keeper' });
+        } else if (!frozen[cursor]) {
+          chain = 0;
+        }
+        cursor = shiftDateKey(cursor, 1);
+      }
+    }
+    return markers;
+  }
+
+  renderDailyCalendar() {
+    const today = todayKey();
+    this.syncDailyStreakTrack(today);
+    const daily = this.profile.daily || { days: {}, frozenDays: {} };
+    const todayParts = today.split('-').map(Number);
+    if (!Number.isFinite(this.dailyCalendarYear)) this.dailyCalendarYear = todayParts[0];
+    if (!Number.isFinite(this.dailyCalendarMonth) || this.dailyCalendarMonth < 1 || this.dailyCalendarMonth > 12) {
+      this.dailyCalendarMonth = todayParts[1];
+    }
+    const year = this.dailyCalendarYear;
+    const month = this.dailyCalendarMonth;
+    const pad = (n) => String(n).padStart(2, '0');
+    const monthKey = `${year}-${pad(month)}-01`;
+    $id('daily-calendar-month').textContent = `${dailyDateParts(monthKey).monthLong} ${year}`;
+    const isCurrentMonth = year === todayParts[0] && month === todayParts[1];
+    const todayBtn = $id('daily-calendar-today');
+    if (todayBtn) todayBtn.classList.toggle('is-current', isCurrentMonth);
+    const markers = this.buildDailyCalendarMarkers(daily);
+    const firstWeekday = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push('<div class="cal-cell blank" aria-hidden="true"></div>');
+    for (let day = 1; day <= daysInMonth; day++) {
+      const key = `${year}-${pad(month)}-${pad(day)}`;
+      const info = this.dailyCalendarDayState(key, today, daily);
+      const { rec, isFuture, isToday, isFrozen, state } = info;
+      const stateLabel = this.dailyCalendarStateLabel(state);
+      let stamp = '—';
+      let stampLabel = stateLabel;
+      if (isFuture) {
+        stamp = this.lockSvg();
+      } else if (state === 'completed') {
+        stamp = '✓';
+      } else if (state === 'attempted') {
+        stamp = '✕';
+      } else if (state === 'frozen') {
+        stamp = '❄';
+      } else if (state === 'today') {
+        stamp = rec?.completed ? '✓' : rec?.attempted ? '✕' : 'TODAY';
+        stampLabel = rec?.completed ? 'Today — Completed' : rec?.attempted ? 'Today — Attempted' : 'Today';
+      }
+      const cellMarkerList = isFuture ? [] : markers[key] || [];
+      const markersHtml = cellMarkerList
+        .map((m) =>
+          m.type === 'crate'
+            ? `<span class="cal-marker crate" data-marker="crate" data-crate-threshold="${m.threshold}" title="${esc(`${m.name} — ${m.threshold} completions`)}">${iconSvg('gift')}</span>`
+            : `<span class="cal-marker medal" data-marker="medal" data-medal-id="${esc(m.id)}" title="${esc(m.name)}">${this.medalRibbonSvg()}</span>`
+        )
+        .join('');
+      const cls = [
+        'cal-day',
+        'cal-cell',
+        `state-${state}`,
+        isToday ? 'today' : '',
+        isFuture ? 'locked' : '',
+        isFrozen ? 'frozen' : '',
+        key === this.dailyCalendarSelected ? 'selected' : '',
+        rec?.completed ? 'result-completed' : rec?.attempted ? 'result-attempted' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const title = `${formatDailyShortDate(key)} — ${stampLabel}${cellMarkerList.length ? ` · ${cellMarkerList.map((m) => m.name).join(', ')}` : ''}`;
+      cells.push(`<button type="button" class="${cls}" data-date="${key}" data-state="${state}" data-locked="${isFuture ? 'true' : 'false'}" ${key === this.dailyCalendarSelected ? 'aria-selected="true"' : ''} aria-label="${esc(title)}" title="${esc(title)}">
+        <span class="cal-day-num">${day}</span>
+        <span class="cal-day-stamp" aria-hidden="true">${stamp}</span>
+        <span class="cal-day-markers">${markersHtml}</span>
+      </button>`);
+    }
+    const trailing = (7 - ((firstWeekday + daysInMonth) % 7)) % 7;
+    for (let i = 0; i < trailing; i++) cells.push('<div class="cal-cell blank" aria-hidden="true"></div>');
+    $id('daily-calendar-grid').innerHTML = cells.join('');
+    const detail = $id('daily-calendar-detail');
+    if (!detail) return;
+    const selectedKey = this.dailyCalendarSelected;
+    if (!selectedKey || !/^\d{4}-\d{2}-\d{2}$/.test(selectedKey) || selectedKey.slice(0, 7) !== `${year}-${pad(month)}`) {
+      detail.classList.remove('open');
+      detail.innerHTML = `<div class="section-label">DAY DETAILS</div><p class="cal-detail-empty">Select a day to view its seeded challenge and recorded result.</p>`;
+      return;
+    }
+    detail.classList.add('open');
+    const info = this.dailyCalendarDayState(selectedKey, today, daily);
+    const stateLabel = this.dailyCalendarStateLabel(info.state);
+    const head = `<div class="cal-detail-head">
+        <div class="cal-detail-title-wrap">
+          <div class="section-label">SELECTED DAY</div>
+          <div class="cal-detail-title">${esc(formatDailyLongDate(selectedKey))}</div>
+          <span class="cal-detail-badge state-${info.state}">${esc(stateLabel)}</span>
+        </div>
+        <button class="cal-detail-close" data-calendar-close type="button" aria-label="Close day details">✕</button>
+      </div>`;
+    if (info.isFuture) {
+      detail.innerHTML = `${head}
+        <p class="cal-detail-locked">Locked — this daily challenge unlocks on ${esc(formatDailyLongDate(selectedKey))}.</p>`;
+      return;
+    }
+    const challenge = getDailyChallenge(selectedKey);
+    const bonusDef = challenge.bonusObjective || null;
+    const bonusRec = this.dailyBonusRecordInfo(challenge, info.rec);
+    let resultHtml;
+    if (info.state === 'frozen' && !info.rec) {
+      resultHtml = `<div class="cal-detail-result frozen">
+          <div class="section-label">RECORDED RESULT</div>
+          <div class="cal-detail-result-main">Frozen day — bridged by a streak freeze token.</div>
+        </div>`;
+    } else if (info.rec) {
+      const rec = info.rec;
+      const resultLabel = rec.result ? dailyResultLabel(challenge, rec) : 'Attempt recorded';
+      const outcome = rec.completed ? 'Completed' : 'Attempted — not completed';
+      const rewardText = rec.completed ? `Daily reward: +${rec.rewardXp || challenge.rewardXp} XP` : 'Daily reward: missed';
+      resultHtml = `<div class="cal-detail-result ${rec.completed ? 'done' : 'failed'}">
+          <div class="section-label">RECORDED RESULT</div>
+          <div class="cal-detail-result-main">${esc(resultLabel)}</div>
+          <div class="cal-detail-result-sub">${esc(outcome)} · ${esc(rewardText)}</div>
+          ${bonusDef && bonusRec ? `<div class="cal-detail-result-sub">Bonus objective: ${esc(bonusDef.name)} — ${bonusRec.completed ? '✓ Completed' : '✕ Missed'}</div>` : ''}
+        </div>`;
+    } else {
+      resultHtml = `<div class="cal-detail-result none">
+          <div class="section-label">RECORDED RESULT</div>
+          <div class="cal-detail-result-main">${info.isToday ? "No attempt yet — today's challenge is still available." : 'No attempt recorded — missed day.'}</div>
+        </div>`;
+    }
+    detail.innerHTML = `${head}
+      <div class="cal-detail-map">${esc(challenge.mapName)}</div>
+      <div class="cal-detail-map-sub">${esc(challenge.mapSubtitle)} — ${esc(challenge.mapBlurb)}</div>
+      <div class="cal-detail-grid">
+        <div><small>Difficulty</small><b>${esc(challenge.difficultyName)}</b></div>
+        <div><small>Mode</small><b>${esc(challenge.modeName)}</b></div>
+        <div><small>Reward</small><b>+${challenge.rewardXp} XP</b></div>
+        <div><small>Condition</small><b>${esc(challenge.conditionLabel)}</b></div>
+      </div>
+      <div class="cal-detail-line"><span>Objective</span><b>${esc(challenge.objective)}</b></div>
+      <div class="cal-detail-line"><span>${challenge.mode === 'zombie' ? 'Starting condition' : 'Run condition'}</span><b>${esc(challenge.conditionDesc)}</b></div>
+      ${bonusDef ? `<div class="cal-detail-line"><span>Bonus objective</span><b>${esc(bonusDef.name)} — ${esc(bonusDef.desc)}${bonusRec ? ` · ${bonusRec.completed ? '✓ Completed' : '✕ Missed'}` : ''}</b></div>` : ''}
+      ${resultHtml}`;
   }
 
   // ================= Scrap Exchange =================

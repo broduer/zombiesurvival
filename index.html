@@ -414,7 +414,7 @@
             <li><b>Bounties:</b> every run offers three optional contracts — drawn from a pool of objectives in Survivor and Endless, or tailored to infections, survivor damage and evolutions in Zombie mode. Track them in the Bounties HUD checklist; completed contracts pay bonus points and scrap. Bounty progress begins when wave 1 starts.</li>
             <li><b>Challenge mutators:</b> optional solo Survivor and Endless modifiers on the deployment screen — Blackout (lights fail on waves 2, 4 and 6), Glass Cannon (double damage dealt and taken), Berserk Horde (faster zombies and more points), Scarce Supplies (half the scrap and pickups), Hardcore (downed squadmates stay down and your death ends the run immediately) and Blitz (waves are 25% shorter, zombies spawn faster and points earned are increased by 50%). Each active mutator adds +25% run XP, shows as a HUD chip, and mutator wins are tracked per map in Records.</li>
             <li><b>Survivor roles:</b> pick a solo Survivor or Endless role before deploying — Assault (+25% weapon damage, extra starting ammo), Engineer (stronger boards, faster repairs, cheaper turrets, extra boards and turret kit), Medic (stronger heals, squad regeneration, extra medical charge) or Scout (+15% speed, shorter dash cooldown, extra ration). Your active role shows beside the squad HUD and on the result screen, and never changes Zombie mode or overwrites your unlocks.</li>
-            <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completing consecutive days advances a seven-day streak reward track with automatic rewards at day 3 (+150 XP and +10 scrap), day 5 (+1 bonus perk point) and day 7 (+400 XP and +25 scrap); claimed nodes and cycle progress are saved in your profile and the track resets when a day is missed. Each completed seven-day cycle awards a streak freeze token, which is spent automatically to bridge one missed day or failed daily attempt so the next completion resumes your previous streak and reward track progress; the remaining token count and explanation appear on the Daily board track and in the Records summary. Banked scrap can be spent in the Scrap Exchange or carried into your next Survivor run. Weekly crates track daily completions from Monday to Sunday: three completions award +200 XP and +15 scrap, and five completions award +300 XP and +1 bonus perk point, with automatic claims, a weekly progress row, and the next crate shown on the Daily card and Records summary. Four Daily Challenge medals are awarded automatically and shown in the Medal Cabinet: First Seed (one daily completion), Three-Day Run (three-day streak), Full Cycle (seven-day reward cycle) and Streak Keeper (fourteen-day best streak). Each daily seed also includes a deterministic optional bonus objective shown on the Daily Challenge card; progress tracks live in the daily run HUD, and completing it awards +100 XP and +5 scrap, with the completed or missed result recorded on the result card and in the past-seven-days history. Completed days are stamped gold and today's result appears in the Records summary.</li>
+            <li><b>Daily Challenge:</b> a new daily seed is fixed for every player each calendar day — map, difficulty, mode, active mutator or starting condition, and an XP reward. Open it from the title screen, check the seven-day strip and history, and use your single daily attempt to earn the reward and build a streak. Completing consecutive days advances a seven-day streak reward track with automatic rewards at day 3 (+150 XP and +10 scrap), day 5 (+1 bonus perk point) and day 7 (+400 XP and +25 scrap); claimed nodes and cycle progress are saved in your profile and the track resets when a day is missed. Each completed seven-day cycle awards a streak freeze token, which is spent automatically to bridge one missed day or failed daily attempt so the next completion resumes your previous streak and reward track progress; the remaining token count and explanation appear on the Daily board track and in the Records summary. Banked scrap can be spent in the Scrap Exchange or carried into your next Survivor run. Weekly crates track daily completions from Monday to Sunday: three completions award +200 XP and +15 scrap, and five completions award +300 XP and +1 bonus perk point, with automatic claims, a weekly progress row, and the next crate shown on the Daily card and Records summary. Four Daily Challenge medals are awarded automatically and shown in the Medal Cabinet: First Seed (one daily completion), Three-Day Run (three-day streak), Full Cycle (seven-day reward cycle) and Streak Keeper (fourteen-day best streak). Each daily seed also includes a deterministic optional bonus objective shown on the Daily Challenge card; progress tracks live in the daily run HUD, and completing it awards +100 XP and +5 scrap, with the completed or missed result recorded on the result card and in the past-seven-days history. Completed days are stamped gold and today's result appears in the Records summary. A CALENDAR button on the Daily board opens a full-screen charcoal-and-gold monthly Challenge Calendar: a Monday-first grid marks each day as completed, attempted, missed, frozen, today or locked, highlights weekly crate rewards and earned daily medals, and lets you step through previous months or jump back to today. Selecting a day shows its seeded challenge details and recorded result, while future days stay locked.</li>
             <li><b>Scrap Exchange:</b> open SCRAP EXCHANGE from the title screen or the Daily board to spend persistent banked scrap on permanent pre-run supply upgrades for Survivor, Endless and Daily runs — an extra starting board, an extra medical charge, an extra grenade and a one-time shop discount voucher. Each upgrade is a single purchase saved in your profile and applies automatically at run start; owned upgrades show as OWNED on the exchange cards, and purchases or insufficient scrap are confirmed in the detail panel. The Arsenal Voucher applies 25% off your first shop purchase each run and shows the discount on shop prices and messages. A second section sells repeatable one-run supply packs — Field Dressing (+1 medical charge), Board Bundle (+3 boards), Frag Pack (+1 grenade) and Ammo Tin (full ammo reserves) — each stackable up to three, saved in the profile, and consumed automatically at the start of your next Survivor, Endless or Daily run.</li>
             <li><b>Profile perks:</b> open PROFILE PERKS from the title screen to spend one perk point earned per profile level on permanent passive nodes across three branches — Survival (max health, damage resistance), Combat (weapon damage, reload speed) and Scavenging (starting points, scrap gain, XP gain). Each node has multiple ranks and later nodes unlock through prerequisites; active perks apply to Survivor, Endless, Zombie and Daily runs without changing loadout unlocks.</li>
             <li><b>Weather variants:</b> each map has a selectable weather on the deployment screen — Clear, Rain, Fog, Ash and Storm — changing the lighting, fog density, rain or ash streaks, wet-floor sheen, lightning flashes and ambient sound. Each variant has a light gameplay effect: Rain masks footsteps, Fog shrinks the lamp radius, Ash slows reloads, and Storm lightning briefly reveals the map while periodic strike warnings mark a flashing ground circle before a lightning bolt hits zombies, survivors and damaged barricades in the zone — preparation warnings keep clear of the player spawn. Your chosen weather is shown on the map card, in the deployment brief and HUD, and remembered per map in your profile for Records and result summaries. In Endless Horde, the weather starts on your deployment choice and then shifts to a new front every three waves with a banner and toast, updating the HUD chip, ambient audio, lighting and effects live.</li>
@@ -639,6 +639,7 @@
           <div class="daily-date" id="daily-date">—</div>
           <div class="daily-head-actions">
             <div class="daily-streak" id="daily-streak"></div>
+            <button id="daily-calendar-btn" class="btn ghost calendar-btn daily-calendar-btn" type="button">CALENDAR</button>
             <button id="daily-scrap-exchange" class="btn ghost scrap-btn daily-scrap-btn" type="button">SCRAP EXCHANGE</button>
           </div>
         </div>
@@ -655,6 +656,44 @@
         <div class="daily-start-wrap">
           <button id="daily-start" class="btn primary big daily-start" type="button">START CHALLENGE →</button>
           <div class="daily-start-note" id="daily-start-note"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Daily Challenge Calendar -->
+    <section id="screen-daily-calendar" class="screen">
+      <header class="screen-head cal-head">
+        <button id="daily-calendar-back" class="btn text back-btn" type="button">← BACK</button>
+        <div class="cal-title-wrap">
+          <div class="kicker">DAILY CHALLENGE ARCHIVE</div>
+          <h2>Challenge Calendar</h2>
+        </div>
+        <div class="cal-nav" aria-label="Calendar month navigation">
+          <button id="daily-calendar-prev" class="icon-btn cal-nav-btn" type="button" aria-label="Previous month">‹</button>
+          <div id="daily-calendar-month" class="cal-month-title">—</div>
+          <button id="daily-calendar-next" class="icon-btn cal-nav-btn" type="button" aria-label="Next month">›</button>
+          <button id="daily-calendar-today" class="btn tiny ghost cal-today-btn" type="button">TODAY</button>
+        </div>
+      </header>
+      <div class="calendar-wrap">
+        <div class="cal-legend" aria-label="Calendar day states and markers">
+          <span class="cal-legend-item"><span class="cal-swatch state-completed"></span>Completed</span>
+          <span class="cal-legend-item"><span class="cal-swatch state-attempted"></span>Attempted</span>
+          <span class="cal-legend-item"><span class="cal-swatch state-missed"></span>Missed</span>
+          <span class="cal-legend-item"><span class="cal-swatch state-frozen"></span>Frozen</span>
+          <span class="cal-legend-item"><span class="cal-swatch state-today"></span>Today</span>
+          <span class="cal-legend-item"><span class="cal-swatch state-locked"></span>Locked</span>
+          <span class="cal-legend-item"><span class="cal-legend-icon crate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v4h-1v9H4v-9H3zm8 0v13h2V8zM7 4a2.5 2.5 0 0 1 4.2-1.8L12 3l.8-.8A2.5 2.5 0 1 1 17 5v3h-2V5a.5.5 0 0 0-1-.8L12 6l-2-1.8A.5.5 0 0 0 9 5v3H7z"/></svg></span>Weekly crate</span>
+          <span class="cal-legend-item"><span class="cal-legend-icon medal"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="ribbon-tail" d="M15 4h8l4 14-8 10-5-14zM33 4h-8l-4 14 8 10 5-14z"/><circle class="ribbon-medal" cx="24" cy="30" r="11"/><circle class="ribbon-inner" cx="24" cy="30" r="7"/></svg></span>Daily medal</span>
+        </div>
+        <div class="cal-layout">
+          <div class="cal-main hud-card">
+            <div class="cal-weekdays" aria-hidden="true">
+              <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+            </div>
+            <div id="daily-calendar-grid" class="cal-grid" role="grid" aria-label="Monthly Daily Challenge calendar"></div>
+          </div>
+          <aside id="daily-calendar-detail" class="cal-detail hud-card" aria-live="polite"></aside>
         </div>
       </div>
     </section>
