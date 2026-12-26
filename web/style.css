@@ -2811,6 +2811,24 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
 .scrap-pack-buy { padding: 7px 16px; font-size: 10.5px; letter-spacing: 0.1em; }
 .scrap-pack-card.cant .scrap-pack-buy { opacity: 0.75; }
 .scrap-pack-feedback:empty { display: none; }
+.scrap-token-section { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.scrap-token-offer { display: block; }
+.scrap-token-card { padding: 13px 14px; border: 1px solid rgba(160, 215, 250, 0.35); border-radius: 6px; background: linear-gradient(180deg, rgba(160, 215, 250, 0.07), rgba(255, 255, 255, 0.025)); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 18px; align-items: center; max-width: 760px; min-width: 0; }
+.scrap-token-card.purchased { border-color: rgba(79, 191, 126, 0.45); background: linear-gradient(180deg, rgba(79, 191, 126, 0.09), rgba(255, 255, 255, 0.025)); }
+.scrap-token-card.cant { border-color: rgba(226, 67, 56, 0.32); }
+.scrap-token-icon { border-color: rgba(160, 215, 250, 0.5); color: #bfe4ff; background: rgba(160, 215, 250, 0.1); }
+.scrap-token-card.purchased .scrap-token-icon { border-color: rgba(79, 191, 126, 0.45); color: var(--green); background: rgba(79, 191, 126, 0.08); }
+.scrap-token-desc { font-size: 10px; line-height: 1.45; color: var(--muted); margin: 8px 0 0; }
+.scrap-token-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+.scrap-token-stat { padding: 6px 9px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.03); min-width: 112px; }
+.scrap-token-stat small { display: block; font-size: 7.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); margin-bottom: 3px; }
+.scrap-token-stat b { display: block; font-size: 11px; color: #ffe1a0; }
+.scrap-token-stat .scrap-token-count { font-family: var(--display); font-size: 20px; line-height: 1; font-weight: 400; }
+.scrap-token-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.scrap-token-buy { padding: 8px 18px; font-size: 10.5px; letter-spacing: 0.1em; }
+.scrap-token-card.cant .scrap-token-buy { opacity: 0.75; }
+.scrap-token-bought { white-space: normal; text-align: center; }
+.scrap-token-feedback:empty { display: none; }
 
 @media (max-width: 980px) {
   .scrap-packs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2836,6 +2854,9 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
   .scrap-detail-hint { display: none; }
   .scrap-packs-grid { grid-template-columns: 1fr; }
   .scrap-pack-card { padding: 10px 11px; }
+  .scrap-token-card { grid-template-columns: 1fr; max-width: none; }
+  .scrap-token-icon { width: 36px; height: 36px; }
+  .scrap-token-side { flex-direction: row; align-items: center; justify-content: space-between; }
 }
 
 /* ============ Profile Perk Tree ============ */

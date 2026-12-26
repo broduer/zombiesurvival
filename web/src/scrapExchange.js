@@ -75,6 +75,15 @@ export const SCRAP_EXCHANGE_BY_ID = Object.fromEntries(SCRAP_EXCHANGE_UPGRADES.m
 export const SCRAP_EXCHANGE_PACK_ORDER = SCRAP_EXCHANGE_PACKS.map((p) => p.id);
 export const SCRAP_EXCHANGE_PACK_BY_ID = Object.fromEntries(SCRAP_EXCHANGE_PACKS.map((p) => [p.id, p]));
 export const SCRAP_PACK_STOCK_CAP = 3;
+export const SCRAP_FREEZE_TOKEN_PRICE = 30;
+export const SCRAP_FREEZE_TOKEN_OFFER = {
+  id: 'freeze_token',
+  name: 'Streak Freeze Token',
+  icon: 'snowflake',
+  price: SCRAP_FREEZE_TOKEN_PRICE,
+  short: 'One token · limit 1 per calendar week',
+  desc: 'Spend 30 banked scrap for one streak freeze token. A token is spent automatically to bridge a missed daily challenge day or failed attempt, keeping your streak and reward track progress.',
+};
 
 export function defaultScrapExchange() {
   return { owned: {}, packs: {} };
@@ -172,4 +181,41 @@ export function consumeScrapPacks(profile) {
     profile.scrapExchange = { owned: state.owned, packs: {} };
   }
   return bonuses;
+}
+
+export function getFreezeTokenOfferState(profile, weekStart) {
+  const daily = profile?.daily && typeof profile.daily === 'object' ? profile.daily : {};
+  const tokens = Math.max(0, Math.floor(Number(daily.freezeTokens) || 0));
+  const purchasedWeek = typeof daily.freezeTokenPurchaseWeek === 'string' ? daily.freezeTokenPurchaseWeek : null;
+  const purchased = !!weekStart && purchasedWeek === weekStart;
+  return {
+    offer: SCRAP_FREEZE_TOKEN_OFFER,
+    price: SCRAP_FREEZE_TOKEN_PRICE,
+    tokens,
+    weekStart: weekStart || null,
+    purchasedWeek,
+    purchased,
+  };
+}
+
+export function buyScrapFreezeToken(profile, weekStart) {
+  if (!profile) return { ok: false, reason: 'unknown' };
+  const offer = SCRAP_FREEZE_TOKEN_OFFER;
+  const daily = profile.daily && typeof profile.daily === 'object' ? profile.daily : (profile.daily = { days: {}, streak: 0, bestStreak: 0 });
+  const tokens = Math.max(0, Math.floor(Number(daily.freezeTokens) || 0));
+  const balance = Math.max(0, Math.floor(Number(profile.scrap) || 0));
+  if (!weekStart) {
+    return { ok: false, reason: 'week', offer, tokens, balance };
+  }
+  if (typeof daily.freezeTokenPurchaseWeek === 'string' && daily.freezeTokenPurchaseWeek === weekStart) {
+    return { ok: false, reason: 'weekly', offer, tokens, balance, weekStart, purchasedWeek: daily.freezeTokenPurchaseWeek };
+  }
+  if (balance < offer.price) {
+    return { ok: false, reason: 'scrap', offer, tokens, balance, shortfall: offer.price - balance, weekStart };
+  }
+  profile.scrap = balance - offer.price;
+  daily.freezeTokens = tokens + 1;
+  daily.freezeTokenPurchaseWeek = weekStart;
+  profile.daily = daily;
+  return { ok: true, offer, tokens: daily.freezeTokens, balance: profile.scrap, weekStart };
 }

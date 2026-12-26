@@ -93,10 +93,14 @@ import {
   SCRAP_EXCHANGE_ORDER,
   SCRAP_EXCHANGE_PACKS,
   SCRAP_PACK_STOCK_CAP,
+  SCRAP_FREEZE_TOKEN_OFFER,
+  SCRAP_FREEZE_TOKEN_PRICE,
   buyScrapUpgrade,
   buyScrapPack,
+  buyScrapFreezeToken,
   getOwnedScrapUpgrades,
   getScrapPackStock,
+  getFreezeTokenOfferState,
 } from './scrapExchange.js';
 import {
   $id,
@@ -253,6 +257,8 @@ function iconSvg(name) {
       return base + '<path fill-rule="evenodd" d="M3 5h18v4.2a2.8 2.8 0 0 0 0 5.6V19H3v-4.2a2.8 2.8 0 0 0 0-5.6zm5 3v8h2V8zm4 1h6v2h-6zm0 4h4v2h-4z"/></svg>';
     case 'gift':
       return base + '<path d="M3 8h18v4h-1v9H4v-9H3zm8 0v13h2V8zM7 4a2.5 2.5 0 0 1 4.2-1.8L12 3l.8-.8A2.5 2.5 0 1 1 17 5v3h-2V5a.5.5 0 0 0-1-.8L12 6l-2-1.8A.5.5 0 0 0 9 5v3H7z"/></svg>';
+    case 'snowflake':
+      return base + '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M4.2 9.4l3.4-.6-.6-3.4M19.8 14.6l-3.4.6.6 3.4M19.8 9.4l-3.4-.6.6-3.4M4.2 14.6l3.4.6-.6 3.4"/></g></svg>';
     case 'heart':
       return base + '<path d="M12 21s-7-4.6-9.2-8.8C1 8.7 3 5 6.6 5c2 0 3.4 1 4.4 2.4l1 1.4 1-1.4C14 6 15.4 5 17.4 5 21 5 23 8.7 21.2 12.2 19 16.4 12 21 12 21z"/></svg>';
     case 'target':
@@ -519,6 +525,7 @@ export class UI {
     this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
     this.scrapExchangeFeedback = null;
     this.scrapPackFeedback = null;
+    this.scrapTokenFeedback = null;
     this.dailyCalendarYear = null;
     this.dailyCalendarMonth = null;
     this.dailyCalendarSelected = null;
@@ -4489,6 +4496,10 @@ export class UI {
       const buy = e.target.closest('[data-buy-scrap-pack]');
       if (buy) this.buyScrapExchangePack(buy.dataset.buyScrapPack);
     });
+    $id('scrap-token-offer')?.addEventListener('click', (e) => {
+      const buy = e.target.closest('[data-buy-scrap-token]');
+      if (buy) this.buyScrapExchangeToken();
+    });
   }
 
   openScrapExchange(from = 'title') {
@@ -4496,6 +4507,7 @@ export class UI {
     if (!SCRAP_EXCHANGE_BY_ID[this.scrapExchangeSelected]) this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
     this.scrapExchangeFeedback = null;
     this.scrapPackFeedback = null;
+    this.scrapTokenFeedback = null;
     this.renderScrapExchange();
     this.showScreen('scrap-exchange');
     const el = $id('screen-scrap-exchange');
@@ -4583,6 +4595,44 @@ export class UI {
       this.scrapPackFeedback = {
         tone: 'error',
         text: `Not enough scrap — need ${res.shortfall} more for ${res.pack.name} (price ${res.pack.price}, banked ${res.balance}).`,
+      };
+      this.app.audio.deny?.();
+      this.renderScrapExchange();
+      return false;
+    }
+    return false;
+  }
+
+  buyScrapExchangeToken() {
+    const weekStart = dailyWeekStartKey(todayKey());
+    const res = buyScrapFreezeToken(this.profile, weekStart);
+    if (res.ok) {
+      saveProfile(this.profile);
+      this.app.audio.buy?.();
+      this.renderDaily();
+      this.renderRecords();
+      const tokens = getFreezeTokenOfferState(this.profile, weekStart).tokens;
+      const balance = Math.max(0, Math.floor(Number(this.profile.scrap) || 0));
+      this.scrapTokenFeedback = {
+        tone: 'success',
+        text: `Purchased ${res.offer.name} for ${res.offer.price} scrap. Freeze tokens: ${tokens}. Banked scrap: ${balance}.`,
+      };
+      this.renderScrapExchange();
+      return true;
+    }
+    if (res.reason === 'weekly') {
+      this.scrapTokenFeedback = {
+        tone: 'owned',
+        text: `Already purchased this week — only one ${res.offer.name} per calendar week. Freeze tokens: ${res.tokens}.`,
+      };
+      this.app.audio.deny?.();
+      this.renderScrapExchange();
+      return false;
+    }
+    if (res.reason === 'scrap') {
+      this.scrapTokenFeedback = {
+        tone: 'error',
+        text: `Not enough scrap — need ${res.shortfall} more for ${res.offer.name} (price ${res.offer.price}, banked ${res.balance}).`,
       };
       this.app.audio.deny?.();
       this.renderScrapExchange();
@@ -4689,6 +4739,41 @@ export class UI {
       const fb = this.scrapPackFeedback;
       packFeedbackEl.className = `scrap-feedback scrap-pack-feedback${fb ? ` ${fb.tone}` : ''}`;
       packFeedbackEl.textContent = fb ? fb.text : '';
+    }
+    const weekStart = dailyWeekStartKey(todayKey());
+    const tokenState = getFreezeTokenOfferState(p, weekStart);
+    const tokenTokens = tokenState.tokens;
+    const tokenPurchased = tokenState.purchased;
+    const tokenCanAfford = balance >= SCRAP_FREEZE_TOKEN_PRICE;
+    const tokenStateName = tokenPurchased ? 'purchased' : tokenCanAfford ? 'available' : 'short';
+    const tokenOfferEl = $id('scrap-token-offer');
+    if (tokenOfferEl) {
+      tokenOfferEl.innerHTML = `<article id="scrap-token-card" class="scrap-token-card hud-card ${tokenPurchased ? 'purchased' : ''} ${tokenCanAfford ? '' : 'cant'}" data-scrap-token-offer="${esc(SCRAP_FREEZE_TOKEN_OFFER.id)}" data-state="${tokenStateName}" data-purchased="${tokenPurchased ? 'true' : 'false'}" data-week-start="${esc(weekStart)}" data-price="${SCRAP_FREEZE_TOKEN_PRICE}" data-tokens="${tokenTokens}" role="listitem">
+        <div class="scrap-token-main">
+          <div class="scrap-card-head">
+            <span class="scrap-card-icon scrap-token-icon">${iconSvg(SCRAP_FREEZE_TOKEN_OFFER.icon)}</span>
+            <div class="scrap-card-title-wrap">
+              <h3 class="scrap-card-name">${esc(SCRAP_FREEZE_TOKEN_OFFER.name)}</h3>
+              <div class="scrap-card-effect">${esc(SCRAP_FREEZE_TOKEN_OFFER.short)}</div>
+            </div>
+          </div>
+          <p class="scrap-token-desc">${esc(SCRAP_FREEZE_TOKEN_OFFER.desc)}</p>
+          <div class="scrap-token-stats">
+            <div class="scrap-token-stat"><small>Current tokens</small><b class="scrap-token-count">${tokenTokens}</b></div>
+            <div class="scrap-token-stat"><small>Weekly purchase</small><b class="scrap-token-weekly">${tokenPurchased ? 'Purchased this week' : 'Available this week'}</b></div>
+          </div>
+        </div>
+        <div class="scrap-token-side">
+          <span class="scrap-price"><span aria-hidden="true">⚙</span> <b>${SCRAP_FREEZE_TOKEN_PRICE}</b><small>scrap</small></span>
+          ${tokenPurchased ? '<span class="scrap-owned-tag scrap-token-bought">✓ PURCHASED THIS WEEK</span>' : `<button class="btn primary scrap-token-buy" data-buy-scrap-token="${esc(SCRAP_FREEZE_TOKEN_OFFER.id)}" type="button">BUY</button>`}
+        </div>
+      </article>`;
+    }
+    const tokenFeedbackEl = $id('scrap-token-feedback');
+    if (tokenFeedbackEl) {
+      const fb = this.scrapTokenFeedback;
+      tokenFeedbackEl.className = `scrap-feedback scrap-token-feedback${fb ? ` ${fb.tone}` : ''}`;
+      tokenFeedbackEl.textContent = fb ? fb.text : '';
     }
   }
 
