@@ -114,7 +114,7 @@ import {
   normalizeCareer,
   prefersTouch,
 } from './utils.js';
-import { TrainingRange } from './training.js';
+import { TrainingRange, awardTrainingDrillMedals } from './training.js';
 
 function esc(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -5653,6 +5653,8 @@ export class UI {
     const dailyToday = todayKey();
     const dailyChallenge = getDailyChallenge(dailyToday);
     const dailyTrack = this.syncDailyStreakTrack(dailyToday);
+    const newDrillMedals = awardTrainingDrillMedals(this.profile);
+    if (newDrillMedals.length) saveProfile(this.profile);
     const medalIds = Object.keys(MEDALS);
     const counts = p.medals || {};
     const earnedIds = medalIds.filter((id) => (counts[id] || 0) > 0);
@@ -6161,6 +6163,12 @@ export class UI {
     });
   }
 
+  syncTrainingDrillMedals() {
+    const newly = awardTrainingDrillMedals(this.profile);
+    if (newly.length) saveProfile(this.profile);
+    return newly;
+  }
+
   openTraining() {
     this.app.audio.ensure();
     if (!this.training) {
@@ -6173,6 +6181,7 @@ export class UI {
     this.training.setLoadout(this.trainingState, { reset: true });
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.training.setDrillMode(this.trainingTab === 'drills' ? this.trainingDrillId : null);
+    this.syncTrainingDrillMedals();
     this.renderTraining();
     this.showScreen('training');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -6267,12 +6276,18 @@ export class UI {
         if (!def) return '';
         const selected = this.trainingDrillId === id;
         const best = this.trainingDrillBestLabel(def);
+        const medalDef = def.medalId ? MEDALS[def.medalId] : null;
+        const medalEarned = !!(medalDef && ((this.profile.medals && this.profile.medals[def.medalId]) || 0) > 0);
+        const badge = medalEarned
+          ? `<span class="training-drill-medal-badge" data-drill-medal="${esc(def.medalId)}" title="${esc(`${medalDef.name} medal earned`)}" aria-label="${esc(`${medalDef.name} medal earned`)}">${this.medalRibbonSvg()}<span>Medal</span></span>`
+          : '';
         return `<button class="training-card training-drill-card${selected ? ' selected' : ''}" data-training-kind="drill" data-training-id="${esc(id)}" type="button" aria-pressed="${selected ? 'true' : 'false'}">
           <span class="training-card-icon">${iconSvg(def.icon)}</span>
           <span class="training-card-body">
             <span class="training-card-name">${esc(def.name)} <em>${def.metric === 'time' ? 'FASTEST TIME' : 'BEST SCORE'}</em></span>
             <small>${esc(def.description)}</small>
             <span class="training-drill-card-best">Best <b>${esc(best)}</b></span>
+            ${badge}
           </span>
           ${selected ? '<span class="training-card-check" aria-hidden="true">✓</span>' : ''}
         </button>`;
@@ -6445,6 +6460,9 @@ export class UI {
     }
     if (improved) {
       this.profile.trainingDrills[def.id] = next;
+    }
+    const newMedals = awardTrainingDrillMedals(this.profile);
+    if (improved || newMedals.length) {
       saveProfile(this.profile);
       this.renderTraining();
     }

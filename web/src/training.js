@@ -1,6 +1,6 @@
 // Solo Training Range: standalone live-fire sandbox with practice targets.
 
-import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID } from './config.js';
+import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS } from './config.js';
 import { clamp, angleDiff, rand, dist2 } from './utils.js';
 import { Renderer } from './render.js';
 
@@ -14,6 +14,43 @@ const BASE_MOVE_SPEED = 190;
 const RESPAWN_DELAY = 1.25;
 const MAX_FLOATERS = 42;
 const MAX_PARTICLES = 180;
+
+export function trainingDrillMedalEarned(def, rec) {
+  if (!def || !def.medalId || !MEDALS[def.medalId] || !rec || typeof rec !== 'object') return false;
+  const threshold = Number(def.medalThreshold);
+  if (!Number.isFinite(threshold)) return false;
+  if (def.metric === 'time') {
+    const time = Number(rec.time);
+    return Number.isFinite(time) && time > 0 && time <= threshold;
+  }
+  if (def.metric === 'score') {
+    const score = Number(rec.score);
+    return Number.isFinite(score) && score >= threshold;
+  }
+  return false;
+}
+
+export function getNewTrainingDrillMedals(profile) {
+  const owned = profile?.medals && typeof profile.medals === 'object' ? profile.medals : {};
+  const bests = profile?.trainingDrills && typeof profile.trainingDrills === 'object' ? profile.trainingDrills : {};
+  const newly = [];
+  for (const drillId of TRAINING_DRILL_ORDER) {
+    const def = TRAINING_DRILL_BY_ID[drillId];
+    if (!def?.medalId || owned[def.medalId] || !MEDALS[def.medalId]) continue;
+    if (trainingDrillMedalEarned(def, bests[drillId])) newly.push({ id: def.medalId, ...MEDALS[def.medalId] });
+  }
+  return newly;
+}
+
+export function awardTrainingDrillMedals(profile) {
+  const newly = getNewTrainingDrillMedals(profile);
+  if (!newly.length) return [];
+  profile.medals = profile.medals && typeof profile.medals === 'object' ? profile.medals : {};
+  for (const medal of newly) {
+    profile.medals[medal.id] = (profile.medals[medal.id] || 0) + 1;
+  }
+  return newly;
+}
 
 export class TrainingRange {
   constructor(canvas, opts = {}) {

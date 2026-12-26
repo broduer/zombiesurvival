@@ -1264,6 +1264,9 @@ export const MEDALS = {
   three_day_run: { name: 'Three-Day Run', desc: 'Reached a three-day Daily Challenge streak.' },
   full_cycle: { name: 'Full Cycle', desc: 'Completed a seven-day Daily Challenge reward cycle.' },
   streak_keeper: { name: 'Streak Keeper', desc: 'Reached a fourteen-day best Daily Challenge streak.' },
+  drill_rush: { name: 'Headshot Ace', desc: 'Finished Headshot Rush in 10 seconds or less.' },
+  drill_swarm: { name: 'Swarm Breaker', desc: 'Scored at least 8 in Swarm Control.' },
+  drill_boss: { name: 'Boss Burner', desc: 'Defeated The Butcher in Boss Burn in 15 seconds or less.' },
 };
 
 // ---------- In-run bounty contracts ----------
@@ -2175,6 +2178,8 @@ export const TRAINING_DRILLS = [
     reloadLimit: null,
     timerLabel: 'Time',
     counterLabel: 'Targets',
+    medalId: 'drill_rush',
+    medalThreshold: 10,
   },
   {
     id: 'swarm_control',
@@ -2201,6 +2206,8 @@ export const TRAINING_DRILLS = [
     reloadLimit: 2,
     timerLabel: 'Time left',
     counterLabel: 'Destroyed',
+    medalId: 'drill_swarm',
+    medalThreshold: 8,
   },
   {
     id: 'boss_burn',
@@ -2215,6 +2222,8 @@ export const TRAINING_DRILLS = [
     reloadLimit: null,
     timerLabel: 'Time left',
     counterLabel: 'Boss',
+    medalId: 'drill_boss',
+    medalThreshold: 15,
   },
 ];
 
