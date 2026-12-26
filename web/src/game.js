@@ -81,6 +81,12 @@ const TRAIN_INTERVAL_FALLBACK = 24;
 const CRANE_WARN_FALLBACK = 3.2;
 const CRANE_SWING_FALLBACK = 2.4;
 const CRANE_INTERVAL_FALLBACK = 24;
+const SKYLIGHT_WARN_FALLBACK = 3.4;
+const SKYLIGHT_COLLAPSE_FALLBACK = 1.6;
+const SKYLIGHT_INTERVAL_FALLBACK = 22;
+const SKYLIGHT_DAMAGE_FALLBACK = 55;
+const SKYLIGHT_BARRICADE_DAMAGE_FALLBACK = 80;
+const SKYLIGHT_BARRICADE_BONUS_FALLBACK = 200;
 const COOP_BLEEDOUT_TIME = 12;
 const COOP_REVIVE_TIME = 2.0;
 const COOP_REVIVE_RADIUS = 82;
@@ -273,6 +279,20 @@ export class Game {
           dir: 1,
           hitHumans: new Set(),
           hitZombies: new Set(),
+        }
+      : null;
+    const skylightDef = this.map.skylight;
+    this.skylight = skylightDef && Array.isArray(skylightDef.zones) && skylightDef.zones.length
+      ? {
+          state: 'idle',
+          timer: Math.max(7, (skylightDef.interval || SKYLIGHT_INTERVAL_FALLBACK) * 0.55),
+          zoneIndex: -1,
+          zone: null,
+          warnMax: skylightDef.warn || SKYLIGHT_WARN_FALLBACK,
+          collapseMax: skylightDef.collapse || SKYLIGHT_COLLAPSE_FALLBACK,
+          hitHumans: new Set(),
+          hitZombies: new Set(),
+          hitSlots: new Set(),
         }
       : null;
     this.renderer.setMap(this.map);
@@ -1841,6 +1861,9 @@ export class Game {
 
     // Map hazard: dockside crane swinging a container across the lane
     this.updateCrane(dt);
+
+    // Map hazard: collapsing skylight dropping glass onto a marked zone
+    this.updateSkylight(dt);
 
     // Turrets
     this.updateTurrets(dt);
@@ -6115,6 +6138,141 @@ export class Game {
     }
   }
 
+  updateSkylight(dt) {
+    const cfg = this.map.skylight;
+    const sk = this.skylight;
+    if (!cfg || !sk) return;
+    const zones = cfg.zones || [];
+    if (!zones.length) return;
+    const warnTime = cfg.warn || SKYLIGHT_WARN_FALLBACK;
+    const collapseTime = cfg.collapse || SKYLIGHT_COLLAPSE_FALLBACK;
+    const interval = cfg.interval || SKYLIGHT_INTERVAL_FALLBACK;
+    sk.timer -= dt;
+    if (sk.state === 'idle') {
+      if (sk.timer <= 0) {
+        sk.zoneIndex = (sk.zoneIndex + 1) % zones.length;
+        sk.zone = zones[sk.zoneIndex];
+        sk.state = 'warn';
+        sk.timer = warnTime;
+        sk.warnMax = warnTime;
+        sk.hitHumans.clear();
+        sk.hitZombies.clear();
+        sk.hitSlots.clear();
+        this.hooks.banner?.('SKYLIGHT COLLAPSING', 'Clear the marked zone — the glass is giving way', 'boss');
+        this.hooks.notify?.('Warning lights flashing — get out of the skylight zone!', 'red');
+        this.audio.skylightWarn?.();
+      }
+      return;
+    }
+    const zone = sk.zone || zones[sk.zoneIndex >= 0 ? sk.zoneIndex % zones.length : 0];
+    if (!zone) return;
+    if (sk.state === 'warn') {
+      if (sk.timer <= 0) {
+        sk.state = 'collapse';
+        sk.timer = collapseTime;
+        sk.collapseMax = collapseTime;
+        sk.hitHumans.clear();
+        sk.hitZombies.clear();
+        sk.hitSlots.clear();
+        const cx = (zone.x + zone.w / 2) * TILE;
+        const cy = (zone.y + zone.h / 2) * TILE;
+        this.audio.skylightShatter?.();
+        this.shake = Math.min(18, this.shake + 4);
+        this.lights.push({
+          x: cx,
+          y: cy,
+          r: Math.max(zone.w, zone.h) * TILE * 1.9,
+          color: '#cfe8ff',
+          life: 0.5,
+          maxLife: 0.5,
+        });
+        const x0 = zone.x * TILE;
+        const y0 = zone.y * TILE;
+        const zw = zone.w * TILE;
+        const zh = zone.h * TILE;
+        for (let i = 0; i < 28; i++) {
+          this.addParticle({
+            kind: 'rect',
+            x: x0 + Math.random() * zw,
+            y: y0 + Math.random() * zh,
+            vx: rand(-55, 55),
+            vy: rand(35, 130),
+            life: rand(0.35, 0.85),
+            maxLife: 0.85,
+            size: rand(1.6, 4.2),
+            color: i % 3 === 0 ? '#e4f3ff' : '#9fd0ff',
+            drag: 1.3,
+          });
+        }
+        this.hooks.notify?.('The skylight shatters — glass is falling!', 'red');
+        this.damageSkylightZone(zone);
+      }
+      return;
+    }
+    if (sk.state === 'collapse') {
+      this.damageSkylightZone(zone);
+      if (sk.timer <= 0) {
+        sk.state = 'idle';
+        sk.timer = Math.max(5, interval - warnTime - collapseTime);
+      }
+    }
+  }
+
+  damageSkylightZone(zone) {
+    const cfg = this.map.skylight;
+    const sk = this.skylight;
+    if (!cfg || !sk || !zone) return false;
+    const x0 = zone.x * TILE;
+    const y0 = zone.y * TILE;
+    const x1 = (zone.x + zone.w) * TILE;
+    const y1 = (zone.y + zone.h) * TILE;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const inside = (x, y, r = 0) => x + r >= x0 && x - r <= x1 && y + r >= y0 && y - r <= y1;
+    const baseDamage = cfg.damage || SKYLIGHT_DAMAGE_FALLBACK;
+    let hit = false;
+    for (const h of this.humans) {
+      if (!h.alive || sk.hitHumans.has(h)) continue;
+      if (!inside(h.x, h.y, h.radius || 0)) continue;
+      sk.hitHumans.add(h);
+      hit = true;
+      this.damageHuman(h, baseDamage * this.humanDamageMul(), 'skylight', {
+        angle: Math.atan2(h.y - cy, h.x - cx),
+        knock: 90,
+      });
+      if (h.isPlayer) {
+        this.hurtFlash = Math.max(this.hurtFlash, 0.9);
+        this.shake = Math.min(22, this.shake + 7);
+        this.addFloating(h.x, h.y - 26, 'GLASS!', '#a9dcff', true);
+      }
+    }
+    for (const z of this.zombies) {
+      if (z.dead || sk.hitZombies.has(z)) continue;
+      if (!inside(z.x, z.y, z.radius || 0)) continue;
+      sk.hitZombies.add(z);
+      hit = true;
+      this.damageZombie(z, baseDamage * 1.15, {
+        source: 'skylight',
+        owner: null,
+        knock: 140,
+        angle: Math.atan2(z.y - cy, z.x - cx),
+        showNumber: false,
+      });
+      this.spawnBlood(z.x, z.y, 4, 0);
+    }
+    const slotDmg = cfg.barricadeDamage || SKYLIGHT_BARRICADE_DAMAGE_FALLBACK;
+    const slotBonus = cfg.barricadeBonus || SKYLIGHT_BARRICADE_BONUS_FALLBACK;
+    for (const slot of this.map.slots) {
+      if (!slot.boards.length || sk.hitSlots.has(slot)) continue;
+      if (slot.x < x0 || slot.x > x1 || slot.y < y0 || slot.y > y1) continue;
+      sk.hitSlots.add(slot);
+      hit = true;
+      const damaged = slot.boards.some((b) => b.hp < b.max - 0.01);
+      this.damageBarricade(slot, slotDmg + (damaged ? slotBonus : 0));
+    }
+    return hit;
+  }
+
   updatePickups(dt) {
     if (!this.players.length) return;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
@@ -6545,6 +6703,15 @@ export class Game {
       this.crane.y = (cfg?.startY ?? 8) * TILE;
       this.crane.fromY = this.crane.y;
       this.crane.toY = this.crane.y;
+    }
+    if (this.skylight) {
+      this.skylight.state = 'idle';
+      this.skylight.timer = this.map.skylight?.interval || SKYLIGHT_INTERVAL_FALLBACK;
+      this.skylight.zoneIndex = -1;
+      this.skylight.zone = null;
+      this.skylight.hitHumans.clear();
+      this.skylight.hitZombies.clear();
+      this.skylight.hitSlots.clear();
     }
     if (this.mode === 'zombie') {
       if (victory) {

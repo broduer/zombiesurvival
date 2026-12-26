@@ -207,6 +207,12 @@ export class Renderer {
         ctx.fillRect(cr.x * scale, ln.y * scale, cr.w * scale, ln.h * scale);
       }
     }
+    if (map.skylight?.zones?.length) {
+      ctx.fillStyle = 'rgba(160, 215, 250, 0.18)';
+      for (const z of map.skylight.zones) {
+        ctx.fillRect(z.x * scale, z.y * scale, z.w * scale, z.h * scale);
+      }
+    }
     this.miniBase = c;
   }
 
@@ -393,6 +399,62 @@ export class Renderer {
             if (rng() < 0.06) {
               ctx.fillStyle = 'rgba(160,100,55,0.12)';
               ctx.fillRect(px + rng() * T, py + rng() * T, 4 + rng() * 8, 3 + rng() * 5);
+            }
+          }
+        } else if (theme.style === 'rooftop') {
+          if (indoor) {
+            // cracked mall tiles with broken skylight glints
+            ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+            if ((x + y) % 2 === 0) {
+              ctx.fillStyle = 'rgba(140, 205, 240, 0.03)';
+              ctx.fillRect(px, py, T, T);
+            }
+            if (rng() < 0.14) {
+              const cx0 = px + rng() * T;
+              const cy0 = py + rng() * T;
+              ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+              ctx.beginPath();
+              ctx.moveTo(cx0, cy0);
+              ctx.lineTo(cx0 + rng() * 14 - 7, cy0 + rng() * 14 - 7);
+              ctx.lineTo(cx0 + rng() * 20 - 10, cy0 + rng() * 20 - 10);
+              ctx.stroke();
+            }
+            if (rng() < 0.06) {
+              ctx.fillStyle = 'rgba(180, 226, 255, 0.16)';
+              ctx.beginPath();
+              ctx.moveTo(px + rng() * T, py + rng() * T);
+              ctx.lineTo(px + rng() * T, py + rng() * T);
+              ctx.lineTo(px + rng() * T, py + rng() * T);
+              ctx.closePath();
+              ctx.fill();
+            }
+          } else {
+            // wet rooftop concrete: expansion joints, tar patches and puddles
+            ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(px, py + T + 0.5);
+            ctx.lineTo(px + T, py + T + 0.5);
+            ctx.moveTo(px + T + 0.5, py);
+            ctx.lineTo(px + T + 0.5, py + T);
+            ctx.stroke();
+            if (rng() < 0.18) {
+              ctx.fillStyle = 'rgba(0,0,0,0.14)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 6 + rng() * 11, 4 + rng() * 6, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (rng() < 0.1) {
+              ctx.fillStyle = 'rgba(120,170,200,0.07)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 6 + rng() * 10, 3 + rng() * 5, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (rng() < 0.08) {
+              ctx.fillStyle = 'rgba(170,175,175,0.12)';
+              ctx.fillRect(px + rng() * T, py + rng() * T, 2 + rng() * 3, 2 + rng() * 2);
             }
           }
         }
@@ -744,7 +806,7 @@ export class Renderer {
         wallSide.addColorStop(1, 'rgba(0,0,0,0.16)');
         ctx.fillStyle = wallSide;
         ctx.fillRect(px + 1, py + 1, T - 2, T - 2);
-        if (theme.style === 'subway' || theme.style === 'harbor' || theme.style === 'asylum' || theme.style === 'mall') {
+        if (theme.style === 'subway' || theme.style === 'harbor' || theme.style === 'asylum' || theme.style === 'mall' || theme.style === 'rooftop') {
           ctx.strokeStyle = 'rgba(255,255,255,0.055)';
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -993,6 +1055,74 @@ export class Renderer {
       }
     }
 
+    // 4c. Rooftop mall collapsed skylight floor markings and service corridor
+    if (theme.style === 'rooftop') {
+      if (map.skylight?.zones?.length) {
+        for (const z of map.skylight.zones) {
+          const zx = z.x * T;
+          const zy = z.y * T;
+          const zw = z.w * T;
+          const zh = z.h * T;
+          ctx.save();
+          ctx.beginPath();
+          for (let yy = z.y; yy < z.y + z.h; yy++) {
+            for (let xx = z.x; xx < z.x + z.w; xx++) {
+              if (map.tiles[yy * map.cols + xx] !== '#') {
+                ctx.rect(xx * T, yy * T, T, T);
+              }
+            }
+          }
+          ctx.clip();
+          ctx.fillStyle = 'rgba(170, 220, 250, 0.05)';
+          ctx.fillRect(zx, zy, zw, zh);
+          // faint broken-glass lattice
+          ctx.strokeStyle = 'rgba(190, 230, 255, 0.14)';
+          ctx.lineWidth = 1;
+          for (let gx = zx; gx < zx + zw; gx += 22) {
+            ctx.beginPath();
+            ctx.moveTo(gx, zy);
+            ctx.lineTo(gx + 14, zy + zh);
+            ctx.stroke();
+          }
+          for (let gy = zy; gy < zy + zh; gy += 22) {
+            ctx.beginPath();
+            ctx.moveTo(zx, gy);
+            ctx.lineTo(zx + zw, gy + 12);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = 'rgba(185, 225, 250, 0.34)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([11, 8]);
+          ctx.strokeRect(zx + 3, zy + 3, zw - 6, zh - 6);
+          ctx.setLineDash([]);
+          // skylight stencil on wide atrium zones
+          if (z.w >= 4 && z.h >= 4) {
+            ctx.globalAlpha = 0.22;
+            ctx.fillStyle = '#bfe4ff';
+            ctx.font = 'bold 15px "Trebuchet MS", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('SKYLIGHT', zx + zw / 2, zy + zh / 2);
+          }
+          ctx.restore();
+        }
+      }
+      if (map.serviceCorridor) {
+        const sc = map.serviceCorridor;
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 181, 71, 0.1)';
+        ctx.fillRect(sc.x * T, (sc.y + sc.h - 0.42) * T, sc.w * T, 4);
+        ctx.fillStyle = 'rgba(8, 12, 18, 0.5)';
+        const labelY = (sc.y + sc.h - 0.82) * T;
+        ctx.font = 'bold 15px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(190, 225, 250, 0.26)';
+        ctx.fillText('ROOFTOP SERVICE CORRIDOR', 21 * T, labelY);
+        ctx.restore();
+      }
+    }
+
     // 5. Props (represented as painted top-down objects)
     for (const p of map.props) this.drawProp(ctx, p, rng);
 
@@ -1004,8 +1134,8 @@ export class Renderer {
       if (map.tiles[idx] === '#' || map.solid[idx]) continue;
       const px = tx * T + rng() * T;
       const py = ty * T + rng() * T;
-      if (theme.style === 'mall' || theme.style === 'asylum') {
-        ctx.fillStyle = 'rgba(225,220,200,0.1)';
+      if (theme.style === 'mall' || theme.style === 'asylum' || theme.style === 'rooftop') {
+        ctx.fillStyle = theme.style === 'rooftop' ? 'rgba(185, 226, 255, 0.13)' : 'rgba(225,220,200,0.1)';
         ctx.save();
         ctx.translate(px, py);
         ctx.rotate(rng() * 3);
@@ -1403,6 +1533,145 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(cx + 26, cy - 10, 7, 0, Math.PI * 2);
       ctx.fill();
+    } else if (type === 'escalator') {
+      const vertical = ph >= pw;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (!vertical) ctx.rotate(Math.PI / 2);
+      const sw = Math.min(pw, ph) - 6;
+      const sh = Math.max(pw, ph) - 4;
+      // brushed metal bed with side balustrades
+      ctx.fillStyle = '#181d22';
+      this.roundRect(ctx, -sw / 2, -sh / 2, sw, sh, 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#2a3238';
+      this.roundRect(ctx, -sw / 2 + 7, -sh / 2 + 4, sw - 14, sh - 8, 2);
+      ctx.fill();
+      // steps
+      const stepH = 9;
+      for (let sy = -sh / 2 + 8; sy < sh / 2 - 8; sy += stepH) {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(-sw / 2 + 8, sy + stepH - 2, sw - 16, 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.075)';
+        ctx.fillRect(-sw / 2 + 9, sy, sw - 18, 2);
+      }
+      // yellow tread edges at both landings
+      ctx.fillStyle = '#e8b54a';
+      ctx.fillRect(-sw / 2 + 8, -sh / 2 + 4, sw - 16, 3);
+      ctx.fillRect(-sw / 2 + 8, sh / 2 - 7, sw - 16, 3);
+      // handrails and balustrade posts
+      ctx.fillStyle = '#3f4d57';
+      ctx.fillRect(-sw / 2, -sh / 2 + 2, 4, sh - 4);
+      ctx.fillRect(sw / 2 - 4, -sh / 2 + 2, 4, sh - 4);
+      ctx.fillStyle = 'rgba(160, 225, 250, 0.45)';
+      ctx.fillRect(-sw / 2, -sh / 2 + 2, 4, sh - 4);
+      ctx.fillRect(sw / 2 - 4, -sh / 2 + 2, 1.5, sh - 4);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 1;
+      for (let py2 = -sh / 2 + 12; py2 < sh / 2 - 8; py2 += 20) {
+        ctx.beginPath();
+        ctx.moveTo(-sw / 2 + 4, py2);
+        ctx.lineTo(sw / 2 - 4, py2);
+        ctx.stroke();
+      }
+      // arrow stencil pointing down the stalled stairs
+      ctx.fillStyle = 'rgba(210, 240, 255, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(0, sh / 2 - 18);
+      ctx.lineTo(-7, sh / 2 - 28);
+      ctx.lineTo(-2, sh / 2 - 28);
+      ctx.lineTo(-2, sh / 2 - 38);
+      ctx.lineTo(2, sh / 2 - 38);
+      ctx.lineTo(2, sh / 2 - 28);
+      ctx.lineTo(7, sh / 2 - 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (type === 'rubble') {
+      // collapsed concrete slab with exposed rebar and broken glass
+      ctx.fillStyle = '#3a3f44';
+      ctx.beginPath();
+      ctx.moveTo(px + 2, py + ph * 0.78);
+      ctx.lineTo(px + pw * 0.28, py + 3);
+      ctx.lineTo(px + pw * 0.72, py + 5);
+      ctx.lineTo(px + pw - 2, py + ph * 0.42);
+      ctx.lineTo(px + pw * 0.82, py + ph - 3);
+      ctx.lineTo(px + pw * 0.2, py + ph - 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // cracked inner slabs
+      ctx.fillStyle = '#4b5157';
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.25, py + ph * 0.55);
+      ctx.lineTo(px + pw * 0.46, py + ph * 0.2);
+      ctx.lineTo(px + pw * 0.74, py + ph * 0.3);
+      ctx.lineTo(px + pw * 0.6, py + ph * 0.76);
+      ctx.lineTo(px + pw * 0.3, py + ph * 0.82);
+      ctx.closePath();
+      ctx.fill();
+      // rebar and glass shards
+      ctx.strokeStyle = 'rgba(150, 100, 65, 0.7)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.2, py + ph * 0.4);
+      ctx.lineTo(px + pw * 0.56, py + ph * 0.62);
+      ctx.moveTo(px + pw * 0.46, py + ph * 0.66);
+      ctx.lineTo(px + pw * 0.78, py + ph * 0.5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(190, 232, 255, 0.55)';
+      for (let i = 0; i < 4; i++) {
+        const gx = px + 4 + ((i * 37 + 11) % Math.max(8, pw - 8));
+        const gy = py + 4 + ((i * 53 + 7) % Math.max(8, ph - 8));
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + 5, gy + 2);
+        ctx.lineTo(gx + 2, gy + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (type === 'hvac') {
+      // rooftop air handler: louvers, fan housing and conduit
+      ctx.fillStyle = '#2c343a';
+      this.roundRect(ctx, px + 3, py + 3, pw - 6, ph - 6, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = '#3f4a52';
+      this.roundRect(ctx, px + 6, py + 6, pw - 12, ph * 0.45, 2);
+      ctx.fill();
+      // louver slats
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 1.2;
+      for (let ly = py + 9; ly < py + 6 + ph * 0.45; ly += 4) {
+        ctx.beginPath();
+        ctx.moveTo(px + 8, ly);
+        ctx.lineTo(px + pw - 8, ly);
+        ctx.stroke();
+      }
+      // fan grille
+      const fy = py + ph * 0.72;
+      ctx.fillStyle = '#1c2328';
+      ctx.beginPath();
+      ctx.arc(cx, fy, Math.min(pw, ph) * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6c7b84';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, fy);
+      ctx.lineTo(cx + 6, fy);
+      ctx.moveTo(cx, fy - 6);
+      ctx.lineTo(cx, fy + 6);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 181, 71, 0.4)';
+      ctx.fillRect(px + 4, py + 4, pw - 8, 2);
     } else {
       ctx.fillStyle = '#4b4438';
       this.roundRect(ctx, px + 6, py + 6, pw - 12, ph - 12, 4);
@@ -1610,6 +1879,9 @@ export class Renderer {
 
     // Harbor gantry crane, hanging container and lane warnings
     this.drawCrane(ctx, game);
+
+    // Rooftop Mall skylight collapse warnings and glass fall
+    this.drawSkylightHazard(ctx, game);
 
     // Storm lightning strike bolts and impact flashes
     this.drawStormStrikes(ctx, game);
@@ -1825,6 +2097,25 @@ export class Renderer {
           185,
           0.85
         );
+      }
+    }
+
+    // Rooftop skylight warning lamps flicker around the marked fall zone
+    const skylightCfg = game.map.skylight;
+    const skylightState = game.skylight;
+    if (skylightCfg && skylightState && skylightState.state !== 'idle') {
+      const zone = skylightState.zone || skylightCfg.zones?.[(skylightState.zoneIndex >= 0 ? skylightState.zoneIndex : 0) % skylightCfg.zones.length];
+      if (zone) {
+        const zx0 = zone.x * TILE;
+        const zy0 = zone.y * TILE;
+        const zx1 = (zone.x + zone.w) * TILE;
+        const zy1 = (zone.y + zone.h) * TILE;
+        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(game.time * (skylightState.state === 'warn' ? 13 : 20)));
+        cutLight(zx0 + 8, zy0 + 8, 195, pulse);
+        cutLight(zx1 - 8, zy0 + 8, 195, 1 - pulse * 0.6);
+        cutLight(zx0 + 8, zy1 - 8, 195, 1 - pulse * 0.6);
+        cutLight(zx1 - 8, zy1 - 8, 195, pulse);
+        cutLight((zx0 + zx1) / 2, (zy0 + zy1) / 2, Math.max(190, Math.max(zx1 - zx0, zy1 - zy0) * 1.05), skylightState.state === 'collapse' ? 0.95 : 0.55);
       }
     }
 
@@ -2122,6 +2413,55 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Rooftop skylight warning beacons and collapse flash
+    const skylightCfg = game.map.skylight;
+    const skylightState = game.skylight;
+    if (skylightCfg && skylightState && skylightState.state !== 'idle') {
+      const zone = skylightState.zone || skylightCfg.zones?.[(skylightState.zoneIndex >= 0 ? skylightState.zoneIndex : 0) % skylightCfg.zones.length];
+      if (zone) {
+        const zx0 = zone.x * TILE;
+        const zy0 = zone.y * TILE;
+        const zx1 = (zone.x + zone.w) * TILE;
+        const zy1 = (zone.y + zone.h) * TILE;
+        const pulseSpeed = skylightState.state === 'warn' ? 13 : 20;
+        const spots = [
+          { x: zx0 + 8, y: zy0 + 8, phase: 0 },
+          { x: zx1 - 8, y: zy0 + 8, phase: Math.PI },
+          { x: zx0 + 8, y: zy1 - 8, phase: Math.PI },
+          { x: zx1 - 8, y: zy1 - 8, phase: 0 },
+        ];
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const s of spots) {
+          const pulse = 0.28 + 0.72 * Math.abs(Math.sin(game.time * pulseSpeed + s.phase));
+          const p = toScreen(s.x, s.y);
+          if (p.x < -90 || p.x > w + 90 || p.y < -90 || p.y > h + 90) continue;
+          const rr = 44 + pulse * 46;
+          const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+          g2.addColorStop(0, `rgba(255, 198, 105, ${0.62 * pulse})`);
+          g2.addColorStop(0.45, `rgba(255, 150, 70, ${0.24 * pulse})`);
+          g2.addColorStop(1, 'rgba(255, 140, 60, 0)');
+          ctx.fillStyle = g2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (skylightState.state === 'collapse') {
+          const p = toScreen((zx0 + zx1) / 2, (zy0 + zy1) / 2);
+          const rr = Math.max(zx1 - zx0, zy1 - zy0) * 0.9 * z;
+          const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+          g2.addColorStop(0, 'rgba(230, 246, 255, 0.42)');
+          g2.addColorStop(0.55, 'rgba(160, 215, 255, 0.16)');
+          g2.addColorStop(1, 'rgba(130, 195, 255, 0)');
+          ctx.fillStyle = g2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -3021,6 +3361,111 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawSkylightHazard(ctx, game) {
+    const cfg = game.map.skylight;
+    const sk = game.skylight;
+    if (!cfg || !sk || sk.state === 'idle') return;
+    const zones = cfg.zones || [];
+    const zone = sk.zone || zones[sk.zoneIndex >= 0 ? sk.zoneIndex % zones.length : 0];
+    if (!zone) return;
+    const T = TILE;
+    const x = zone.x * T;
+    const y = zone.y * T;
+    const w = zone.w * T;
+    const h = zone.h * T;
+    const t = game.time;
+    const warn = sk.state === 'warn';
+    const pulse = 0.3 + 0.7 * Math.abs(Math.sin(t * (warn ? 11 : 19)));
+    ctx.save();
+    // marked ground zone fill
+    ctx.fillStyle = warn ? `rgba(255, 185, 85, ${0.1 + pulse * 0.14})` : `rgba(210, 238, 255, ${0.24 + pulse * 0.16})`;
+    ctx.fillRect(x, y, w, h);
+    // hazard hatching
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 3, y + 3, w - 6, h - 6);
+    ctx.clip();
+    ctx.strokeStyle = warn ? `rgba(255, 205, 110, ${0.2 + pulse * 0.26})` : 'rgba(220, 242, 255, 0.48)';
+    ctx.lineWidth = 5;
+    for (let i = -h; i < w + h; i += 26) {
+      ctx.beginPath();
+      ctx.moveTo(x + i, y + h);
+      ctx.lineTo(x + i + h, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // pulsing dashed border
+    ctx.strokeStyle = warn ? `rgba(255, 210, 120, ${0.5 + pulse * 0.5})` : `rgba(235, 248, 255, 0.9)`;
+    ctx.lineWidth = 3.5;
+    ctx.setLineDash(warn ? [12, 8] : [6, 5]);
+    ctx.lineDashOffset = warn ? -t * 26 : 0;
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+    ctx.setLineDash([]);
+    // flickering corner warning lamps
+    const lamps = [
+      [x + 8, y + 8, 0],
+      [x + w - 8, y + 8, Math.PI],
+      [x + 8, y + h - 8, Math.PI],
+      [x + w - 8, y + h - 8, 0],
+    ];
+    for (const [lx, ly, phase] of lamps) {
+      const lp = 0.25 + 0.75 * Math.abs(Math.sin(t * (warn ? 13 : 20) + phase));
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.arc(lx + 1.5, ly + 2.5, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1d242b';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(110, 130, 145, 0.8)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = warn ? `rgba(255, 194, 92, ${0.35 + lp * 0.65})` : `rgba(220, 245, 255, ${0.5 + lp * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 246, 214, ${lp * 0.9})`;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // shattering flash and falling shard streaks
+    if (!warn) {
+      const k = clamp((sk.timer || 0) / Math.max(0.01, sk.collapseMax || cfg.collapse || 1.6), 0, 1);
+      const grad = ctx.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, Math.max(w, h) * 0.75);
+      grad.addColorStop(0, `rgba(235, 248, 255, ${0.55 * k})`);
+      grad.addColorStop(0.55, `rgba(160, 215, 255, ${0.26 * k})`);
+      grad.addColorStop(1, 'rgba(120, 190, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - 20, y - 20, w + 40, h + 40);
+      ctx.strokeStyle = `rgba(230, 246, 255, ${0.6 * k})`;
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 18; i++) {
+        const sx = x + ((i * 73) % Math.max(1, w));
+        const sy = y + ((i * 37) % Math.max(1, h));
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 4, sy + 12);
+        ctx.stroke();
+      }
+    }
+    // warning stencil
+    const label = warn ? 'SKYLIGHT FALLING' : 'GLASS!';
+    const lx = x + w / 2;
+    const ly = y + h / 2;
+    ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = 'rgba(8, 12, 18, 0.55)';
+    this.roundRect(ctx, lx - tw / 2, ly - 11, tw, 22, 5);
+    ctx.fill();
+    ctx.fillStyle = warn ? `rgba(255, 221, 150, ${0.75 + pulse * 0.25})` : 'rgba(245, 252, 255, 0.95)';
+    ctx.fillText(label, lx, ly + 1);
+    ctx.restore();
+  }
+
   drawCrate(ctx, game) {
     const c = game.map.crate;
     const t = game.time;
@@ -3223,6 +3668,46 @@ export class Renderer {
         ctx.fillText(glyph, 0, 0);
         if (!used) {
           ctx.strokeStyle = `rgba(127,227,245,${0.35 + Math.sin(t * 4 + s.x) * 0.2})`;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-18, -17, 36, 34);
+        }
+      } else if (game.map.theme?.style === 'rooftop') {
+        // rooftop emergency cache: hazard-striped steel crate with skylight trim
+        ctx.fillStyle = '#2f3942';
+        this.roundRect(ctx, -15, -13, 30, 26, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#10161c';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#e8b54a';
+        ctx.fillRect(-13, -9, 26, 3);
+        ctx.fillRect(-13, 6, 26, 3);
+        ctx.fillStyle = '#1a2026';
+        for (let i = -13; i < 13; i += 8) {
+          ctx.beginPath();
+          ctx.moveTo(i, -9);
+          ctx.lineTo(i + 4, -9);
+          ctx.lineTo(i + 8, -6);
+          ctx.lineTo(i + 4, -6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(i, 9);
+          ctx.lineTo(i + 4, 9);
+          ctx.lineTo(i + 8, 6);
+          ctx.lineTo(i + 4, 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = accent;
+        ctx.fillRect(-12, -3, 24, 6);
+        ctx.fillStyle = '#eaf6ff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 0, 1);
+        if (!used) {
+          ctx.strokeStyle = `rgba(160,215,250,${0.4 + Math.sin(t * 4 + s.x) * 0.22})`;
           ctx.lineWidth = 1.5;
           ctx.strokeRect(-18, -17, 36, 34);
         }
@@ -6158,6 +6643,22 @@ export class Renderer {
         ctx.fillRect(cfg.x * sx, laneY * sy, cfg.w * sx, laneH * sy);
         ctx.fillStyle = '#ffe1a6';
         ctx.fillRect(cfg.x * sx, (cr.y / TILE) * sy, cfg.w * sx, (cfg.h || 2) * sy);
+      }
+    }
+    // rooftop skylight hazard indicator
+    if (game.map.skylight && game.skylight && game.skylight.state !== 'idle') {
+      const cfg = game.map.skylight;
+      const sk = game.skylight;
+      const z = sk.zone || cfg.zones?.[(sk.zoneIndex >= 0 ? sk.zoneIndex : 0) % cfg.zones.length];
+      if (z) {
+        if (sk.state === 'warn') {
+          const flash = 0.26 + 0.34 * Math.abs(Math.sin(game.time * 11));
+          ctx.fillStyle = `rgba(255, 190, 90, ${flash})`;
+          ctx.fillRect(z.x * sx, z.y * sy, z.w * sx, z.h * sy);
+        } else {
+          ctx.fillStyle = 'rgba(210, 238, 255, 0.72)';
+          ctx.fillRect(z.x * sx, z.y * sy, z.w * sx, z.h * sy);
+        }
       }
     }
     // viewport box

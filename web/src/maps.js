@@ -760,6 +760,160 @@ function buildHarbor() {
   };
 }
 
+const rooftopTheme = {
+  style: 'rooftop',
+  darkness: 0.78,
+  darkColor: [6, 11, 19],
+  weather: 'rain',
+  floorIndoor: '#2c3138',
+  floorIndoorAlt: '#262b32',
+  floorOutdoor: '#242a30',
+  floorOutdoorAlt: '#1f252b',
+  wall: '#414c58',
+  wallTop: '#647585',
+  wallSide: '#222a32',
+  accent: '#ffb347',
+  accent2: '#ff6250',
+  minimapWall: '#657583',
+  minimapFloor: '#20262d',
+  ambient: 'rgba(5, 10, 18, 0.84)',
+  flicker: true,
+};
+
+const ROOFTOP_BLURB =
+  'A gutted shopping centre under a shattered skylight: a collapsed atrium ringed by stalled escalators, storefront chokepoints and a rooftop service corridor holding the Arsenal Crate. Mind the glass.';
+
+function buildRooftopMall() {
+  const b = makeGrid();
+  // Open rooftop deck around the mall
+  b.fill(1, 1, 40, 26, ',');
+  // Rooftop service corridor along the north edge
+  b.fill(1, 1, 40, 6, '#');
+  b.fill(2, 2, 38, 4, '.');
+  // Service corridor doors down onto the roof
+  [
+    [9, 6],
+    [20, 6],
+    [33, 6],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Player spawn and Arsenal Crate inside the service corridor
+  b.marker(8, 3, 'B');
+  b.marker(21, 3, 'C');
+  // Mall shell and interior
+  b.fill(4, 8, 34, 17, '#');
+  b.fill(5, 9, 32, 15, '.');
+  // Storefront walls and store partitions
+  b.fill(11, 9, 1, 15, '#');
+  b.fill(30, 9, 1, 15, '#');
+  b.fill(5, 13, 6, 1, '#');
+  b.fill(5, 18, 6, 1, '#');
+  b.fill(31, 13, 6, 1, '#');
+  b.fill(31, 18, 6, 1, '#');
+  // Storefront doors: three west, three east
+  [
+    [11, 11],
+    [11, 16],
+    [11, 21],
+    [30, 11],
+    [30, 16],
+    [30, 21],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Mall entrances: north and south pairs
+  [
+    [14, 8],
+    [27, 8],
+    [14, 24],
+    [27, 24],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Zombie spawns around the rooftop deck
+  [
+    [2, 7],
+    [39, 7],
+    [2, 15],
+    [39, 15],
+    [2, 25],
+    [39, 25],
+    [9, 25],
+    [32, 25],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  return {
+    id: 'rooftopmall',
+    name: 'Rooftop Mall',
+    subtitle: 'zs_rooftopmall_v1',
+    blurb: ROOFTOP_BLURB,
+    threat: 4,
+    theme: rooftopTheme,
+    grid: b,
+    serviceCorridor: { x: 2, y: 2, w: 38, h: 4 },
+    skylight: {
+      zones: [
+        { x: 19, y: 10, w: 4, h: 4 },
+        { x: 19, y: 17, w: 4, h: 4 },
+        { x: 7, y: 14, w: 9, h: 3 },
+      ],
+      interval: 22,
+      warn: 3.4,
+      collapse: 1.6,
+      damage: 55,
+      barricadeDamage: 80,
+      barricadeBonus: 200,
+    },
+    props: [
+      // Stalled escalators in the collapsed atrium
+      { x: 16, y: 11, w: 2, h: 4, type: 'escalator' },
+      { x: 24, y: 15, w: 2, h: 4, type: 'escalator' },
+      // Collapsed slab and glass debris
+      { x: 13, y: 11, w: 2, h: 2, type: 'rubble' },
+      { x: 26, y: 20, w: 2, h: 2, type: 'rubble' },
+      { x: 20, y: 14, w: 2, h: 1, type: 'rubble' },
+      // Rooftop HVAC units
+      { x: 1, y: 8, w: 2, h: 2, type: 'hvac' },
+      { x: 39, y: 22, w: 2, h: 2, type: 'hvac' },
+      // Store shelving
+      { x: 6, y: 10, w: 1, h: 1, type: 'shelf' },
+      { x: 9, y: 9, w: 1, h: 1, type: 'shelf' },
+      { x: 6, y: 21, w: 1, h: 1, type: 'shelf' },
+      { x: 32, y: 10, w: 1, h: 1, type: 'shelf' },
+      { x: 35, y: 9, w: 1, h: 1, type: 'shelf' },
+      { x: 35, y: 21, w: 1, h: 1, type: 'shelf' },
+    ],
+    supplies: [
+      { x: 8, y: 10, type: 'boards' },
+      { x: 33, y: 10, type: 'food' },
+      { x: 8, y: 22, type: 'med' },
+      { x: 33, y: 22, type: 'ammo' },
+      { x: 36, y: 4, type: 'boards' },
+    ],
+    barrels: [
+      { x: 27, y: 13 },
+      { x: 3, y: 22 },
+      { x: 38, y: 18 },
+    ],
+    lamps: [
+      { x: 6, y: 3.4, r: 170, color: '#ffd08a' },
+      { x: 21, y: 3.4, r: 185, color: '#ffd08a' },
+      { x: 36, y: 3.4, r: 170, color: '#ffd08a' },
+      { x: 20.5, y: 11.6, r: 215, color: '#a9d7ff', flicker: true },
+      { x: 20.5, y: 19.2, r: 215, color: '#a9d7ff', flicker: true },
+      { x: 13.6, y: 16.5, r: 175, color: '#8fc7f0', flicker: true },
+      { x: 27.6, y: 12.2, r: 175, color: '#ffd18a' },
+      { x: 16.2, y: 21.4, r: 165, color: '#ffc77a' },
+      { x: 26.4, y: 21.4, r: 165, color: '#ffc77a' },
+      { x: 7.5, y: 10.5, r: 145, color: '#ffd18a' },
+      { x: 7.5, y: 21.4, r: 145, color: '#ffcf7a' },
+      { x: 33.5, y: 10.5, r: 145, color: '#ffd18a' },
+      { x: 33.5, y: 21.4, r: 145, color: '#ffcf7a' },
+      { x: 2, y: 7, r: 115, color: '#ff9d5a', flicker: true },
+      { x: 39, y: 7, r: 115, color: '#ff9d5a', flicker: true },
+      { x: 2, y: 25, r: 115, color: '#ff9d5a', flicker: true },
+      { x: 39, y: 25, r: 115, color: '#ff9d5a', flicker: true },
+      { x: 14, y: 7.4, r: 125, color: '#ffc478' },
+      { x: 27, y: 7.4, r: 125, color: '#ffc478' },
+      { x: 20.5, y: 7.4, r: 140, color: '#ffc478' },
+    ],
+  };
+}
+
 const BUILDERS = {
   oldhouse: buildOldHouse,
   deadmall: buildMall,
@@ -767,6 +921,7 @@ const BUILDERS = {
   ravenholm: buildRavenholm,
   subway: buildSubway,
   harbor: buildHarbor,
+  rooftopmall: buildRooftopMall,
 };
 
 export const MAP_LIST = [
@@ -776,6 +931,7 @@ export const MAP_LIST = [
   { id: 'ravenholm', name: 'Ravenholm', subtitle: 'zs_ravenholm_v3', threat: 3, blurb: 'Rain-slick streets and three houses around a fortified warehouse. The horde has eight spawns and nowhere to be.' },
   { id: 'subway', name: 'Subway Station', subtitle: 'zs_subway_v1', threat: 3, blurb: 'A derelict underground station: platform halls either side of the tracks, maintenance tunnels, ticket-gate chokepoints and a central service room holding the Arsenal Crate. Mind the express.' },
   { id: 'harbor', name: 'Harbor Docks', subtitle: 'zs_harbor_v1', threat: 4, blurb: HARBOR_BLURB },
+  { id: 'rooftopmall', name: 'Rooftop Mall', subtitle: 'zs_rooftopmall_v1', threat: 4, blurb: ROOFTOP_BLURB },
 ];
 
 const cache = new Map();
@@ -1029,6 +1185,29 @@ export function validateMap(def) {
       if (Math.hypot(bx - px, by - py) < 2) errors.push(`barrel ${i} at ${bx},${by} is too close to ${label}`);
     }
   });
+  if (def.skylight) {
+    const sk = def.skylight;
+    const zones = sk.zones || [];
+    if (!zones.length) errors.push('skylight hazard has no zones');
+    zones.forEach((z, i) => {
+      if (!(z.w > 0) || !(z.h > 0)) errors.push(`skylight zone ${i} has invalid size`);
+      if (z.x < 0 || z.y < 0 || z.x + z.w > cols || z.y + z.h > rows) {
+        errors.push(`skylight zone ${i} out of bounds`);
+        return;
+      }
+      for (const p of def.props || []) {
+        if (p.x < z.x + z.w && p.x + p.w > z.x && p.y < z.y + z.h && p.y + p.h > z.y) {
+          errors.push(`skylight zone ${i} overlaps prop ${p.type} at ${p.x},${p.y}`);
+        }
+      }
+      if (playerSpawn && playerSpawn[0] >= z.x && playerSpawn[0] < z.x + z.w && playerSpawn[1] >= z.y && playerSpawn[1] < z.y + z.h) {
+        errors.push(`skylight zone ${i} covers player spawn`);
+      }
+      if (crate && crate[0] >= z.x && crate[0] < z.x + z.w && crate[1] >= z.y && crate[1] < z.y + z.h) {
+        errors.push(`skylight zone ${i} covers crate`);
+      }
+    });
+  }
   if (def.serviceRoom) {
     const sr = def.serviceRoom.tiles || def.serviceRoom;
     if (sr.x < 0 || sr.y < 0 || sr.x + sr.w > cols || sr.y + sr.h > rows) errors.push('service room out of bounds');

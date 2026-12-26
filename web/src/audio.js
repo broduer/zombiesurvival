@@ -387,6 +387,29 @@ export class AudioEngine {
     this.noise(0.4, 0.14, 'bandpass', 1150, 600, 1.4, 0.55);
   }
 
+  skylightWarn() {
+    if (!this.ctx) return;
+    // Stressed glass creaks while the warning klaxon chirps.
+    this.noise(0.9, 0.16, 'bandpass', 1800, 3200, 1.5);
+    this.tone('triangle', 740, 720, 0.16, 0.16, 0, null, 0.02);
+    this.tone('triangle', 740, 720, 0.16, 0.16, 0.38, null, 0.02);
+    this.tone('triangle', 740, 720, 0.16, 0.16, 0.76, null, 0.02);
+    this.tone('sine', 1480, 1420, 0.3, 0.08, 1.02, null, 0.04);
+  }
+
+  skylightShatter() {
+    if (!this.ctx) return;
+    // Sharp crack followed by a shower of falling glass.
+    this.noise(0.22, 0.55, 'highpass', 2400, 900, 0.7);
+    this.tone('sine', 96, 42, 0.55, 0.3);
+    this.noise(1.25, 0.4, 'bandpass', 3200, 1400, 1.6, 0.05);
+    for (let i = 0; i < 7; i++) {
+      const d = 0.12 + i * 0.11;
+      this.noise(0.12, 0.16, 'bandpass', 4200 - i * 180, 1800, 2.2, d);
+      this.tone('triangle', 1600 - i * 90, 800, 0.09, 0.06, d + 0.02);
+    }
+  }
+
   waveStart() {
     if (!this.ctx) return;
     this.tone('sawtooth', 98, 98, 0.9, 0.24);

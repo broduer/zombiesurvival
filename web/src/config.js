@@ -1948,7 +1948,7 @@ const milestoneBossRushCleared = (profile) => {
   return Math.max(milestoneNum(milestoneCareer(profile).winsByMode?.bossrush), cleared);
 };
 const milestoneMaps = (profile) => {
-  const known = ['oldhouse', 'deadmall', 'asylum', 'ravenholm', 'subway', 'harbor'];
+  const known = ['oldhouse', 'deadmall', 'asylum', 'ravenholm', 'subway', 'harbor', 'rooftopmall'];
   const seen = new Set();
   const career = milestoneCareer(profile);
   for (const id of known) {
@@ -2107,7 +2107,7 @@ export const MILESTONES = {
     'maps_6',
     'scavenging',
     'Cartographer',
-    'Complete runs on all six maps.',
+    'Complete runs on six different maps.',
     'map',
     6,
     { xp: 250, perkPoints: 1 },
@@ -2260,6 +2260,7 @@ export const TIPS = [
   'On Subway Station the express does not stop: when the horn sounds and the rails strobe, get off the tracks.',
   'Subway Station rewards nerve: staying out of the central service room earns its own medals.',
   'At Harbor Docks the gantry crane horns before a container swings across the marked lane — never stand under the hook.',
+  'At Rooftop Mall the skylight warning lamps flicker before glass falls — clear the marked zone, barricades and all.',
 ];
 
 export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner'];
