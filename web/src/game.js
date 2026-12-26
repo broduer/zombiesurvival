@@ -117,6 +117,12 @@ const STORM_STRIKE_ZOMBIE_DAMAGE = 90;
 const STORM_STRIKE_HUMAN_DAMAGE = 38;
 const STORM_STRIKE_BARRICADE_DAMAGE = 80;
 const STORM_STRIKE_DAMAGED_BARRICADE_BONUS = 240;
+const BLIZZARD_FIRST_DELAY_MIN = 8;
+const BLIZZARD_FIRST_DELAY_MAX = 14;
+const BLIZZARD_INTERVAL_MIN = 24;
+const BLIZZARD_INTERVAL_MAX = 38;
+const BLIZZARD_WARN_TIME = 4.2;
+const BLIZZARD_GUST_TIME = 5.5;
 const COMBO_WINDOW = 3.5;
 const COMBO_MAX_TIER = 5;
 const SUPPLY_RUNNER_POINTS = 30;
@@ -311,6 +317,8 @@ export class Game {
     this.stormStrikeWarnings = [];
     this.stormStrikeFlashes = [];
     this.stormStrikeCount = 0;
+    this.blizzard = null;
+    this.resetBlizzard(true);
     this.audio.setWeather?.(this.weatherId);
     this.hudAccum = 0;
     this.paused = false;
@@ -1493,14 +1501,95 @@ export class Game {
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * (storm ? 2.1 : 3.2));
       if (this.lightningFlash <= 0) this.lightningBolt = null;
     }
-    if (!storm || this.roundOver) return;
-    this.lightningTimer -= dt;
-    if (this.lightningTimer <= 0) {
-      this.lightningTimer = rand(4.2, 9.2);
-      this.lightningFlash = 1;
-      this.lightningStrikes++;
-      this.lightningBolt = { seed: Math.floor(rand(0, 100000)), x: rand(0.18, 0.82) };
-      this.audio.thunder?.(rand(0.25, 0.85));
+    if (storm && !this.roundOver) {
+      this.lightningTimer -= dt;
+      if (this.lightningTimer <= 0) {
+        this.lightningTimer = rand(4.2, 9.2);
+        this.lightningFlash = 1;
+        this.lightningStrikes++;
+        this.lightningBolt = { seed: Math.floor(rand(0, 100000)), x: rand(0.18, 0.82) };
+        this.audio.thunder?.(rand(0.25, 0.85));
+      }
+    }
+    this.updateBlizzard(dt);
+  }
+
+  resetBlizzard(first = false) {
+    if (this.weatherId === 'snow' && this.weather?.snow) {
+      this.blizzard = {
+        state: 'idle',
+        timer: first ? rand(BLIZZARD_FIRST_DELAY_MIN, BLIZZARD_FIRST_DELAY_MAX) : rand(BLIZZARD_INTERVAL_MIN, BLIZZARD_INTERVAL_MAX),
+        warnMax: BLIZZARD_WARN_TIME,
+        gustMax: BLIZZARD_GUST_TIME,
+        intensity: 0,
+        visualTime: 0,
+        seed: rand(0, 100),
+        dir: Math.random() < 0.5 ? -1 : 1,
+      };
+    } else {
+      this.blizzard = null;
+    }
+  }
+
+  updateBlizzard(dt) {
+    if (!this.blizzard) {
+      if (this.weatherId === 'snow' && this.weather?.snow) this.resetBlizzard(true);
+      else return;
+    }
+    const b = this.blizzard;
+    if (!b) return;
+    if (this.weatherId !== 'snow' || !this.weather?.snow) {
+      this.blizzard = null;
+      return;
+    }
+    if (this.roundOver) {
+      b.intensity = 0;
+      return;
+    }
+    // Gusts pause during intermissions: freeze the countdown, state and visual clock.
+    if (this.phase === 'intermission') return;
+    b.visualTime = (b.visualTime || 0) + dt;
+    const warnTime = b.warnMax || BLIZZARD_WARN_TIME;
+    const gustTime = b.gustMax || BLIZZARD_GUST_TIME;
+    b.timer -= dt;
+    if (b.state === 'idle') {
+      b.intensity = 0;
+      if (b.timer <= 0) {
+        b.state = 'warn';
+        b.timer = warnTime;
+        b.warnMax = warnTime;
+        this.hooks.banner?.('BLIZZARD INCOMING', 'A snow gust is building — visibility will drop', 'wave');
+        this.hooks.notify?.('Blizzard gust incoming — brace for whiteout visibility!', 'teal');
+        this.hooks.updateHud?.(this);
+      }
+      return;
+    }
+    if (b.state === 'warn') {
+      if (b.timer <= 0) {
+        b.state = 'active';
+        b.timer = gustTime;
+        b.gustMax = gustTime;
+        b.intensity = 0.6;
+        b.seed = rand(0, 100);
+        b.dir = Math.random() < 0.5 ? -1 : 1;
+        this.hooks.notify?.('Blizzard gust — swirling snow cuts visibility!', 'teal');
+        this.hooks.updateHud?.(this);
+      }
+      return;
+    }
+    if (b.state === 'active') {
+      const elapsed = gustTime - Math.max(0, b.timer);
+      const rampIn = clamp((elapsed + 0.35) / 0.6, 0, 1);
+      const rampOut = clamp(Math.max(0, b.timer) / 1.15, 0, 1);
+      b.intensity = Math.min(rampIn, rampOut);
+      if (b.timer <= 0) {
+        b.state = 'idle';
+        b.intensity = 0;
+        b.timer = rand(BLIZZARD_INTERVAL_MIN, BLIZZARD_INTERVAL_MAX);
+        b.seed = rand(0, 100);
+        b.dir = Math.random() < 0.5 ? -1 : 1;
+        this.hooks.updateHud?.(this);
+      }
     }
   }
 
@@ -2093,6 +2182,7 @@ export class Game {
     this.lightningFlash = 0;
     this.lightningBolt = null;
     this.resetStormStrikes();
+    this.resetBlizzard(true);
     const def = this.weather;
     this.hooks.banner?.(`WEATHER FRONT: ${def.name.toUpperCase()}`, `${def.desc} — ${def.effectDesc}`, 'wave');
     this.hooks.notify?.(`Weather front: ${def.name} — ${def.effectDesc}`, 'teal');

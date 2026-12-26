@@ -1871,9 +1871,9 @@ export const WEATHERS = {
   snow: {
     id: 'snow',
     name: 'Snow',
-    desc: 'Slow snow drifts down while frost creeps across every surface.',
+    desc: 'Slow snow drifts down while frost creeps across every surface. Periodic blizzard gusts thicken the snow and cut visibility.',
     effect: 'Slowed zombies',
-    effectDesc: 'Snow chills the dead — zombies move 10% slower.',
+    effectDesc: 'Snow chills the dead — zombies move 10% slower. Blizzard gusts periodically sweep the map, thickening the snow and briefly reducing visibility.',
     darknessMul: 1,
     fogDensity: 0,
     lampMul: 1,

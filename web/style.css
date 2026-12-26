@@ -3106,14 +3106,44 @@ body.touch-mode .hud-airdrop-chip .ad-tag { display: none; }
 .hud-weather-chip.weather-storm { border-color: rgba(160, 170, 255, 0.65); color: #dce1ff; background: rgba(14, 16, 34, 0.9); }
 .hud-weather-chip.weather-snow { border-color: rgba(190, 225, 255, 0.65); color: #e6f3ff; background: rgba(12, 20, 30, 0.9); }
 .hud-weather-chip.weather-clear { border-color: rgba(150, 160, 170, 0.4); color: #c6ccd2; }
+.hud-blizzard {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+.hud-blizzard-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1px solid rgba(190, 225, 255, 0.55);
+  border-radius: 3px;
+  background: rgba(12, 22, 34, 0.88);
+  color: #e6f3ff;
+  white-space: nowrap;
+}
+.hud-blizzard-chip .hb-tag { font-size: 7px; letter-spacing: 0.12em; color: #a9c9e2; font-weight: 700; }
+.hud-blizzard-chip.blizzard-warn { border-color: rgba(170, 216, 255, 0.85); color: #ffffff; background: rgba(20, 36, 54, 0.94); box-shadow: 0 0 8px rgba(170, 220, 255, 0.25); }
+.hud-blizzard-chip.blizzard-active { border-color: #e8f6ff; color: #ffffff; background: rgba(30, 48, 68, 0.96); box-shadow: 0 0 10px rgba(200, 235, 255, 0.45); }
+.hud-blizzard-chip.blizzard-paused { opacity: 0.72; }
 @media (max-width: 760px) {
   .hud-weather-chip { font-size: 7.5px; padding: 2px 4px; letter-spacing: 0.04em; }
   .hud-weather-chip .hw-tag,
   .hud-weather-chip .hw-effect { display: none; }
+  .hud-blizzard-chip { font-size: 7.5px; padding: 2px 4px; letter-spacing: 0.04em; }
+  .hud-blizzard-chip .hb-tag { display: none; }
 }
 body.touch-mode .hud-weather-chip { font-size: 7px; padding: 1px 4px; }
 body.touch-mode .hud-weather-chip .hw-tag,
 body.touch-mode .hud-weather-chip .hw-effect { display: none; }
+body.touch-mode .hud-blizzard-chip { font-size: 7px; padding: 1px 4px; }
+body.touch-mode .hud-blizzard-chip .hb-tag { display: none; }
 
 .weather-picker { grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)) !important; }
 .weather-picker .seg-btn { padding: 8px 6px; font-size: 11px; }

@@ -1922,6 +1922,8 @@ export class Renderer {
     if (weather?.fogDensity) alpha = clamp(alpha + weather.fogDensity * 0.07, 0.12, 0.96);
     const lightning = clamp(game.lightningFlash || 0, 0, 1);
     if (lightning > 0) alpha *= 1 - 0.86 * lightning;
+    const gust = this.blizzardIntensity(game);
+    if (gust > 0) alpha = clamp(alpha + gust * 0.07, 0.12, 0.96);
     if (theme.flicker) {
       alpha *= 0.94 + 0.06 * (0.5 + 0.5 * Math.sin(game.time * 6.3 + Math.sin(game.time * 1.7) * 2));
     }
@@ -2522,7 +2524,12 @@ export class Renderer {
     const snow = Math.max(0, weather.snow || 0);
     const frost = clamp(weather.frost || 0, 0, 1);
     const flash = clamp(game.lightningFlash || 0, 0, 1);
-    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !(kind === 'storm' && flash > 0)) return;
+    const gust = this.blizzardIntensity(game);
+    const blizzard = game.blizzard || null;
+    const bTime = blizzard && blizzard.visualTime != null ? blizzard.visualTime : t;
+    const bDir = blizzard && blizzard.dir ? blizzard.dir : 1;
+    const bSeed = blizzard && blizzard.seed != null ? blizzard.seed : 0;
+    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !gust && !(kind === 'storm' && flash > 0)) return;
     ctx.save();
 
     // Fog density: rolling fog banks that thicken with density
@@ -2649,6 +2656,41 @@ export class Renderer {
       ctx.restore();
     }
 
+    // Blizzard gust whiteout veil and broad swirling snow curtains
+    if (gust > 0) {
+      ctx.save();
+      const veil = ctx.createLinearGradient(0, 0, w, h);
+      veil.addColorStop(0, `rgba(205, 228, 250, ${0.1 * gust})`);
+      veil.addColorStop(0.45, `rgba(188, 216, 244, ${0.18 * gust})`);
+      veil.addColorStop(1, `rgba(216, 237, 255, ${0.12 * gust})`);
+      ctx.fillStyle = veil;
+      ctx.fillRect(0, 0, w, h);
+      const whiteout = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.16, w / 2, h / 2, Math.max(w, h) * 0.72);
+      whiteout.addColorStop(0, `rgba(210, 233, 254, ${0.02 * gust})`);
+      whiteout.addColorStop(0.6, `rgba(200, 226, 250, ${0.1 * gust})`);
+      whiteout.addColorStop(1, `rgba(205, 230, 252, ${0.26 * gust})`);
+      ctx.fillStyle = whiteout;
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'screen';
+      const swirls = 7;
+      for (let i = 0; i < swirls; i++) {
+        const phase = i * 1.7 + bSeed;
+        const cx = ((i + 0.5) / swirls) * w + Math.sin(bTime * 0.55 + phase) * w * 0.12 * bDir;
+        const cy = ((i * 0.37 + 0.16) % 1) * h + Math.sin(bTime * 0.9 + phase * 1.3) * h * 0.18;
+        const rx = 130 + (i % 4) * 55;
+        const ry = 48 + (i % 3) * 22;
+        const rot = (bDir > 0 ? 0.25 : -0.25) + Math.sin(bTime * 0.6 + phase) * 0.4;
+        const shimmer = 0.7 + 0.3 * Math.sin(bTime * 1.7 + phase);
+        ctx.strokeStyle = `rgba(225, 241, 255, ${(0.075 + gust * 0.075) * shimmer})`;
+        ctx.lineWidth = 22 + (i % 3) * 16;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 1.55);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Slow falling snow
     if (snow > 0) {
       const count = Math.round(96 * snow);
@@ -2663,6 +2705,50 @@ export class Renderer {
         ctx.arc(x, y, radius, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // Blizzard gust: dense blowing snow and swirling curtain streaks across the screen
+    if (snow > 0 && gust > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const flakeCount = Math.round(96 * snow * (1 + gust * 1.25));
+      for (let i = 0; i < flakeCount; i++) {
+        const lane = ((i * 53.7 + bSeed * 3.1) % (h + 120)) - 60;
+        const wave = Math.sin(lane * 0.015 + bTime * 2.4 * bDir + i * 0.23) * 46 + Math.sin(lane * 0.031 - bTime * 1.7 + i) * 18;
+        const flow = bTime * (220 + (i % 5) * 30) * bDir;
+        const x = ((i * 97.3 + flow + wave) % (w + 140) + (w + 140)) % (w + 140) - 70;
+        const y = lane + Math.cos(bTime * 1.1 + i * 0.6) * 18;
+        const len = 11 + (i % 5) * 5 + gust * 12;
+        ctx.strokeStyle = i % 4 === 0 ? `rgba(240, 250, 255, ${0.32 + gust * 0.26})` : `rgba(208, 232, 252, ${0.16 + gust * 0.22})`;
+        ctx.lineWidth = i % 7 === 0 ? 2.2 : 1.15;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - bDir * len, y + Math.sin(i * 0.9 + bTime * 2.2) * 8 + 3 * bDir);
+        ctx.stroke();
+        if (i % 4 === 0) {
+          ctx.fillStyle = `rgba(235, 247, 255, ${0.38 + 0.3 * gust})`;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.4 + (i % 3) * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // low curling snow curtain bands sweeping across
+      for (let i = 0; i < 5; i++) {
+        const sway = Math.sin(bTime * (1.8 + i * 0.2) + i * 1.3) * h * 0.08;
+        const y0 = ((i + 0.5) / 5) * h + sway;
+        const shift = ((bTime * (130 + i * 28) * bDir) % (w + 120) + (w + 120)) % (w + 120) - 60;
+        ctx.strokeStyle = `rgba(228, 243, 255, ${0.1 + 0.1 * gust})`;
+        ctx.lineWidth = 18 + (i % 2) * 12;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let x = -60; x <= w + 60; x += 64) {
+          const y = y0 + Math.sin((x + shift) * 0.012 + bTime * 2.1 * bDir + i) * 24;
+          if (x === -60) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Storm lightning: flash and jagged bolt reveal the map
@@ -2938,9 +3024,21 @@ export class Renderer {
     ctx.restore();
   }
 
+  blizzardIntensity(game) {
+    if (!game) return 0;
+    if (game.phase === 'intermission' || game.roundOver) return 0;
+    const b = game.blizzard;
+    if (!b) return 0;
+    if (b.state && b.state !== 'active') return 0;
+    if (game.weatherId && game.weatherId !== 'snow') return 0;
+    if (game.weather && game.weather.snow != null && !(game.weather.snow > 0)) return 0;
+    return clamp(b.intensity || 0, 0, 1);
+  }
+
   weatherLampRadius(lamp, game) {
     const mul = game?.weather?.lampMul ?? 1;
-    return lamp.r * mul;
+    const gust = this.blizzardIntensity(game);
+    return lamp.r * mul * (1 - gust * 0.38);
   }
 
   lampPulse(lamp, t) {

@@ -1820,11 +1820,13 @@ export class UI {
     this._orderSig = null;
     this._bountySig = null;
     this._weatherSig = null;
+    this._blizzardSig = null;
     this._airdropSig = null;
     this._extractionSig = null;
     this._bleedSig = null;
     this._hpState = null;
     $id('hud-airdrop').classList.add('hidden');
+    $id('hud-blizzard').classList.add('hidden');
     $id('extract-btn').classList.add('hidden');
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
@@ -1883,6 +1885,7 @@ export class UI {
     $id('progress-channel2').classList.add('hidden');
     $id('p2-panel').classList.add('hidden');
     $id('hud-airdrop').classList.add('hidden');
+    $id('hud-blizzard').classList.add('hidden');
     $id('tbtn-trap').classList.add('hidden');
     $id('tbtn2-trap').classList.add('hidden');
     $id('tbtn-molotov').classList.add('hidden');
@@ -2015,6 +2018,7 @@ export class UI {
     this.updateMutatorHud(game);
     this.updateRoleHud(game);
     this.updateWeatherHud(game);
+    this.updateBlizzardHud(game);
     this.updateAirdropHud(game);
     this.updateExtractionHud(game);
     if (game.mode === 'zombie') {
@@ -2547,6 +2551,37 @@ export class UI {
     el.classList.remove('hidden');
     el.className = `hud-weather weather-${id}`;
     el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${id === 'clear' ? '' : `<span class="hw-effect"> · ${esc(def.effect)}</span>`}</span>`;
+  }
+
+  updateBlizzardHud(game) {
+    const el = $id('hud-blizzard');
+    if (!el) return;
+    const b = game.blizzard;
+    const active = game.weatherId === 'snow' && !!game.weather?.snow && !!b && !game.roundOver;
+    if (!active) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      this._blizzardSig = null;
+      return;
+    }
+    let state = b.state;
+    let label = '';
+    const remaining = Math.max(0, b.timer || 0);
+    if (game.phase === 'intermission') {
+      state = 'paused';
+      label = `Gust paused · ${Math.ceil(remaining)}s`;
+    } else if (b.state === 'warn') {
+      label = `Gust in ${remaining.toFixed(1)}s`;
+    } else if (b.state === 'active') {
+      label = `Gusting ${remaining.toFixed(1)}s`;
+    } else {
+      label = `Next gust ${Math.ceil(remaining)}s`;
+    }
+    const sig = `${state}|${label}`;
+    if (this._blizzardSig === sig) return;
+    this._blizzardSig = sig;
+    el.classList.remove('hidden');
+    el.dataset.state = state;
+    el.innerHTML = `<span class="hud-blizzard-chip blizzard-${state}" title="${esc(`Blizzard gust — ${label}`)}"><span class="hb-tag">Blizzard</span> ${esc(label)}</span>`;
   }
 
   updateAirdropHud(game) {
