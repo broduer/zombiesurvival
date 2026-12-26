@@ -720,6 +720,7 @@ body.playing #screens { display: none; }
 .shop-note { margin-top: 12px; font-size: 11px; color: var(--dim); line-height: 1.5; }
 .shop-toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: rgba(240, 181, 65, 0.95); color: #1b1305; font-weight: 700; font-size: 12px; padding: 7px 14px; border-radius: 4px; pointer-events: none; animation: toastIn 0.15s ease both; z-index: 5; }
 .shop-toast.bad { background: rgba(226, 67, 56, 0.95); color: #fff; }
+body > .shop-toast { position: fixed; z-index: 60; }
 
 /* ============ Touch controls ============ */
 #touch-controls { display: none; }
@@ -4215,6 +4216,8 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .history-detail-row td { padding: 0; border-top: none; background: rgba(0, 0, 0, 0.26); }
 .history-run-detail { padding: 12px 14px 13px; border-left: 2px solid rgba(240, 181, 65, 0.55); border-top: 1px dashed rgba(240, 181, 65, 0.32); border-bottom: 1px solid rgba(240, 181, 65, 0.22); background: linear-gradient(180deg, rgba(240, 181, 65, 0.06), rgba(255, 255, 255, 0.018)); }
 .history-run-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.history-copy-summary { flex: 0 0 auto; padding: 6px 10px; font-size: 9px; letter-spacing: 0.08em; border-color: rgba(240, 181, 65, 0.55); color: var(--gold-soft); background: rgba(240, 181, 65, 0.08); }
+.history-copy-summary:hover { border-color: var(--gold); background: rgba(240, 181, 65, 0.16); }
 .history-run-detail-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 3px; font-family: var(--display); font-size: 20px; font-weight: 400; line-height: 1.05; letter-spacing: 0.03em; text-transform: uppercase; color: #f3e7d3; }
 .history-run-detail-outcome { font-family: var(--body); font-size: 8.5px; font-weight: 800; letter-spacing: 0.1em; padding: 3px 7px; border-radius: 3px; border: 1px solid var(--line-strong); }
 .history-run-detail-outcome.victory { color: #bcf4d0; border-color: rgba(79, 191, 126, 0.55); background: rgba(79, 191, 126, 0.13); }

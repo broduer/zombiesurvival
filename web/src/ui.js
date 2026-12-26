@@ -5361,6 +5361,11 @@ export class UI {
       this.setHistoryFilter(btn.dataset.historyFilter);
     });
     $id('history-rows').addEventListener('click', (e) => {
+      const copyBtn = e.target.closest('[data-history-copy]');
+      if (copyBtn) {
+        this.copyHistoryRun(Number(copyBtn.dataset.historyCopy));
+        return;
+      }
       const row = e.target.closest('[data-history-index]');
       if (!row) return;
       this.selectHistoryRun(Number(row.dataset.historyIndex));
@@ -5460,11 +5465,11 @@ export class UI {
 
   historyDetailRow(run, index) {
     return `<tr class="history-detail-row" data-history-detail="${index}">
-      <td colspan="8">${this.historyDetailHtml(run)}</td>
+      <td colspan="8">${this.historyDetailHtml(run, index)}</td>
     </tr>`;
   }
 
-  historyDetailHtml(run) {
+  historyDetailHtml(run, index = -1) {
     const outcome = run.outcome === 'victory' ? 'victory' : 'defeat';
     const mode = RUN_HISTORY_MODE_NAMES[run.mode] ? run.mode : 'survivor';
     const mapDef = MAP_LIST.find((m) => m.id === run.mapId);
@@ -5526,6 +5531,7 @@ export class UI {
           <div class="section-label">RUN BREAKDOWN${dateFull ? ` <span class="muted">— ${esc(dateFull)}</span>` : ''}</div>
           <div class="history-run-detail-title">${esc(mapName)} <span class="history-run-detail-outcome ${outcome}">${outcome === 'victory' ? 'VICTORY' : 'DEFEAT'}</span></div>
         </div>
+        <button class="btn ghost history-copy-summary" data-history-copy="${index}" type="button" title="Copy a plain-text summary of this run">Copy Summary</button>
       </div>
       <div class="history-detail-summary">
         ${stat('map', 'Map', esc(mapName))}
@@ -5546,6 +5552,100 @@ export class UI {
         <div class="history-run-section"><div class="history-run-section-title">Extraction summary</div>${extractionHtml}</div>
       </div>
     </div>`;
+  }
+
+  historyRunSummaryText(run) {
+    const outcome = run?.outcome === 'victory' ? 'victory' : 'defeat';
+    const mode = RUN_HISTORY_MODE_NAMES[run?.mode] ? run.mode : 'survivor';
+    const mapDef = MAP_LIST.find((m) => m.id === run?.mapId);
+    const mapName = run?.mapName || mapDef?.name || run?.mapId || 'Unknown map';
+    const roleName =
+      mode === 'zombie'
+        ? 'Zombie side'
+        : run?.role && ROLES[run.role]
+          ? ROLES[run.role].name
+          : run?.role || 'Unspecified';
+    const weatherName = WEATHERS[run?.weather]?.name || run?.weather || 'Clear';
+    const difficultyName = run?.difficultyName || DIFFICULTIES[run?.difficulty]?.name || run?.difficulty || 'Standard';
+    const modeName = RUN_HISTORY_MODE_NAMES[mode];
+    const wavesLabel = this.runHistoryWaveLabel({ ...run, mode });
+    const durationLabel =
+      run?.duration != null && Number.isFinite(Number(run.duration)) ? formatTime(Number(run.duration)) : '—';
+    const mutatorIds = Array.isArray(run?.mutators) ? run.mutators.filter((id) => typeof id === 'string' && id) : [];
+    const mutatorsValue = mutatorIds.length ? mutatorIds.map((id) => MUTATORS[id]?.name || id).join(', ') : 'None';
+    const bounties = Array.isArray(run?.bounties) ? run.bounties : [];
+    const airdrops = Array.isArray(run?.airdrops) ? run.airdrops : [];
+    const extraction = run?.extraction && typeof run.extraction === 'object' ? run.extraction : null;
+    const lines = [
+      'RUN SUMMARY',
+      `Outcome: ${outcome === 'victory' ? 'VICTORY' : 'DEFEAT'}`,
+      `Map: ${mapName}`,
+      `Difficulty: ${difficultyName}`,
+      `Mode: ${modeName}`,
+      `Role: ${roleName}`,
+      `Mutators: ${mutatorsValue}`,
+      `Weather: ${weatherName}`,
+      `Waves: ${wavesLabel}`,
+      `Kills: ${fmtNum(run?.kills)}`,
+      `Points: ${fmtNum(run?.points)}`,
+      `XP: +${fmtNum(run?.xp)}`,
+      `Duration: ${durationLabel}`,
+    ];
+    if (bounties.length) {
+      lines.push('Completed bounties:');
+      for (const bounty of bounties) {
+        const reward = bounty?.reward && typeof bounty.reward === 'object' ? bounty.reward : {};
+        const desc = typeof bounty?.desc === 'string' && bounty.desc ? bounty.desc : '';
+        lines.push(
+          `- ${bounty?.name || 'Bounty'}${desc ? ` — ${desc}` : ''} (+${fmtNum(reward.points || 0)} points, +${fmtNum(reward.scrap || 0)} scrap)`
+        );
+      }
+    } else {
+      lines.push('Completed bounties: None');
+    }
+    if (airdrops.length) {
+      lines.push('Opened airdrops:');
+      for (const entry of airdrops) {
+        const trinket = entry?.trinket || entry?.trinketName || entry?.trinketId || 'Trinket';
+        lines.push(
+          `- Wave ${fmtNum(entry?.wave || 1)}: +${fmtNum(entry?.points || 0)} points, +${fmtNum(entry?.boards || 0)} boards, ammo, ${trinket} pickup`
+        );
+      }
+    } else {
+      lines.push('Opened airdrops: None');
+    }
+    let extractionLine;
+    if (extraction) {
+      extractionLine = `Extracted after wave ${fmtNum(extraction.wave || 0)} (+${fmtNum(extraction.xpPct || 20)}% XP bonus${extraction.xpBonus ? `, +${fmtNum(extraction.xpBonus)} XP` : ''})`;
+    } else if (mode === 'endless' && outcome === 'victory') {
+      extractionLine = 'Extraction recorded — detailed summary unavailable for older runs.';
+    } else if (mode === 'endless') {
+      extractionLine = 'No extraction — the run ended before extraction.';
+    } else {
+      extractionLine = 'Not applicable for this mode.';
+    }
+    lines.push(`Extraction summary: ${extractionLine}`);
+    return lines.join('\n');
+  }
+
+  async copyHistoryRun(index) {
+    const list = Array.isArray(this.profile.runHistory) ? this.profile.runHistory : [];
+    const run = list[index];
+    if (!run) return false;
+    const summary = this.historyRunSummaryText(run);
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(summary);
+    } catch (err) {
+      this.app.audio.deny?.();
+      this.toast('Could not copy summary — clipboard access is unavailable', 'bad');
+      return false;
+    }
+    this.app.audio.uiClick?.();
+    this.toast('Run summary copied to clipboard');
+    return true;
   }
 
   renderHistory() {
