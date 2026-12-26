@@ -4272,6 +4272,32 @@ export class UI {
     return markers;
   }
 
+  dailyCalendarMonthSummary(year, month, today, daily, markers) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const monthId = `${year}-${pad(month)}`;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const days = daily?.days && typeof daily.days === 'object' ? daily.days : {};
+    const frozenDays = daily?.frozenDays && typeof daily.frozenDays === 'object' ? daily.frozenDays : {};
+    const summary = { completed: 0, attempted: 0, missed: 0, frozen: 0, crates: 0, medals: 0 };
+    for (let day = 1; day <= daysInMonth; day++) {
+      const key = `${monthId}-${pad(day)}`;
+      if (key > today) continue;
+      const rec = days[key] || null;
+      if (rec?.completed) summary.completed += 1;
+      else if (frozenDays[key]) summary.frozen += 1;
+      else if (rec?.attempted) summary.attempted += 1;
+      else if (key < today) summary.missed += 1;
+    }
+    for (const [key, list] of Object.entries(markers || {})) {
+      if (!key.startsWith(`${monthId}-`) || key > today || !Array.isArray(list)) continue;
+      for (const marker of list) {
+        if (marker?.type === 'crate') summary.crates += 1;
+        else if (marker?.type === 'medal') summary.medals += 1;
+      }
+    }
+    return summary;
+  }
+
   renderDailyCalendar() {
     const today = todayKey();
     this.syncDailyStreakTrack(today);
@@ -4290,6 +4316,25 @@ export class UI {
     const todayBtn = $id('daily-calendar-today');
     if (todayBtn) todayBtn.classList.toggle('is-current', isCurrentMonth);
     const markers = this.buildDailyCalendarMarkers(daily);
+    const summary = this.dailyCalendarMonthSummary(year, month, today, daily, markers);
+    const summaryEl = $id('daily-calendar-summary');
+    if (summaryEl) {
+      const cards = [
+        ['completed', 'Completed', 'Completed days this month', summary.completed],
+        ['attempted', 'Attempted', 'Attempted days this month', summary.attempted],
+        ['missed', 'Missed', 'Missed days this month', summary.missed],
+        ['frozen', 'Frozen', 'Frozen days this month', summary.frozen],
+        ['crates', '<span class="cal-label-full">Weekly crates</span><span class="cal-label-short">Crates</span>', 'Weekly crates earned this month', summary.crates],
+        ['medals', '<span class="cal-label-full">Daily medals</span><span class="cal-label-short">Medals</span>', 'Daily medals earned this month', summary.medals],
+      ];
+      const summaryHtml = cards
+        .map(
+          ([key, label, title, value]) =>
+            `<div class="cal-summary-item" data-summary="${key}" title="${esc(title)}" aria-label="${esc(`${title}: ${value}`)}"><span class="cal-summary-label">${label}</span><b class="cal-summary-value" data-summary-value="${key}">${value}</b></div>`
+        )
+        .join('');
+      if (summaryEl.innerHTML !== summaryHtml) summaryEl.innerHTML = summaryHtml;
+    }
     const firstWeekday = (new Date(year, month - 1, 1).getDay() + 6) % 7;
     const daysInMonth = new Date(year, month, 0).getDate();
     const cells = [];
