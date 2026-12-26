@@ -1,6 +1,7 @@
 // Small shared helpers: math, RNG, storage, profile progression.
 
 import { defaultScrapExchange, normalizeScrapExchange } from './scrapExchange.js';
+import { TRAINING_DRILL_ORDER } from './config.js';
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -302,6 +303,22 @@ export function unlockFieldGuide(profile, category, id) {
   return true;
 }
 
+export function normalizeTrainingDrills(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of TRAINING_DRILL_ORDER) {
+    const rec = raw[id];
+    if (!rec || typeof rec !== 'object') continue;
+    const next = {};
+    const time = Number(rec.time);
+    if (Number.isFinite(time) && time > 0) next.time = Math.round(time * 100) / 100;
+    const score = Number(rec.score);
+    if (Number.isFinite(score) && score >= 0) next.score = Math.floor(score);
+    if (Object.keys(next).length) out[id] = next;
+  }
+  return out;
+}
+
 export function defaultProfile() {
   return {
     level: 1,
@@ -326,6 +343,7 @@ export function defaultProfile() {
     mapWeather: {},
     loadoutPresets: [],
     scrapExchange: defaultScrapExchange(),
+    trainingDrills: {},
     daily: {
       days: {},
       streak: 0,
@@ -400,6 +418,7 @@ export function loadProfile() {
             }))
         : [],
       scrapExchange: normalizeScrapExchange(data.scrapExchange),
+      trainingDrills: normalizeTrainingDrills(data.trainingDrills),
       daily: {
         ...base.daily,
         ...dailyData,

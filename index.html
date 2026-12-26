@@ -345,17 +345,37 @@
       </header>
       <div class="training-wrap">
         <aside class="training-rail hud-card">
-          <div class="section-label">RANGE LOADOUT</div>
+          <div class="section-label" id="training-rail-label">RANGE LOADOUT</div>
           <div class="training-tabs" id="training-tabs" role="tablist" aria-label="Training loadout categories">
             <button class="training-tab active" data-training-tab="weapon" type="button" role="tab" aria-selected="true">Weapons</button>
             <button class="training-tab" data-training-tab="role" type="button" role="tab" aria-selected="false">Role</button>
             <button class="training-tab" data-training-tab="trinket" type="button" role="tab" aria-selected="false">Trinkets</button>
             <button class="training-tab" data-training-tab="target" type="button" role="tab" aria-selected="false">Targets</button>
+            <button class="training-tab" data-training-tab="drills" type="button" role="tab" aria-selected="false">Drills</button>
           </div>
           <div class="training-rail-note" id="training-rail-note"></div>
           <div class="training-list" id="training-list"></div>
         </aside>
         <div class="training-stage">
+          <section id="training-drill-panel" class="training-drill-panel hud-card hidden" aria-label="Timed drill">
+            <div class="training-drill-head">
+              <div class="training-drill-title-wrap">
+                <div class="section-label">TIMED DRILL</div>
+                <div class="training-drill-title" id="training-drill-title">—</div>
+                <div class="training-drill-desc" id="training-drill-desc"></div>
+              </div>
+              <div class="training-drill-metrics">
+                <div class="training-drill-metric"><span id="training-drill-timer-label">Time</span><b id="training-drill-timer">0:00.0</b></div>
+                <div class="training-drill-metric"><span id="training-drill-counter-label">Targets</span><b id="training-drill-counter">0 / 0</b></div>
+                <div class="training-drill-metric"><span>Best</span><b id="training-drill-best">—</b></div>
+              </div>
+            </div>
+            <div class="training-drill-status" id="training-drill-status" aria-live="polite"></div>
+            <div class="training-drill-actions">
+              <button id="training-drill-start" class="btn primary" type="button">START DRILL</button>
+              <button id="training-drill-reset" class="btn ghost" type="button">RESET DRILL</button>
+            </div>
+          </section>
           <div class="training-canvas-wrap">
             <canvas id="training-canvas" aria-label="Training Range live sandbox"></canvas>
           </div>
@@ -384,7 +404,7 @@
             <button id="training-respawn" class="btn ghost" type="button">RESPAWN TARGET</button>
             <button id="training-reset-stats" class="btn primary" type="button">RESET STATS</button>
           </div>
-          <div class="training-note">Practice only — no profile rewards, unlocks or career stats are changed.</div>
+          <div class="training-note">Practice only — drill bests are saved to your profile; rewards, unlocks and career stats are unchanged.</div>
         </aside>
       </div>
     </section>
@@ -430,7 +450,7 @@
             <li><b>Elite zombies:</b> Survivor and Endless waves occasionally spawn rare elite variants with one affix — Armored (35% damage resistance and slightly slower movement), Frenzied (faster movement and attacks) or Volatile (explodes in a damaging burst when killed). Each elite shows a coloured aura and affix tag, pays bonus kill points and logs a labelled elite kill-feed line; elite kills are tracked in the Career Stats breakdown. Bosses, Boss Rush and Zombie mode are unaffected.</li>
             <li><b>Field Guide:</b> open FIELD GUIDE from the title screen or the top of this Help screen for a full-screen codex with Enemies, Weapons and Maps tabs. Entries unlock as you play — kill a zombie type, use or craft a weapon, or deploy on a map — and reveal concrete stats, special behaviours, hazard notes and survival tips. Locked entries show a silhouette and an unlock hint, and unlock progress is saved in your profile.</li>
             <li><b>Supply Runner:</b> a rare Supply Runner zombie occasionally joins Survivor and Endless waves, sprinting ahead of the horde with a glowing supply backpack and a distinctive gold mark on the minimap. Kill it to drop a bonus supply bundle of points, boards, ammo and a weapon component for the squad.</li>
-            <li><b>Training Range:</b> open TRAINING RANGE from the title screen for a solo live-fire sandbox — pick any weapon (including crafted variants), a survivor role, up to three trinkets and any enemy or boss target. Aim, move and fire with keyboard, mouse or touch; live DPS, kills, time on target, total damage, hits and accuracy update as you practice, with Reset Target, Respawn Target and Reset Stats controls. Nothing in the range changes profile rewards, unlocks or career stats.</li>
+            <li><b>Training Range:</b> open TRAINING RANGE from the title screen for a solo live-fire sandbox — pick any weapon (including crafted variants), a survivor role, up to three trinkets and any enemy or boss target. Aim, move and fire with keyboard, mouse or touch; live DPS, kills, time on target, total damage, hits and accuracy update as you practice, with Reset Target, Respawn Target and Reset Stats controls. A Drills tab adds three timed challenges — Headshot Rush, Swarm Control with limited reloads and Boss Burn — each with a description, live timer, objective counter, start and reset controls, and a saved best time or score shown on its drill card. Nothing in the range changes profile rewards, unlocks or career stats.</li>
           </ul>
         </article>
         <article class="hud-card help-card">

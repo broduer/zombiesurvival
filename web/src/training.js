@@ -1,6 +1,6 @@
 // Solo Training Range: standalone live-fire sandbox with practice targets.
 
-import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, MAX_TRINKETS_IN_RUN } from './config.js';
+import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID } from './config.js';
 import { clamp, angleDiff, rand, dist2 } from './utils.js';
 import { Renderer } from './render.js';
 
@@ -21,6 +21,7 @@ export class TrainingRange {
     this.ctx = canvas.getContext('2d');
     this.audio = opts.audio || null;
     this.onStats = opts.onStats || (() => {});
+    this.onDrillComplete = opts.onDrillComplete || (() => false);
     this.drawTools = Object.create(Renderer.prototype);
     this.drawGame = { time: 0, coop: false };
 
@@ -67,6 +68,7 @@ export class TrainingRange {
     this.attackCd = 0;
     this._lastStatsEmit = 0;
 
+    this.drill = null;
     this.target = null;
     this.human = null;
     this._initHuman();
@@ -281,7 +283,20 @@ export class TrainingRange {
   resetSession() {
     this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
     this._clearTransient();
-    this._spawnTarget();
+    if (this.drill) {
+      const d = this.drill;
+      d.status = 'ready';
+      d.elapsed = 0;
+      d.remaining = d.def.timeLimit || 0;
+      d.progress = 0;
+      d.score = 0;
+      d.reloadsLeft = d.def.reloadLimit ?? null;
+      d.spawnIndex = 0;
+      d.result = null;
+      this._spawnDrillTarget(0);
+    } else {
+      this._spawnTarget();
+    }
     this._resetPlayer();
     this._emitStats(true);
   }
@@ -289,8 +304,13 @@ export class TrainingRange {
   _resetPlayer() {
     const h = this.human;
     const isMelee = this.weapon.class === 'melee';
-    h.x = isMelee && this.target ? this.target.x - MELEE_GAP : PLAYER_START.x;
-    h.y = TARGET_START.y;
+    if (isMelee && this.target) {
+      h.x = this.target.x - MELEE_GAP;
+      h.y = this.target.y;
+    } else {
+      h.x = PLAYER_START.x;
+      h.y = PLAYER_START.y;
+    }
     h.moving = false;
     h.walkPhase = 0;
     h.swingAnim = 0;
@@ -311,22 +331,25 @@ export class TrainingRange {
     this.triggerQueued = false;
   }
 
-  _spawnTarget() {
-    const isBoss = !!BOSSES[this.state.targetId];
-    const def = isBoss ? BOSSES[this.state.targetId] : ZOMBIES[this.state.targetId];
+  _spawnTarget(overrideId = null, overridePos = null) {
+    const targetId = overrideId && (BOSSES[overrideId] || ZOMBIES[overrideId]) ? overrideId : this.state.targetId;
+    const isBoss = !!BOSSES[targetId];
+    const def = isBoss ? BOSSES[targetId] : ZOMBIES[targetId];
     if (!def) {
       this.target = null;
       return;
     }
     const hpMax = Math.max(1, Number(def.hp) || 100);
+    const px = overridePos ? overridePos.x : TARGET_START.x;
+    const py = overridePos ? overridePos.y : TARGET_START.y;
     this.target = {
-      id: this.state.targetId,
+      id: targetId,
       def,
       isBoss,
       bossType: isBoss ? def.id : null,
       name: def.name,
-      x: TARGET_START.x,
-      y: TARGET_START.y,
+      x: px,
+      y: py,
       radius: def.radius || 14,
       hp: hpMax,
       hpMax,
@@ -357,7 +380,164 @@ export class TrainingRange {
     if (this.human) this.target.angle = Math.atan2(this.human.y - this.target.y, this.human.x - this.target.x);
   }
 
+  // ---------- Timed drills ----------
+  setDrillMode(drillId) {
+    const def = drillId ? TRAINING_DRILL_BY_ID[drillId] : null;
+    this.drill = def
+      ? {
+          def,
+          status: 'ready',
+          elapsed: 0,
+          remaining: def.timeLimit || 0,
+          progress: 0,
+          score: 0,
+          reloadsLeft: def.reloadLimit ?? null,
+          spawnIndex: 0,
+          result: null,
+        }
+      : null;
+    this.resetSession();
+  }
+
+  startDrill() {
+    if (!this.drill || this.drill.status === 'running') return;
+    this.resetSession();
+    const d = this.drill;
+    d.status = 'running';
+    d.elapsed = 0;
+    d.remaining = d.def.timeLimit || 0;
+    d.progress = 0;
+    d.score = 0;
+    d.reloadsLeft = d.def.reloadLimit ?? null;
+    d.spawnIndex = 0;
+    d.result = null;
+    this._emitStats(true);
+  }
+
+  resetDrill() {
+    if (!this.drill) return;
+    this.resetSession();
+  }
+
+  _drillTargetSpec(index = 0) {
+    const def = this.drill?.def;
+    if (!def) return { id: this.state.targetId, x: TARGET_START.x, y: TARGET_START.y };
+    if (def.mode === 'swarm') {
+      const sequence = Array.isArray(def.sequence) && def.sequence.length ? def.sequence : ['fresh'];
+      const id = ZOMBIES[sequence[index % sequence.length]] ? sequence[index % sequence.length] : 'fresh';
+      const points = Array.isArray(def.spawnPoints) && def.spawnPoints.length ? def.spawnPoints : null;
+      const pt = points ? points[index % points.length] : TARGET_START;
+      return { id, x: clamp(pt.x, 60, ARENA_W - 60), y: clamp(pt.y, 60, ARENA_H - 60) };
+    }
+    return { id: def.targetId || 'fresh', x: TARGET_START.x, y: TARGET_START.y };
+  }
+
+  _spawnDrillTarget(index = 0) {
+    if (!this.drill) return;
+    const spec = this._drillTargetSpec(index);
+    this._spawnTarget(spec.id, { x: spec.x, y: spec.y });
+  }
+
+  _updateDrill(dt) {
+    const d = this.drill;
+    if (!d || d.status !== 'running') return;
+    d.elapsed += dt;
+    if (d.def.timeLimit > 0) {
+      d.remaining = Math.max(0, d.remaining - dt);
+      if (d.remaining <= 0) {
+        if (d.def.mode === 'swarm') this._finishDrill('survived');
+        else this._finishDrill('timeout');
+      }
+    }
+  }
+
+  _onDrillTargetKilled() {
+    const d = this.drill;
+    if (!d || d.status !== 'running') return;
+    const def = d.def;
+    d.progress = Math.min(def.targetCount, d.progress + 1);
+    if (def.mode === 'rush') {
+      d.score = d.progress;
+      if (d.progress >= def.targetCount) {
+        this.deadTimer = 0;
+        this._finishDrill('complete');
+      } else {
+        this.deadTimer = 0.32;
+      }
+    } else if (def.mode === 'boss') {
+      d.score = 1;
+      this.deadTimer = 0;
+      this._finishDrill('defeated');
+    } else if (def.mode === 'swarm') {
+      d.score = d.progress;
+      if (d.progress >= def.targetCount) {
+        this.deadTimer = 0;
+        this._finishDrill('cleared');
+      } else {
+        this.deadTimer = 0.28;
+      }
+    }
+  }
+
+  _finishDrill(reason) {
+    const d = this.drill;
+    if (!d || d.status !== 'running') return;
+    const success = reason !== 'timeout' && reason !== 'failed';
+    d.status = success ? 'success' : 'failed';
+    const result = {
+      id: d.def.id,
+      success,
+      metric: d.def.metric,
+      time: success ? Math.round(d.elapsed * 100) / 100 : null,
+      score: d.score,
+      reason,
+      newBest: false,
+    };
+    if (success) {
+      try {
+        result.newBest = !!this.onDrillComplete(result);
+      } catch (err) {
+        result.newBest = false;
+      }
+    }
+    d.result = result;
+    this._emitStats(true);
+  }
+
+  _drillSnapshot() {
+    const d = this.drill;
+    if (!d) return null;
+    return {
+      id: d.def.id,
+      status: d.status,
+      elapsed: d.elapsed,
+      remaining: d.remaining,
+      timeLimit: d.def.timeLimit || 0,
+      progress: d.progress,
+      targetCount: d.def.targetCount,
+      score: d.score,
+      reloadsLeft: d.reloadsLeft,
+      reloadLimit: d.def.reloadLimit ?? null,
+      result: d.result ? { ...d.result } : null,
+    };
+  }
+
+  _formatDrillTime(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const rest = s - m * 60;
+    return `${m}:${rest.toFixed(1).padStart(4, '0')}`;
+  }
+
   resetTarget() {
+    if (this.drill) {
+      if (this.target && !this.target.dead) {
+        this.target.hp = this.target.hpMax;
+        this.target.hitFlash = 0;
+      }
+      this._emitStats(true);
+      return;
+    }
     this._clearTransient();
     if (!this.target || this.target.dead) {
       this._spawnTarget();
@@ -371,6 +551,12 @@ export class TrainingRange {
   }
 
   respawnTarget() {
+    if (this.drill) {
+      this._clearTransient();
+      this._spawnDrillTarget(this.drill.spawnIndex);
+      this._emitStats(true);
+      return;
+    }
     this._clearTransient();
     this._spawnTarget();
     if (this.weapon.class === 'melee') this._resetPlayer();
@@ -422,6 +608,7 @@ export class TrainingRange {
       clip: this.clip,
       clipSize: this.weapon.class === 'gun' ? this.weapon.clip || 0 : 0,
       reloading: this.reloading,
+      drill: this._drillSnapshot(),
     });
   }
 
@@ -444,6 +631,7 @@ export class TrainingRange {
 
   _update(dt) {
     const h = this.human;
+    this._updateDrill(dt);
     this.attackCd = Math.max(0, this.attackCd - dt);
     h.swingAnim = Math.max(0, h.swingAnim - dt);
     if (this.target) this.target.hitFlash = Math.max(0, this.target.hitFlash - dt);
@@ -456,7 +644,16 @@ export class TrainingRange {
     }
     if (this.target && this.target.dead) {
       this.deadTimer -= dt;
-      if (this.deadTimer <= 0) this._spawnTarget();
+      if (this.deadTimer <= 0) {
+        if (this.drill) {
+          if (this.drill.status === 'running') {
+            this.drill.spawnIndex += 1;
+            this._spawnDrillTarget(this.drill.spawnIndex);
+          }
+        } else {
+          this._spawnTarget();
+        }
+      }
     }
 
     // Movement
@@ -510,7 +707,8 @@ export class TrainingRange {
     }
 
     // Attack input
-    const trigger = this.pointer.down || this.keys.has('Space') || this.triggerQueued;
+    const drillInput = !this.drill || this.drill.status === 'running';
+    const trigger = drillInput && (this.pointer.down || this.keys.has('Space') || this.triggerQueued);
     if (trigger) {
       if (this.weapon.class === 'melee') {
         if (this.attackCd <= 0) this._doMeleeAttack();
@@ -661,6 +859,13 @@ export class TrainingRange {
     if (this.weapon.class !== 'gun') return;
     if (this.reloading) return;
     if (this.clip >= (this.weapon.clip || 1)) return;
+    if (this.drill) {
+      if (this.drill.status !== 'running') return;
+      if (this.drill.reloadsLeft != null) {
+        if (this.drill.reloadsLeft <= 0) return;
+        this.drill.reloadsLeft -= 1;
+      }
+    }
     this.reloading = true;
     this.reloadTotal = Math.max(0.15, (this.weapon.reload || 1) * this.mult.reloadMul);
     this.reloadTimer = this.reloadTotal;
@@ -706,6 +911,7 @@ export class TrainingRange {
     }
     this.audio?.zombieDie?.(t.def?.id || 'classic');
     this.shake = Math.min(14, this.shake + 4);
+    if (this.drill && this.drill.status === 'running') this._onDrillTargetKilled();
     this._emitStats(true);
   }
 
@@ -1000,7 +1206,7 @@ export class TrainingRange {
       ctx.restore();
     }
     // Target down banner
-    if (t && t.dead) {
+    if (t && t.dead && !this.drill) {
       const cx = this.offsetX + ARENA_W * this.scale * 0.5;
       const cy = this.offsetY + ARENA_H * this.scale * 0.5;
       ctx.save();
@@ -1018,6 +1224,48 @@ export class TrainingRange {
       ctx.font = '700 10px "Trebuchet MS", system-ui, sans-serif';
       ctx.fillStyle = '#cfc9bc';
       ctx.fillText(`RESPAWNING IN ${Math.max(0, this.deadTimer).toFixed(1)}s`, cx, cy + 15);
+      ctx.restore();
+    }
+    // Drill status banner
+    if (this.drill && this.drill.status !== 'running') {
+      const d = this.drill;
+      const def = d.def;
+      const smallBanner = h < 320;
+      const bw = smallBanner ? Math.min(196, w * 0.72) : 236;
+      const bh = smallBanner ? 42 : 64;
+      const cx = this.offsetX + ARENA_W * this.scale * 0.5;
+      const cy =
+        d.status === 'ready'
+          ? this.offsetY + (smallBanner ? 27 : ARENA_H * this.scale * 0.16)
+          : this.offsetY + ARENA_H * this.scale * 0.5;
+      const success = d.status === 'success';
+      const failed = d.status === 'failed';
+      let title = 'DRILL READY';
+      let sub = def.reloadLimit != null ? `PRESS START DRILL · ${def.reloadLimit} RELOADS` : 'PRESS START DRILL';
+      if (success) {
+        title = def.mode === 'swarm' && d.result?.reason === 'cleared' ? 'WAVE CLEARED' : 'DRILL COMPLETE';
+        if (def.metric === 'time') sub = `TIME ${this._formatDrillTime(d.result?.time ?? d.elapsed)}`;
+        else sub = `SCORE ${d.result?.score ?? d.score} / ${def.targetCount}`;
+        if (d.result?.newBest) sub += ' · NEW BEST';
+      } else if (failed) {
+        title = 'TIME UP';
+        sub = 'PRESS RESET OR START AGAIN';
+      }
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 8, 11, 0.78)';
+      tools.roundRect(ctx, cx - bw / 2, cy - bh / 2, bw, bh, 8);
+      ctx.fill();
+      ctx.strokeStyle = failed ? 'rgba(226, 67, 56, 0.7)' : success ? 'rgba(79, 191, 126, 0.7)' : 'rgba(240, 181, 65, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `400 ${smallBanner ? 20 : 25}px "Bebas Neue", Impact, "Arial Narrow", sans-serif`;
+      ctx.fillStyle = failed ? '#ffb3a6' : success ? '#9de8b8' : '#ffd678';
+      ctx.fillText(title, cx, cy - (smallBanner ? 6 : 8));
+      ctx.font = `700 ${smallBanner ? 8 : 9}px "Trebuchet MS", system-ui, sans-serif`;
+      ctx.fillStyle = '#e2d9c7';
+      ctx.fillText(sub, cx, cy + (smallBanner ? 11 : 15));
       ctx.restore();
     }
     // Floating damage numbers

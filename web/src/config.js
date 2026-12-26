@@ -2159,6 +2159,68 @@ export function milestoneSummary(profile) {
   return { total: MILESTONE_ORDER.length, completed, claimed, claimable };
 }
 
+// ---------- Training Range timed drills ----------
+
+export const TRAINING_DRILLS = [
+  {
+    id: 'headshot_rush',
+    name: 'Headshot Rush',
+    icon: 'target',
+    mode: 'rush',
+    metric: 'time',
+    description: 'Destroy 8 Fresh Dead targets as fast as possible. Your fastest completion time is saved.',
+    targetId: 'fresh',
+    targetCount: 8,
+    timeLimit: 0,
+    reloadLimit: null,
+    timerLabel: 'Time',
+    counterLabel: 'Targets',
+  },
+  {
+    id: 'swarm_control',
+    name: 'Swarm Control',
+    icon: 'skull',
+    mode: 'swarm',
+    metric: 'score',
+    description: 'Survive a 30-second scripted wave of 10 targets with only 2 reloads. Destroy as many as you can.',
+    sequence: ['fresh', 'fresh', 'classic', 'fresh', 'fast', 'fresh', 'classic', 'fast', 'fresh', 'classic'],
+    spawnPoints: [
+      { x: 420, y: 95 },
+      { x: 340, y: 245 },
+      { x: 450, y: 170 },
+      { x: 300, y: 85 },
+      { x: 390, y: 220 },
+      { x: 455, y: 115 },
+      { x: 310, y: 190 },
+      { x: 430, y: 265 },
+      { x: 350, y: 120 },
+      { x: 460, y: 215 },
+    ],
+    targetCount: 10,
+    timeLimit: 30,
+    reloadLimit: 2,
+    timerLabel: 'Time left',
+    counterLabel: 'Destroyed',
+  },
+  {
+    id: 'boss_burn',
+    name: 'Boss Burn',
+    icon: 'flame',
+    mode: 'boss',
+    metric: 'time',
+    description: 'Defeat The Butcher before the 35-second timer expires. Your fastest kill time is saved.',
+    targetId: 'butcher',
+    targetCount: 1,
+    timeLimit: 35,
+    reloadLimit: null,
+    timerLabel: 'Time left',
+    counterLabel: 'Boss',
+  },
+];
+
+export const TRAINING_DRILL_BY_ID = Object.fromEntries(TRAINING_DRILLS.map((drill) => [drill.id, drill]));
+export const TRAINING_DRILL_ORDER = TRAINING_DRILLS.map((drill) => drill.id);
+
 export const TIPS = [
   'Wooden boards buy time, not immortality. Layer a doorway before a wave starts.',
   'Zombies that cannot path around a barricade will tear it down. Watch for splinters.',

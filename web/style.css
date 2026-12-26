@@ -3856,7 +3856,7 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 }
 .training-rail { grid-area: rail; padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 150px); min-width: 0; }
 .training-rail .section-label { margin: 0; }
-.training-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.training-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .training-tab {
   padding: 6px 4px;
   border: 1px solid var(--line);
@@ -3952,6 +3952,24 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-actions { display: flex; flex-direction: column; gap: 6px; }
 .training-actions .btn { width: 100%; padding: 8px 10px; font-size: 10px; letter-spacing: 0.1em; }
 .training-note { font-size: 8.5px; line-height: 1.4; color: var(--dim); text-align: center; }
+#screen-training.drill-tab .training-actions { display: none; }
+.training-drill-panel { padding: 11px 13px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.training-drill-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.training-drill-title-wrap { flex: 1 1 220px; min-width: 0; }
+.training-drill-title { font-family: var(--display); font-size: 25px; font-weight: 400; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase; color: #f3e7d3; margin: 3px 0 4px; }
+.training-drill-desc { font-size: 10px; line-height: 1.45; color: var(--muted); }
+.training-drill-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.training-drill-metric { min-width: 78px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.035); text-align: center; }
+.training-drill-metric span { display: block; font-size: 7.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-soft); font-weight: 700; }
+.training-drill-metric b { display: block; font-family: var(--display); font-size: 21px; line-height: 1.05; color: #ffe1a0; font-weight: 400; margin-top: 2px; white-space: nowrap; }
+.training-drill-status { font-size: 10px; line-height: 1.4; color: var(--muted); padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.025); }
+.training-drill-status.running { color: #9ee9ee; border-color: rgba(90, 210, 216, 0.35); background: rgba(90, 210, 216, 0.06); }
+.training-drill-status.success { color: #9de8b8; border-color: rgba(79, 191, 126, 0.5); background: rgba(79, 191, 126, 0.12); font-weight: 700; }
+.training-drill-status.failed { color: #ffb3a6; border-color: rgba(226, 67, 56, 0.5); background: rgba(226, 67, 56, 0.1); font-weight: 700; }
+.training-drill-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.training-drill-actions .btn { flex: 1 1 140px; padding: 9px 12px; font-size: 10px; letter-spacing: 0.1em; }
+.training-drill-card-best { display: flex; align-items: center; gap: 4px; font-size: 8px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-soft); font-weight: 700; margin-top: 2px; }
+.training-drill-card-best b { color: #ffe1a0; font-family: var(--mono); font-size: 9px; letter-spacing: 0; }
 
 @media (orientation: portrait), (max-width: 980px) {
   #screen-training { padding-top: 0; }
@@ -3973,10 +3991,18 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
   .training-wrap { grid-template-columns: 1fr; grid-template-areas: "stage" "rail" "stats"; gap: 10px; padding-bottom: 12px; }
   .training-canvas-wrap { max-height: none; }
   .training-rail { max-height: none; padding: 11px 12px; }
-  .training-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .training-tab { padding: 7px 2px; font-size: 8.5px; letter-spacing: 0.06em; }
+  .training-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .training-tab { padding: 7px 2px; font-size: 8px; letter-spacing: 0.03em; }
   .training-list { max-height: 300px; overflow-y: auto; }
   .training-stage { gap: 6px; }
+  .training-drill-panel { padding: 9px 10px; gap: 7px; }
+  .training-drill-head { gap: 7px; }
+  .training-drill-title-wrap { flex: 1 1 100%; }
+  .training-drill-title { font-size: 21px; }
+  .training-drill-metrics { width: 100%; gap: 5px; }
+  .training-drill-metric { min-width: 0; padding: 5px 5px; }
+  .training-drill-metric b { font-size: 18px; }
+  .training-drill-actions .btn { padding: 9px 8px; font-size: 9px; }
   .training-hints { font-size: 8.5px; gap: 4px 10px; }
   .training-stats { padding: 11px 12px; }
   .training-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

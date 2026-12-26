@@ -58,6 +58,8 @@ import {
   MILESTONE_CATEGORY_ORDER,
   milestoneProgress,
   milestoneSummary,
+  TRAINING_DRILL_BY_ID,
+  TRAINING_DRILL_ORDER,
 } from './config.js';
 import { MAP_LIST, getMap } from './maps.js';
 import {
@@ -163,7 +165,7 @@ const RUN_HISTORY_MODE_NAMES = {
   zombie: 'Zombie',
 };
 
-const TRAINING_TABS = ['weapon', 'role', 'trinket', 'target'];
+const TRAINING_TABS = ['weapon', 'role', 'trinket', 'target', 'drills'];
 const TRAINING_ROLE_ICONS = {
   assault: 'pistol',
   engineer: 'hammer',
@@ -507,6 +509,7 @@ export class UI {
     this.trainingTab = 'weapon';
     this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic' };
     this.trainingStatsCache = null;
+    this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.perksFocus = null;
     this.scrapExchangeReturn = 'title';
     this.scrapExchangeSelected = SCRAP_EXCHANGE_ORDER[0];
@@ -6145,6 +6148,17 @@ export class UI {
       this.app.audio.uiClick();
       this.training.resetStats();
     });
+    $id('training-drill-start').addEventListener('click', () => {
+      if (!this.training || !this.training.drill) return;
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.training.startDrill();
+    });
+    $id('training-drill-reset').addEventListener('click', () => {
+      if (!this.training || !this.training.drill) return;
+      this.app.audio.uiClick();
+      this.training.resetDrill();
+    });
   }
 
   openTraining() {
@@ -6153,9 +6167,12 @@ export class UI {
       this.training = new TrainingRange($id('training-canvas'), {
         audio: this.app.audio,
         onStats: (stats) => this.updateTrainingStats(stats),
+        onDrillComplete: (result) => this.recordTrainingDrillResult(result),
       });
     }
     this.training.setLoadout(this.trainingState, { reset: true });
+    if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
+    this.training.setDrillMode(this.trainingTab === 'drills' ? this.trainingDrillId : null);
     this.renderTraining();
     this.showScreen('training');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -6172,12 +6189,31 @@ export class UI {
 
   setTrainingTab(tab) {
     if (!TRAINING_TABS.includes(tab)) tab = 'weapon';
+    const prev = this.trainingTab;
     this.trainingTab = tab;
+    if (this.training) {
+      if (tab === 'drills') {
+        if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
+        if (prev !== 'drills' || !this.training.drill || this.training.drill.def.id !== this.trainingDrillId) {
+          this.training.setDrillMode(this.trainingDrillId);
+        }
+      } else if (prev === 'drills' || this.training.drill) {
+        this.training.setDrillMode(null);
+      }
+    }
     this.renderTraining();
   }
 
   selectTrainingItem(kind, id) {
     const state = this.trainingState;
+    if (kind === 'drill') {
+      if (!TRAINING_DRILL_BY_ID[id] || this.trainingDrillId === id) return;
+      this.app.audio.uiClick();
+      this.trainingDrillId = id;
+      if (this.training) this.training.setDrillMode(id);
+      this.renderTraining();
+      return;
+    }
     if (kind === 'weapon') {
       if (!WEAPONS[id] || state.weaponId === id) return;
       this.app.audio.uiClick();
@@ -6225,6 +6261,23 @@ export class UI {
 
   trainingListHtml() {
     const state = this.trainingState;
+    if (this.trainingTab === 'drills') {
+      return TRAINING_DRILL_ORDER.map((id) => {
+        const def = TRAINING_DRILL_BY_ID[id];
+        if (!def) return '';
+        const selected = this.trainingDrillId === id;
+        const best = this.trainingDrillBestLabel(def);
+        return `<button class="training-card training-drill-card${selected ? ' selected' : ''}" data-training-kind="drill" data-training-id="${esc(id)}" type="button" aria-pressed="${selected ? 'true' : 'false'}">
+          <span class="training-card-icon">${iconSvg(def.icon)}</span>
+          <span class="training-card-body">
+            <span class="training-card-name">${esc(def.name)} <em>${def.metric === 'time' ? 'FASTEST TIME' : 'BEST SCORE'}</em></span>
+            <small>${esc(def.description)}</small>
+            <span class="training-drill-card-best">Best <b>${esc(best)}</b></span>
+          </span>
+          ${selected ? '<span class="training-card-check" aria-hidden="true">✓</span>' : ''}
+        </button>`;
+      }).join('');
+    }
     if (this.trainingTab === 'role') {
       return ROLE_ORDER.map((id) => {
         const role = ROLES[id];
@@ -6305,14 +6358,29 @@ export class UI {
     const state = this.trainingState;
     const w = WEAPONS[state.weaponId] || WEAPONS.battleaxe_pistol;
     const role = ROLES[state.roleId] || ROLES.assault;
-    const targetDef = BOSSES[state.targetId] || ZOMBIES[state.targetId] || ZOMBIES.classic;
-    const isBoss = !!BOSSES[state.targetId];
+    const drillDef = this.trainingTab === 'drills' ? TRAINING_DRILL_BY_ID[this.trainingDrillId] : null;
+    let targetName;
+    let targetMeta;
+    if (drillDef) {
+      if (drillDef.mode === 'swarm') {
+        targetName = 'Scripted swarm';
+        targetMeta = `${drillDef.targetCount} targets · ${drillDef.timeLimit}s · ${drillDef.reloadLimit} reloads`;
+      } else {
+        const targetDef = BOSSES[drillDef.targetId] || ZOMBIES[drillDef.targetId] || ZOMBIES.classic;
+        targetName = targetDef.name;
+        targetMeta = BOSSES[drillDef.targetId] ? `${targetDef.title || 'Boss'} · HP ${targetDef.hp}` : `Enemy · HP ${targetDef.hp}`;
+      }
+    } else {
+      const targetDef = BOSSES[state.targetId] || ZOMBIES[state.targetId] || ZOMBIES.classic;
+      const isBoss = !!BOSSES[state.targetId];
+      targetName = targetDef.name;
+      targetMeta = isBoss ? `${targetDef.title || 'Boss'} · HP ${targetDef.hp}` : `Enemy · HP ${targetDef.hp}`;
+    }
     const trinketNames = state.trinketIds.map((id) => TRINKETS[id]?.name).filter(Boolean);
     const weaponMeta =
       w.class === 'melee'
         ? `Melee · DMG ${w.dmg} · Range ${w.range}`
         : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
-    const targetMeta = isBoss ? `${targetDef.title || 'Boss'} · HP ${targetDef.hp}` : `Enemy · HP ${targetDef.hp}`;
     return `<div class="training-loadout-row">
         <span>Weapon</span>
         <b>${esc(w.name)}${w.isVariant ? ' <em>CRAFTED</em>' : ''}</b>
@@ -6329,10 +6397,139 @@ export class UI {
         <small>${esc(`${state.trinketIds.length} / ${MAX_TRINKETS_IN_RUN} equipped`)}</small>
       </div>
       <div class="training-loadout-row">
-        <span>Target</span>
-        <b>${esc(targetDef.name)}</b>
+        <span>${drillDef ? 'Drill target' : 'Target'}</span>
+        <b>${esc(targetName)}</b>
         <small>${esc(targetMeta)}</small>
       </div>`;
+  }
+
+  formatDrillTime(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const rest = s - m * 60;
+    return `${m}:${rest.toFixed(1).padStart(4, '0')}`;
+  }
+
+  trainingDrillBestLabel(def) {
+    if (!def) return '—';
+    const rec = this.profile?.trainingDrills && typeof this.profile.trainingDrills === 'object' ? this.profile.trainingDrills[def.id] : null;
+    if (def.metric === 'time') {
+      const time = Number(rec?.time);
+      return Number.isFinite(time) && time > 0 ? this.formatDrillTime(time) : '—';
+    }
+    const score = Number(rec?.score);
+    return Number.isFinite(score) && score >= 0 ? `${Math.floor(score)} / ${def.targetCount}` : '—';
+  }
+
+  recordTrainingDrillResult(result) {
+    const def = TRAINING_DRILL_BY_ID[result?.id];
+    if (!def || !result?.success) return false;
+    if (!this.profile.trainingDrills || typeof this.profile.trainingDrills !== 'object') this.profile.trainingDrills = {};
+    const prev = this.profile.trainingDrills[def.id] && typeof this.profile.trainingDrills[def.id] === 'object' ? this.profile.trainingDrills[def.id] : {};
+    const next = { ...prev };
+    let improved = false;
+    if (def.metric === 'time') {
+      const time = Number(result.time);
+      const prevTime = Number(prev.time);
+      if (Number.isFinite(time) && time > 0 && (!Number.isFinite(prevTime) || prevTime <= 0 || time < prevTime)) {
+        next.time = Math.round(time * 100) / 100;
+        improved = true;
+      }
+    } else if (def.metric === 'score') {
+      const score = Math.max(0, Math.floor(Number(result.score) || 0));
+      const prevScore = Number(prev.score);
+      if (!Number.isFinite(prevScore) || score > prevScore) {
+        next.score = score;
+        improved = true;
+      }
+    }
+    if (improved) {
+      this.profile.trainingDrills[def.id] = next;
+      saveProfile(this.profile);
+      this.renderTraining();
+    }
+    return improved;
+  }
+
+  trainingDrillStatusText(def, snap, status) {
+    if (status === 'ready') {
+      return def.reloadLimit != null
+        ? `Ready — press Start Drill. Limited to ${def.reloadLimit} reloads.`
+        : 'Ready — press Start Drill.';
+    }
+    if (status === 'running') {
+      if (def.mode === 'swarm') {
+        const left = Math.max(0, Number(snap.reloadsLeft) || 0);
+        return left > 0 ? `Reloads left: ${left} / ${def.reloadLimit}` : 'No reloads left — make every shot count.';
+      }
+      if (def.mode === 'boss') return `Defeat ${BOSSES[def.targetId]?.name || 'the boss'} before time runs out.`;
+      return `Destroy ${def.targetCount} targets as fast as possible.`;
+    }
+    const res = snap.result || {};
+    if (status === 'success') {
+      let msg;
+      if (def.metric === 'time') {
+        const time = res.time ?? snap.elapsed;
+        msg = def.mode === 'boss' ? `Boss defeated in ${this.formatDrillTime(time)}.` : `Drill complete in ${this.formatDrillTime(time)}.`;
+      } else {
+        const score = res.score ?? snap.score;
+        msg = `${res.reason === 'cleared' ? 'Wave cleared' : 'Wave survived'} — score ${score} / ${def.targetCount}.`;
+      }
+      if (res.newBest) msg += ' New best!';
+      return msg;
+    }
+    if (status === 'failed') {
+      return res.reason === 'timeout' ? `Time expired — ${BOSSES[def.targetId]?.name || 'the boss'} survived.` : 'Drill failed — press Reset Drill to try again.';
+    }
+    return '';
+  }
+
+  updateTrainingDrillPanel(snapshot = null) {
+    const panel = $id('training-drill-panel');
+    if (!panel) return;
+    if (this.trainingTab !== 'drills') {
+      panel.classList.add('hidden');
+      return;
+    }
+    const def = TRAINING_DRILL_BY_ID[this.trainingDrillId] || TRAINING_DRILL_BY_ID[TRAINING_DRILL_ORDER[0]];
+    if (!def) {
+      panel.classList.add('hidden');
+      return;
+    }
+    if (!snapshot && this.training) snapshot = this.training._drillSnapshot();
+    const snap = snapshot && snapshot.id === def.id ? snapshot : {
+      id: def.id,
+      status: 'ready',
+      elapsed: 0,
+      remaining: def.timeLimit || 0,
+      progress: 0,
+      targetCount: def.targetCount,
+      score: 0,
+      reloadsLeft: def.reloadLimit ?? null,
+      reloadLimit: def.reloadLimit ?? null,
+      result: null,
+    };
+    panel.classList.remove('hidden');
+    const titleEl = $id('training-drill-title');
+    const descEl = $id('training-drill-desc');
+    if (titleEl.textContent !== def.name) titleEl.textContent = def.name;
+    if (descEl.textContent !== def.description) descEl.textContent = def.description;
+    $id('training-drill-timer-label').textContent = def.timerLabel || (def.timeLimit > 0 ? 'Time left' : 'Time');
+    $id('training-drill-timer').textContent = this.formatDrillTime(def.timeLimit > 0 ? snap.remaining : snap.elapsed);
+    $id('training-drill-counter-label').textContent = def.counterLabel || 'Targets';
+    $id('training-drill-counter').textContent = `${snap.progress} / ${def.targetCount}`;
+    $id('training-drill-best').textContent = this.trainingDrillBestLabel(def);
+    const status = snap.status || 'ready';
+    const statusEl = $id('training-drill-status');
+    const statusCls = `training-drill-status ${status}`;
+    if (statusEl.className !== statusCls) statusEl.className = statusCls;
+    const statusText = this.trainingDrillStatusText(def, snap, status);
+    if (statusEl.textContent !== statusText) statusEl.textContent = statusText;
+    const startBtn = $id('training-drill-start');
+    const running = status === 'running';
+    startBtn.disabled = running;
+    const startLabel = running ? 'RUNNING' : status === 'success' || status === 'failed' ? 'START AGAIN' : 'START DRILL';
+    if (startBtn.textContent !== startLabel) startBtn.textContent = startLabel;
   }
 
   renderTraining() {
@@ -6344,6 +6541,7 @@ export class UI {
       .slice(0, MAX_TRINKETS_IN_RUN);
     if (!ZOMBIES[state.targetId] && !BOSSES[state.targetId]) state.targetId = 'classic';
     if (!TRAINING_TABS.includes(this.trainingTab)) this.trainingTab = 'weapon';
+    if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
 
     $id('training-tabs')
       .querySelectorAll('[data-training-tab]')
@@ -6352,15 +6550,21 @@ export class UI {
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
+    const railLabel = $id('training-rail-label');
+    if (railLabel) railLabel.textContent = this.trainingTab === 'drills' ? 'TIMED DRILLS' : 'RANGE LOADOUT';
+    const screen = $id('screen-training');
+    if (screen) screen.classList.toggle('drill-tab', this.trainingTab === 'drills');
     const notes = {
       weapon: 'Any weapon is unlocked here, including all crafted variants.',
       role: 'Role passive bonuses apply inside the range.',
       trinket: `Choose up to ${MAX_TRINKETS_IN_RUN} trinkets · ${state.trinketIds.length} / ${MAX_TRINKETS_IN_RUN} selected`,
       target: 'Pick any enemy or boss as the practice target.',
+      drills: 'Pick a drill, then press Start Drill above the range. Best results are saved to your profile.',
     };
     $id('training-rail-note').textContent = notes[this.trainingTab];
     $id('training-list').innerHTML = this.trainingListHtml();
     $id('training-loadout').innerHTML = this.trainingLoadoutHtml();
+    this.updateTrainingDrillPanel(this.trainingStatsCache?.drill || null);
   }
 
   updateTrainingStats(stats) {
@@ -6380,6 +6584,7 @@ export class UI {
     $id('training-stat-hits').textContent = fmtNum(s.hits || 0);
     $id('training-stat-accuracy').textContent =
       s.shotsFired > 0 ? `${Math.round(clamp(s.accuracy || 0, 0, 1) * 100)}%` : '—';
+    if (s.drill !== undefined) this.updateTrainingDrillPanel(s.drill);
   }
 
   // ================= Results =================
