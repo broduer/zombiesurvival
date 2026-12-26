@@ -514,6 +514,8 @@ export class UI {
     this.activeGuideTab = 'enemies';
     this.guideSelected = null;
     this.guideDetailOpen = false;
+    this.guideSearch = '';
+    this.guideStatusFilter = 'all';
     this.statsReturn = 'title';
     this.milestonesReturn = 'title';
     this.activeMilestoneTab = 'combat';
@@ -4992,6 +4994,15 @@ export class UI {
       this.app.audio.uiClick();
       this.closeGuideDetail();
     });
+    $id('guide-search')?.addEventListener('input', (e) => {
+      this.setGuideSearch(e.target.value);
+    });
+    $id('guide-status-filter')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-guide-status]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.setGuideStatusFilter(btn.dataset.guideStatus);
+    });
   }
 
   openFieldGuide(from = 'title') {
@@ -4999,6 +5010,10 @@ export class UI {
     this.activeGuideTab = 'enemies';
     this.guideSelected = null;
     this.guideDetailOpen = false;
+    this.guideSearch = '';
+    this.guideStatusFilter = 'all';
+    const search = $id('guide-search');
+    if (search) search.value = '';
     this.renderFieldGuide();
     this.showScreen('field-guide');
     const el = $id('screen-field-guide');
@@ -5023,6 +5038,32 @@ export class UI {
     if (wrap) wrap.scrollTop = 0;
     const screen = $id('screen-field-guide');
     if (screen) screen.scrollTop = 0;
+  }
+
+  setGuideSearch(value) {
+    const next = typeof value === 'string' ? value : '';
+    if (this.guideSearch === next) return;
+    this.guideSearch = next;
+    this.renderFieldGuide();
+  }
+
+  setGuideStatusFilter(status) {
+    const next = ['all', 'unlocked', 'locked'].includes(status) ? status : 'all';
+    if (this.guideStatusFilter === next) return;
+    this.guideStatusFilter = next;
+    this.renderFieldGuide();
+  }
+
+  guideMatchesFilter(category, id) {
+    const entry = this.guideEntry(category, id);
+    if (!entry) return false;
+    if (this.guideStatusFilter === 'unlocked' && !entry.unlocked) return false;
+    if (this.guideStatusFilter === 'locked' && entry.unlocked) return false;
+    const query = String(this.guideSearch || '').trim().toLowerCase();
+    if (!query) return true;
+    const haystack = `${entry.name || ''} ${entry.desc || ''}`.toLowerCase();
+    const tokens = query.split(/\s+/).filter(Boolean);
+    return tokens.every((token) => haystack.includes(token));
   }
 
   selectGuideEntry(key, openDetail = true) {
@@ -5259,7 +5300,38 @@ export class UI {
         if (badge && counts[tab]) badge.textContent = `${counts[tab].unlocked}/${counts[tab].total}`;
       });
     const grid = $id('guide-grid');
-    if (grid) grid.innerHTML = this.guideIds(this.activeGuideTab).map((id) => this.guideCard(this.activeGuideTab, id)).join('');
+    const allIds = this.guideIds(this.activeGuideTab);
+    const visibleIds = allIds.filter((id) => this.guideMatchesFilter(this.activeGuideTab, id));
+    if (this.guideSelected && this.guideSelected.startsWith(`${this.activeGuideTab}:`)) {
+      const selectedId = this.guideSelected.slice(this.activeGuideTab.length + 1);
+      if (!visibleIds.includes(selectedId)) {
+        this.guideSelected = null;
+        this.guideDetailOpen = false;
+      }
+    }
+    const searchInput = $id('guide-search');
+    if (searchInput && searchInput.value !== this.guideSearch) searchInput.value = this.guideSearch;
+    $id('guide-status-filter')
+      ?.querySelectorAll('[data-guide-status]')
+      .forEach((btn) => {
+        const active = btn.dataset.guideStatus === this.guideStatusFilter;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    const visibleCount = $id('guide-visible-count');
+    if (visibleCount) {
+      visibleCount.textContent = `Showing ${visibleIds.length} of ${allIds.length} entries`;
+      visibleCount.dataset.visible = String(visibleIds.length);
+      visibleCount.dataset.total = String(allIds.length);
+      visibleCount.classList.toggle('filtered', visibleIds.length !== allIds.length);
+    }
+    if (grid) {
+      grid.dataset.visibleCount = String(visibleIds.length);
+      grid.dataset.totalCount = String(allIds.length);
+      grid.innerHTML = visibleIds.length
+        ? visibleIds.map((id) => this.guideCard(this.activeGuideTab, id)).join('')
+        : `<div class="guide-empty" id="guide-empty">${allIds.length ? 'No entries match your search and filter.' : 'No entries available.'}</div>`;
+    }
     this.renderGuideDetail();
   }
 
