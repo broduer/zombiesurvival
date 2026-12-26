@@ -442,7 +442,7 @@
             <li><b>Emergency airdrops:</b> during Survivor and Endless waves, an emergency supply airdrop is periodically called in at a marked landing zone. A smoke flare and minimap ping telegraph the drop for a few seconds before a crate lands; nearby zombies are drawn toward the noise. Interact with the crate to open it for points, ammo, boards and a random trinket pickup. Each run has a limited number of drops (Endless unlocks more as the waves climb), the HUD shows the next drop, and opened airdrops are listed on the result summary.</li>
             <li><b>Career stats:</b> open CAREER STATS from the title screen or the Records screen for a lifetime dashboard across Survivor, Endless, Boss Rush and Zombie runs — runs by mode, map and difficulty, waves survived, bosses killed, kills by zombie type, shots fired and accuracy, points earned, barricades built, times turned, favourite role, mutator and weather, best records and total playtime. Every finished run updates the profile automatically.</li>
             <li><b>Career milestones:</b> open MILESTONES from the title screen or the Career Stats screen for lifetime goals grouped into Combat, Survival and Scavenging. Each milestone tracks progress from your profile career stats and pays profile XP plus bonus perk points when claimed; claimed milestones stay marked across reloads.</li>
-            <li><b>Run history:</b> open RUN HISTORY from the Records screen to browse an archive of your last 20 finished runs. Each entry records the outcome, mode, map, difficulty, wave or waves, kills, points, XP gained, role, mutators, weather, duration, completed bounties, opened airdrops and any extraction summary, with colour-coded rows and mode filters for Survivor, Endless, Boss Rush and Zombie. Selecting a run opens an inline detailed breakdown panel on desktop or a stacked detail section on portrait without leaving the archive, with a Copy Summary button in each expanded breakdown that copies the plain-text run summary to the clipboard and shows a toast confirmation.</li>
+            <li><b>Run history:</b> open RUN HISTORY from the Records screen to browse an archive of your last 20 finished runs. Each entry records the outcome, mode, map, difficulty, wave or waves, kills, points, XP gained, role, mutators, weather, duration, completed bounties, opened airdrops and any extraction summary, with colour-coded rows and combined mode, map and result filters for narrowing the archive. Selecting a run opens an inline detailed breakdown panel on desktop or a stacked detail section on portrait without leaving the archive, with a Copy Summary button in each expanded breakdown that copies the plain-text run summary to the clipboard and shows a toast confirmation.</li>
             <li><b>Subway Station:</b> an express train periodically screams along the tracks between the platforms. Flashing warning strobes and a horn telegraph it, and anyone on the tracks is hurt when it passes. Platform lights flicker, ticket gates make natural barricade chokepoints, and the Arsenal Crate sits inside the central service room — win without entering it for the <b>Service Denied</b> medal, or reach wave 10 of Endless without entering it for <b>Night Line</b>.</li>
             <li><b>Harbor Docks:</b> stacked shipping containers turn the container yard into a maze of chokepoints, a long timber pier runs beside a moored trawler, and the Arsenal Crate sits inside the dock warehouse. The gantry crane sounds a horn and flashes warning strobes before swinging a hanging container across the marked central lane — anyone caught underneath is crushed.</li>
             <li><b>Rooftop Mall:</b> a collapsed mall atrium ringed by stalled escalators and storefront choke points sits beneath a shattered skylight, with the Arsenal Crate and barricade doors inside a rooftop service corridor. The skylight periodically gives way: flickering warning lights mark a ground zone before falling glass damages zombies, survivors and damaged barricades inside it.</li>
@@ -870,12 +870,28 @@
             </div>
           </div>
         </div>
-        <div class="history-filters" id="history-filters" role="tablist" aria-label="Filter runs by mode">
-          <button class="history-filter active" data-history-filter="all" type="button" role="tab" aria-selected="true">All</button>
-          <button class="history-filter" data-history-filter="survivor" type="button" role="tab" aria-selected="false">Survivor</button>
-          <button class="history-filter" data-history-filter="endless" type="button" role="tab" aria-selected="false">Endless</button>
-          <button class="history-filter" data-history-filter="bossrush" type="button" role="tab" aria-selected="false">Boss Rush</button>
-          <button class="history-filter" data-history-filter="zombie" type="button" role="tab" aria-selected="false">Zombie</button>
+        <div class="history-filters" id="history-filters" aria-label="Filter runs">
+          <div class="history-mode-filters" role="tablist" aria-label="Filter runs by mode">
+            <button class="history-filter active" data-history-filter="all" type="button" role="tab" aria-selected="true">All</button>
+            <button class="history-filter" data-history-filter="survivor" type="button" role="tab" aria-selected="false">Survivor</button>
+            <button class="history-filter" data-history-filter="endless" type="button" role="tab" aria-selected="false">Endless</button>
+            <button class="history-filter" data-history-filter="bossrush" type="button" role="tab" aria-selected="false">Boss Rush</button>
+            <button class="history-filter" data-history-filter="zombie" type="button" role="tab" aria-selected="false">Zombie</button>
+          </div>
+          <div class="history-select-filters" aria-label="Filter runs by map and result">
+            <label class="history-select-wrap" for="history-map-filter">
+              <span>Map</span>
+              <select id="history-map-filter" class="history-select" data-history-map-filter aria-label="Filter runs by map"></select>
+            </label>
+            <label class="history-select-wrap" for="history-result-filter">
+              <span>Result</span>
+              <select id="history-result-filter" class="history-select" data-history-result-filter aria-label="Filter runs by result">
+                <option value="all">All</option>
+                <option value="victory">Victory</option>
+                <option value="defeat">Defeat</option>
+              </select>
+            </label>
+          </div>
         </div>
         <div id="history-table-wrap" class="history-table-wrap">
           <table class="history-table">

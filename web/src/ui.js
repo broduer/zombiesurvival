@@ -507,6 +507,8 @@ export class UI {
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
     this.activeHistoryFilter = 'all';
+    this.activeHistoryMapFilter = 'all';
+    this.activeHistoryResultFilter = 'all';
     this.historySelectedIndex = null;
     this.guideReturn = 'title';
     this.activeGuideTab = 'enemies';
@@ -5360,6 +5362,21 @@ export class UI {
       this.app.audio.uiClick();
       this.setHistoryFilter(btn.dataset.historyFilter);
     });
+    const mapSelect = $id('history-map-filter');
+    if (mapSelect) {
+      mapSelect.innerHTML = `<option value="all">All</option>${MAP_LIST.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}`;
+      mapSelect.addEventListener('change', (e) => {
+        this.app.audio.uiClick();
+        this.setHistoryMapFilter(e.target.value);
+      });
+    }
+    const resultSelect = $id('history-result-filter');
+    if (resultSelect) {
+      resultSelect.addEventListener('change', (e) => {
+        this.app.audio.uiClick();
+        this.setHistoryResultFilter(e.target.value);
+      });
+    }
     $id('history-rows').addEventListener('click', (e) => {
       const copyBtn = e.target.closest('[data-history-copy]');
       if (copyBtn) {
@@ -5381,6 +5398,8 @@ export class UI {
 
   openHistory() {
     this.activeHistoryFilter = 'all';
+    this.activeHistoryMapFilter = 'all';
+    this.activeHistoryResultFilter = 'all';
     this.historySelectedIndex = null;
     this.renderHistory();
     this.showScreen('history');
@@ -5396,6 +5415,20 @@ export class UI {
   setHistoryFilter(filter) {
     if (!RUN_HISTORY_FILTERS.some((f) => f.id === filter)) filter = 'all';
     this.activeHistoryFilter = filter;
+    this.historySelectedIndex = null;
+    this.renderHistory();
+  }
+
+  setHistoryMapFilter(mapId) {
+    if (mapId !== 'all' && !MAP_LIST.some((m) => m.id === mapId)) mapId = 'all';
+    this.activeHistoryMapFilter = mapId;
+    this.historySelectedIndex = null;
+    this.renderHistory();
+  }
+
+  setHistoryResultFilter(result) {
+    if (!['all', 'victory', 'defeat'].includes(result)) result = 'all';
+    this.activeHistoryResultFilter = result;
     this.historySelectedIndex = null;
     this.renderHistory();
   }
@@ -5652,6 +5685,10 @@ export class UI {
     const list = Array.isArray(this.profile.runHistory) ? this.profile.runHistory : [];
     const filter = RUN_HISTORY_FILTERS.some((f) => f.id === this.activeHistoryFilter) ? this.activeHistoryFilter : 'all';
     this.activeHistoryFilter = filter;
+    const mapFilter = this.activeHistoryMapFilter === 'all' || MAP_LIST.some((m) => m.id === this.activeHistoryMapFilter) ? this.activeHistoryMapFilter : 'all';
+    this.activeHistoryMapFilter = mapFilter;
+    const resultFilter = ['all', 'victory', 'defeat'].includes(this.activeHistoryResultFilter) ? this.activeHistoryResultFilter : 'all';
+    this.activeHistoryResultFilter = resultFilter;
     if (!Number.isInteger(this.historySelectedIndex) || this.historySelectedIndex < 0 || this.historySelectedIndex >= list.length) {
       this.historySelectedIndex = null;
     }
@@ -5663,8 +5700,23 @@ export class UI {
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
+    const mapSelect = $id('history-map-filter');
+    if (mapSelect && mapSelect.value !== mapFilter) mapSelect.value = mapFilter;
+    const resultSelect = $id('history-result-filter');
+    if (resultSelect && resultSelect.value !== resultFilter) resultSelect.value = resultFilter;
     const indexed = list.map((run, index) => ({ run, index }));
-    const filtered = filter === 'all' ? indexed : indexed.filter(({ run }) => run.mode === filter);
+    const filtered = indexed.filter(({ run }) => {
+      if (filter !== 'all' && run.mode !== filter) return false;
+      if (mapFilter !== 'all') {
+        const mapMeta = MAP_LIST.find((m) => m.id === mapFilter);
+        if (run.mapId !== mapFilter && (run.mapName || '') !== (mapMeta?.name || '')) return false;
+      }
+      if (resultFilter !== 'all') {
+        const runOutcome = run.outcome === 'victory' ? 'victory' : 'defeat';
+        if (runOutcome !== resultFilter) return false;
+      }
+      return true;
+    });
     if (!filtered.some(({ index }) => index === this.historySelectedIndex)) this.historySelectedIndex = null;
     const wrap = $id('history-table-wrap');
     const empty = $id('history-empty');
@@ -5675,8 +5727,7 @@ export class UI {
       if (!list.length) {
         empty.textContent = 'No finished runs logged yet. Complete a deployment to start your archive.';
       } else {
-        const label = RUN_HISTORY_FILTERS.find((f) => f.id === filter)?.name || filter;
-        empty.textContent = `No ${label} runs logged in the archive yet.`;
+        empty.textContent = 'No runs match the current filters. Try changing the mode, map or result filter.';
       }
       return;
     }
