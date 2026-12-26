@@ -373,6 +373,8 @@ export class Game {
       airdropsOpened: 0,
       meleeKills: 0,
       barricadesLost: 0,
+      skylightDamage: false,
+      skylightHits: 0,
     };
     this.bounties = [];
     this.combo = { streak: 0, tier: 0, timer: 0, window: COMBO_WINDOW, maxTier: COMBO_MAX_TIER, tierBonus: COMBO_TIER_BONUS };
@@ -4481,6 +4483,10 @@ export class Game {
       this.recordBounty('zDamage', applied);
     }
     h.hp -= dmg;
+    if (source === 'skylight') {
+      this.stats.skylightDamage = true;
+      this.stats.skylightHits = (this.stats.skylightHits || 0) + 1;
+    }
     if (h.isPlayer && dmg > 0) this.resetCombo();
     if (opts.knock) {
       const k = h.isPlayer ? 0.85 : 1;
@@ -6906,6 +6912,9 @@ export class Game {
       if (this.map.id === 'subway' && s.wavesSurvived >= 10 && !this.usedServiceRoom) {
         medals.push({ id: 'night_line', ...MEDALS.night_line });
       }
+      if (this.map.id === 'rooftopmall' && s.wavesSurvived >= 10) {
+        medals.push({ id: 'night_shift', ...MEDALS.night_shift });
+      }
       const baseXP =
         s.kills * 2 +
         s.wavesSurvived * 26 +
@@ -7016,6 +7025,9 @@ export class Game {
     if (victory && s.botsTurned === 0) medals.push({ id: 'party_saver', ...MEDALS.party_saver });
     if (victory && this.map.id === 'subway' && !this.usedServiceRoom) {
       medals.push({ id: 'service_denied', ...MEDALS.service_denied });
+    }
+    if (victory && this.map.id === 'rooftopmall' && !s.skylightDamage && !(s.skylightHits > 0)) {
+      medals.push({ id: 'glass_ceiling', ...MEDALS.glass_ceiling });
     }
     const baseXP =
       s.kills * 2 +
