@@ -5252,6 +5252,7 @@ export class Game {
       let speed = z.speed;
       if (z.lungeTimer > 0) speed *= 1.85;
       if (z.slowTimer > 0) speed *= 0.6;
+      if (this.weather?.zombieSpeedMul != null) speed *= this.weather.zombieSpeedMul;
 
       const directLOS = targetD < 280 && this.hasLineOfSight(z.x, z.y, target.x, target.y);
       const masked = this.weather?.maskedFootsteps || 0;

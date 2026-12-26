@@ -2179,8 +2179,10 @@ export class Renderer {
     const rain = Math.max(0, weather.rain || 0);
     const ash = Math.max(0, weather.ash || 0);
     const wet = clamp(weather.wet || 0, 0, 1);
+    const snow = Math.max(0, weather.snow || 0);
+    const frost = clamp(weather.frost || 0, 0, 1);
     const flash = clamp(game.lightningFlash || 0, 0, 1);
-    if (!fogDensity && !ash && !rain && !wet && !(kind === 'storm' && flash > 0)) return;
+    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !(kind === 'storm' && flash > 0)) return;
     ctx.save();
 
     // Fog density: rolling fog banks that thicken with density
@@ -2277,6 +2279,50 @@ export class Renderer {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    // Frosty ground sheen
+    if (frost > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const wash = ctx.createLinearGradient(0, 0, 0, h);
+      wash.addColorStop(0, `rgba(185, 220, 250, ${0.022 + frost * 0.026})`);
+      wash.addColorStop(0.55, `rgba(190, 225, 255, ${0.014 + frost * 0.02})`);
+      wash.addColorStop(1, `rgba(180, 220, 250, ${0.065 + frost * 0.05})`);
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, w, h);
+      const patches = Math.round(18 + frost * 12);
+      for (let i = 0; i < patches; i++) {
+        const gx = ((i * 173.3 + Math.sin(t * 0.12 + i * 1.3) * 22) % (w + 80) + (w + 80)) % (w + 80) - 40;
+        const gy = ((i * 97.7) % (h * 0.88)) + h * 0.08;
+        const shimmer = 0.5 + 0.5 * Math.sin(t * 0.9 + i * 1.7);
+        ctx.fillStyle = `rgba(205, 232, 255, ${(0.055 + frost * 0.07) * shimmer})`;
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, 22 + (i % 5) * 9, 2.4 + (i % 3) * 1.1, 0.16 * Math.sin(i * 2.1), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const edge = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.26, w / 2, h / 2, Math.max(w, h) * 0.72);
+      edge.addColorStop(0, 'rgba(185, 220, 250, 0)');
+      edge.addColorStop(1, `rgba(185, 220, 250, ${0.1 * frost})`);
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    // Slow falling snow
+    if (snow > 0) {
+      const count = Math.round(96 * snow);
+      for (let i = 0; i < count; i++) {
+        const fall = 16 + (i % 5) * 7;
+        const sway = Math.sin(t * 0.5 + i * 1.9) * 16 + Math.sin(t * 0.17 + i * 0.7) * 9;
+        const x = ((i * 83.3 + sway + t * (4 + (i % 4) * 2)) % (w + 70) + (w + 70)) % (w + 70) - 35;
+        const y = ((i * 131.7 + t * fall + (i % 9) * 21) % (h + 50) + (h + 50)) % (h + 50) - 25;
+        const radius = 1.2 + (i % 4) * 0.75;
+        ctx.fillStyle = i % 6 === 0 ? 'rgba(232, 244, 255, 0.58)' : 'rgba(208, 228, 248, 0.36)';
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Storm lightning: flash and jagged bolt reveal the map

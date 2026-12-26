@@ -1868,9 +1868,28 @@ export const WEATHERS = {
     reloadMul: 1,
     maskedFootsteps: 0,
   },
+  snow: {
+    id: 'snow',
+    name: 'Snow',
+    desc: 'Slow snow drifts down while frost creeps across every surface.',
+    effect: 'Slowed zombies',
+    effectDesc: 'Snow chills the dead — zombies move 10% slower.',
+    darknessMul: 1,
+    fogDensity: 0,
+    lampMul: 1,
+    rain: 0,
+    ash: 0,
+    wet: 0,
+    snow: 1,
+    frost: 1,
+    lightning: 0,
+    reloadMul: 1,
+    maskedFootsteps: 0,
+    zombieSpeedMul: 0.9,
+  },
 };
 
-export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm'];
+export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm', 'snow'];
 
 // ---------- Career milestone goals ----------
 export const MILESTONE_CATEGORIES = [

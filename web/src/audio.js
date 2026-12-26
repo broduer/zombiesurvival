@@ -102,6 +102,8 @@ export class AudioEngine {
         return { type: 'bandpass', freq: 640, q: 0.85, gain: 0.028 };
       case 'storm':
         return { type: 'lowpass', freq: 1150, q: 0.5, gain: 0.075 };
+      case 'snow':
+        return { type: 'lowpass', freq: 480, q: 0.35, gain: 0.02 };
       case 'clear':
       default:
         return { type: 'lowpass', freq: 300, q: 0.4, gain: 0.011 };
