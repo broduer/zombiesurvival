@@ -3053,6 +3053,16 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
   flex: 0 0 auto;
   pointer-events: none;
 }
+.hud-weather-next {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+.hud-weather-chip .hw-waves { font-size: 7px; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+.hud-weather-chip.hud-forecast-chip { border-style: dashed; }
+.hud-weather-chip.hud-forecast-chip .hw-tag { color: var(--gold-soft); display: inline; }
+body.touch-mode .hud-weather-chip.hud-forecast-chip .hw-tag { display: inline; }
 .hud-airdrop {
   display: flex;
   justify-content: flex-end;

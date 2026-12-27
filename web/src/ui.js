@@ -1883,6 +1883,10 @@ export class UI {
     this._hpState = null;
     $id('hud-airdrop').classList.add('hidden');
     $id('hud-blizzard').classList.add('hidden');
+    if ($id('hud-weather-next')) {
+      $id('hud-weather-next').className = 'hud-weather-next hidden';
+      $id('hud-weather-next').innerHTML = '';
+    }
     $id('extract-btn').classList.add('hidden');
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
     $id('shop-hint').innerHTML = isZombie
@@ -2601,12 +2605,29 @@ export class UI {
     const el = $id('hud-weather');
     if (!el) return;
     const id = game.weatherId && WEATHERS[game.weatherId] ? game.weatherId : 'clear';
-    if (this._weatherSig === id) return;
-    this._weatherSig = id;
+    const forecast =
+      game.endless && !game.roundOver && game.phase !== 'intermission' && typeof game.endlessWeatherForecast === 'function'
+        ? game.endlessWeatherForecast(game.wave)
+        : null;
+    const sig = `${id}|${forecast ? `${forecast.id}:${forecast.wavesRemaining}` : ''}`;
+    if (this._weatherSig === sig) return;
+    this._weatherSig = sig;
     const def = WEATHERS[id] || WEATHERS.clear;
     el.classList.remove('hidden');
     el.className = `hud-weather weather-${id}`;
     el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${id === 'clear' ? '' : `<span class="hw-effect"> · ${esc(def.effect)}</span>`}</span>`;
+    const nextEl = $id('hud-weather-next');
+    if (!nextEl) return;
+    if (!forecast) {
+      nextEl.className = 'hud-weather-next hidden';
+      nextEl.innerHTML = '';
+      return;
+    }
+    const fdef = forecast.def || WEATHERS[forecast.id] || WEATHERS.clear;
+    const waves = Math.max(1, Number(forecast.wavesRemaining) || 1);
+    const waveLabel = `${waves} wave${waves === 1 ? '' : 's'}`;
+    nextEl.className = `hud-weather-next weather-next-${forecast.id}`;
+    nextEl.innerHTML = `<span class="hud-weather-chip hud-forecast-chip weather-${forecast.id}" title="${esc(`Next front: ${fdef.name} in ${waveLabel} — ${fdef.desc} ${fdef.effectDesc}`)}"><span class="hw-tag">Next</span> ${esc(fdef.name)}<span class="hw-waves"> · in ${waveLabel}</span></span>`;
   }
 
   updateBlizzardHud(game) {

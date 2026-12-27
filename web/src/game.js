@@ -2167,7 +2167,46 @@ export class Game {
     this.hooks.banner?.(title, sub, 'wave');
     if (blackout) this.hooks.notify?.(`Blackout! Wave ${waveNum} — the lights are dead.`, 'red');
     else this.hooks.notify?.(`Wave ${waveNum} has begun!`, 'red');
-    if (this.endless) this.applyEndlessWeatherFront(waveNum);
+    if (this.endless) {
+      this.applyEndlessWeatherFront(waveNum);
+      this.warnNextEndlessWeatherFront(waveNum);
+    }
+  }
+
+  endlessWeatherForecast(waveNum = this.wave) {
+    if (!this.endless || this.roundOver) return null;
+    const interval = Math.max(1, ENDLESS_WEATHER_INTERVAL);
+    const startIdx = WEATHER_ORDER.indexOf(this.startingWeatherId || this.weatherId);
+    const base = startIdx >= 0 ? startIdx : 0;
+    const wave = Math.max(1, Math.floor(Number(waveNum) || this.wave || 1));
+    const block = Math.floor((wave - 1) / interval);
+    const nextId = WEATHER_ORDER[(base + block + 1) % WEATHER_ORDER.length];
+    const def = WEATHERS[nextId];
+    if (!def) return null;
+    return {
+      id: nextId,
+      def,
+      name: def.name,
+      wavesRemaining: interval - ((wave - 1) % interval),
+      nextWave: (block + 1) * interval + 1,
+    };
+  }
+
+  warnNextEndlessWeatherFront(waveNum = this.wave) {
+    if (!this.endless || this.roundOver) return false;
+    const forecast = this.endlessWeatherForecast(waveNum);
+    if (!forecast || forecast.wavesRemaining !== 1) return false;
+    if (!['storm', 'snow', 'bloodmoon'].includes(forecast.id)) return false;
+    const key = `${waveNum}:${forecast.id}`;
+    if (this._endlessWeatherWarnKey === key) return false;
+    this._endlessWeatherWarnKey = key;
+    const messages = {
+      storm: 'Storm front in 1 wave — lightning strikes incoming!',
+      snow: 'Snow front in 1 wave — blizzard gusts incoming!',
+      bloodmoon: 'Blood Moon front in 1 wave — the horde will frenzy!',
+    };
+    this.hooks.notify?.(messages[forecast.id], 'teal');
+    return true;
   }
 
   applyEndlessWeatherFront(waveNum) {
