@@ -1269,6 +1269,9 @@ export const MEDALS = {
   drill_rush: { name: 'Headshot Ace', desc: 'Finished Headshot Rush in 10 seconds or less.' },
   drill_swarm: { name: 'Swarm Breaker', desc: 'Scored at least 8 in Swarm Control.' },
   drill_boss: { name: 'Boss Burner', desc: 'Defeated The Butcher in Boss Burn in 15 seconds or less.' },
+  mist_walker: { name: 'Mist Walker', desc: 'Won a Survivor run in Fog.' },
+  storm_chaser: { name: 'Storm Chaser', desc: 'Won a Survivor run in Storm.' },
+  blood_moon_survivor: { name: 'Blood Moon Survivor', desc: 'Won a Survivor run in Blood Moon.' },
 };
 
 // ---------- In-run bounty contracts ----------

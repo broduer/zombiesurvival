@@ -7068,6 +7068,9 @@ export class Game {
     if (victory && this.map.id === 'rooftopmall' && !s.skylightDamage && !(s.skylightHits > 0)) {
       medals.push({ id: 'glass_ceiling', ...MEDALS.glass_ceiling });
     }
+    if (victory && this.weatherId === 'fog') medals.push({ id: 'mist_walker', ...MEDALS.mist_walker });
+    if (victory && this.weatherId === 'storm') medals.push({ id: 'storm_chaser', ...MEDALS.storm_chaser });
+    if (victory && this.weatherId === 'bloodmoon') medals.push({ id: 'blood_moon_survivor', ...MEDALS.blood_moon_survivor });
     const baseXP =
       s.kills * 2 +
       s.wavesSurvived * 26 +
