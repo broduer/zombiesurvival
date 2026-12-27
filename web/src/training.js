@@ -1,6 +1,6 @@
 // Solo Training Range: standalone live-fire sandbox with practice targets.
 
-import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS } from './config.js';
+import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, WEATHERS, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS } from './config.js';
 import { clamp, angleDiff, rand, dist2 } from './utils.js';
 import { Renderer } from './render.js';
 
@@ -14,6 +14,12 @@ const BASE_MOVE_SPEED = 190;
 const RESPAWN_DELAY = 1.25;
 const MAX_FLOATERS = 42;
 const MAX_PARTICLES = 180;
+const RANGE_BLIZZARD_FIRST_MIN = 2.5;
+const RANGE_BLIZZARD_FIRST_MAX = 4.5;
+const RANGE_BLIZZARD_INTERVAL_MIN = 9;
+const RANGE_BLIZZARD_INTERVAL_MAX = 13;
+const RANGE_BLIZZARD_WARN_TIME = 2.5;
+const RANGE_BLIZZARD_GUST_TIME = 5.5;
 
 export function trainingDrillMedalEarned(def, rec) {
   if (!def || !def.medalId || !MEDALS[def.medalId] || !rec || typeof rec !== 'object') return false;
@@ -60,7 +66,17 @@ export class TrainingRange {
     this.onStats = opts.onStats || (() => {});
     this.onDrillComplete = opts.onDrillComplete || (() => false);
     this.drawTools = Object.create(Renderer.prototype);
-    this.drawGame = { time: 0, coop: false };
+    this.drawGame = {
+      time: 0,
+      coop: false,
+      phase: 'wave',
+      roundOver: false,
+      weatherId: 'clear',
+      weather: WEATHERS.clear,
+      lightningFlash: 0,
+      lightningBolt: null,
+      blizzard: null,
+    };
 
     this.running = false;
     this.raf = 0;
@@ -83,6 +99,12 @@ export class TrainingRange {
     this.role = ROLES.assault;
     this.trinkets = [];
     this.mult = { dmgMul: 1, speedMul: 1, reloadMul: 1, attackSpeedMul: 1 };
+    this.weatherId = 'clear';
+    this.weather = WEATHERS.clear;
+    this.lightningTimer = 0;
+    this.lightningFlash = 0;
+    this.lightningBolt = null;
+    this.blizzard = null;
 
     this.keys = new Set();
     this.pointer = { x: TARGET_START.x, y: TARGET_START.y, down: false, active: false, id: null };
@@ -283,6 +305,121 @@ export class TrainingRange {
     this.state = { weaponId, roleId, trinketIds, targetId };
     this._applyLoadout();
     if (reset || changed) this.resetSession();
+  }
+
+  // ---------- Weather preview ----------
+  setWeather(id) {
+    const next = WEATHERS[id] ? id : 'clear';
+    this.weatherId = next;
+    this.weather = WEATHERS[next];
+    this.lightningFlash = 0;
+    this.lightningBolt = null;
+    this.lightningTimer = this.weather.lightning ? rand(1.2, 3.4) : 0;
+    this._resetRangeBlizzard();
+    this.audio?.setWeather?.(next);
+    this._syncWeatherDrawState();
+  }
+
+  _resetRangeBlizzard() {
+    if (this.weatherId === 'snow' && this.weather?.snow) {
+      this.blizzard = {
+        state: 'idle',
+        timer: rand(RANGE_BLIZZARD_FIRST_MIN, RANGE_BLIZZARD_FIRST_MAX),
+        warnMax: RANGE_BLIZZARD_WARN_TIME,
+        gustMax: RANGE_BLIZZARD_GUST_TIME,
+        intensity: 0,
+        visualTime: 0,
+        seed: rand(0, 100),
+        dir: Math.random() < 0.5 ? -1 : 1,
+      };
+    } else {
+      this.blizzard = null;
+    }
+    this._syncWeatherDrawState();
+  }
+
+  _updateRangeBlizzard(dt) {
+    if (!this.blizzard) {
+      if (this.weatherId === 'snow' && this.weather?.snow) this._resetRangeBlizzard();
+      else return;
+    }
+    const b = this.blizzard;
+    if (!b) return;
+    if (this.weatherId !== 'snow' || !this.weather?.snow) {
+      this.blizzard = null;
+      return;
+    }
+    b.visualTime = (b.visualTime || 0) + dt;
+    const warnTime = b.warnMax || RANGE_BLIZZARD_WARN_TIME;
+    const gustTime = b.gustMax || RANGE_BLIZZARD_GUST_TIME;
+    b.timer -= dt;
+    if (b.state === 'idle') {
+      b.intensity = 0;
+      if (b.timer <= 0) {
+        b.state = 'warn';
+        b.timer = warnTime;
+      }
+      return;
+    }
+    if (b.state === 'warn') {
+      if (b.timer <= 0) {
+        b.state = 'active';
+        b.timer = gustTime;
+        b.intensity = 0.6;
+        b.seed = rand(0, 100);
+        b.dir = Math.random() < 0.5 ? -1 : 1;
+      }
+      return;
+    }
+    if (b.state === 'active') {
+      const elapsed = gustTime - Math.max(0, b.timer);
+      const rampIn = clamp((elapsed + 0.35) / 0.6, 0, 1);
+      const rampOut = clamp(Math.max(0, b.timer) / 1.15, 0, 1);
+      b.intensity = Math.min(rampIn, rampOut);
+      if (b.timer <= 0) {
+        b.state = 'idle';
+        b.intensity = 0;
+        b.timer = rand(RANGE_BLIZZARD_INTERVAL_MIN, RANGE_BLIZZARD_INTERVAL_MAX);
+        b.seed = rand(0, 100);
+        b.dir = Math.random() < 0.5 ? -1 : 1;
+      }
+    }
+  }
+
+  _updateWeatherFx(dt) {
+    const storm = !!(this.weather && this.weather.lightning);
+    if (this.lightningFlash > 0) {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * (storm ? 2.1 : 3.2));
+      if (this.lightningFlash <= 0) this.lightningBolt = null;
+    }
+    if (storm) {
+      this.lightningTimer -= dt;
+      if (this.lightningTimer <= 0) {
+        this.lightningTimer = rand(4.2, 9.2);
+        this.lightningFlash = 1;
+        this.lightningBolt = { seed: Math.floor(rand(0, 100000)), x: rand(0.18, 0.82) };
+        this.audio?.thunder?.(rand(0.25, 0.85));
+      }
+    }
+    this._updateRangeBlizzard(dt);
+    this._syncWeatherDrawState();
+  }
+
+  _syncWeatherDrawState() {
+    const g = this.drawGame;
+    g.weatherId = this.weatherId;
+    g.weather = this.weather;
+    g.lightningFlash = this.lightningFlash;
+    g.lightningBolt = this.lightningBolt;
+    g.blizzard = this.blizzard;
+    g.phase = 'wave';
+    g.roundOver = false;
+  }
+
+  blizzardSnapshot() {
+    const b = this.blizzard;
+    if (this.weatherId !== 'snow' || !b) return null;
+    return { state: b.state, timer: Math.max(0, b.timer || 0), intensity: b.intensity || 0 };
   }
 
   _applyLoadout() {
@@ -645,6 +782,8 @@ export class TrainingRange {
       clip: this.clip,
       clipSize: this.weapon.class === 'gun' ? this.weapon.clip || 0 : 0,
       reloading: this.reloading,
+      weather: this.weatherId,
+      blizzard: this.blizzardSnapshot(),
       drill: this._drillSnapshot(),
     });
   }
@@ -669,6 +808,7 @@ export class TrainingRange {
   _update(dt) {
     const h = this.human;
     this._updateDrill(dt);
+    this._updateWeatherFx(dt);
     this.attackCd = Math.max(0, this.attackCd - dt);
     h.swingAnim = Math.max(0, h.swingAnim - dt);
     if (this.target) this.target.hitFlash = Math.max(0, this.target.hitFlash - dt);
@@ -1179,9 +1319,48 @@ export class TrainingRange {
     }
     ctx.restore();
 
+    // Screen-space weather lighting and particles (preview only)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this._syncWeatherDrawState();
+    this._drawWeatherLighting(ctx, w, h);
+    tools.cssW = w;
+    tools.cssH = h;
+    tools.drawWeather(ctx, this.drawGame, 0.016);
+
     // Screen-space overlays (text, target bar, reticle, floating numbers)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this._drawOverlays(ctx, w, h);
+  }
+
+  _drawWeatherLighting(ctx, w, h) {
+    const weather = this.weather;
+    if (!weather || this.weatherId === 'clear') return;
+    const fog = clamp(weather.fogDensity || 0, 0, 1);
+    const darkMul = weather.darknessMul ?? 1;
+    const lampMul = weather.lampMul ?? 1;
+    const flash = clamp(this.lightningFlash || 0, 0, 1);
+    const gust = this.drawTools.blizzardIntensity(this.drawGame);
+    let alpha = clamp(0.18 + (darkMul - 1) * 0.7 + fog * 0.42 + gust * 0.22, 0.12, 0.78);
+    if (flash > 0) alpha *= 1 - 0.85 * flash;
+    const p = this._toScreen(this.human.x, this.human.y);
+    const lightR = Math.max(64, 320 * this.scale * lampMul * (1 - gust * 0.38));
+    const maxR = Math.max(w, h) * 1.05;
+    const lightStop = Math.min(0.85, lightR / maxR);
+    const shade = ctx.createRadialGradient(p.x, p.y, Math.max(20, lightR * 0.28), p.x, p.y, maxR);
+    shade.addColorStop(0, `rgba(5, 7, 11, ${alpha * 0.18})`);
+    shade.addColorStop(lightStop, `rgba(5, 7, 11, ${alpha * 0.5})`);
+    shade.addColorStop(1, `rgba(5, 7, 11, ${alpha})`);
+    ctx.save();
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+    if (fog > 0) {
+      const fogEdge = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.15, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+      fogEdge.addColorStop(0, 'rgba(170, 190, 200, 0)');
+      fogEdge.addColorStop(1, `rgba(170, 190, 200, ${0.12 + fog * 0.14})`);
+      ctx.fillStyle = fogEdge;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
   }
 
   _drawOverlays(ctx, w, h) {

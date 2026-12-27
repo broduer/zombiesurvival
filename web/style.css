@@ -4041,6 +4041,18 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
   box-shadow: 0 0 0 1px rgba(240, 181, 65, 0.16), 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 #training-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.training-weather-hud {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: calc(100% - 20px);
+  pointer-events: none;
+}
 .training-hints { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 9px; color: var(--muted); line-height: 1.4; }
 .training-hints kbd { margin-right: 3px; }
 .training-stats { grid-area: stats; padding: 12px 13px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
@@ -4102,7 +4114,7 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
   .training-wrap { grid-template-columns: 1fr; grid-template-areas: "stage" "rail" "stats"; gap: 10px; padding-bottom: 12px; }
   .training-canvas-wrap { max-height: none; }
   .training-rail { max-height: none; padding: 11px 12px; }
-  .training-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .training-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .training-tab { padding: 7px 2px; font-size: 8px; letter-spacing: 0.03em; }
   .training-list { max-height: 300px; overflow-y: auto; }
   .training-stage { gap: 6px; }

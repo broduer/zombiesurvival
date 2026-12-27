@@ -169,7 +169,16 @@ const RUN_HISTORY_MODE_NAMES = {
   zombie: 'Zombie',
 };
 
-const TRAINING_TABS = ['weapon', 'role', 'trinket', 'target', 'drills'];
+const TRAINING_TABS = ['weapon', 'role', 'trinket', 'target', 'weather', 'drills'];
+const TRAINING_WEATHER_ICONS = {
+  clear: 'weather-clear',
+  rain: 'weather-rain',
+  fog: 'weather-fog',
+  ash: 'weather-ash',
+  storm: 'weather-storm',
+  snow: 'snowflake',
+  bloodmoon: 'weather-bloodmoon',
+};
 const TRAINING_ROLE_ICONS = {
   assault: 'pistol',
   engineer: 'hammer',
@@ -259,6 +268,18 @@ function iconSvg(name) {
       return base + '<path d="M3 8h18v4h-1v9H4v-9H3zm8 0v13h2V8zM7 4a2.5 2.5 0 0 1 4.2-1.8L12 3l.8-.8A2.5 2.5 0 1 1 17 5v3h-2V5a.5.5 0 0 0-1-.8L12 6l-2-1.8A.5.5 0 0 0 9 5v3H7z"/></svg>';
     case 'snowflake':
       return base + '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M4.2 9.4l3.4-.6-.6-3.4M19.8 14.6l-3.4.6.6 3.4M19.8 9.4l-3.4-.6.6-3.4M4.2 14.6l3.4.6-.6 3.4"/></g></svg>';
+    case 'weather-clear':
+      return base + '<path d="M13.5 2a8.5 8.5 0 1 0 8.2 10.7A7.2 7.2 0 0 1 13.5 2z"/>';
+    case 'weather-rain':
+      return base + '<path d="M7.2 12.5h9.6a3.9 3.9 0 0 0 .6-7.8A5.6 5.6 0 0 0 7 5.7a3.6 3.6 0 0 0 .2 6.8zM6 15h2l-1 4H5zm5 0h2l-1 4h-2zm5 0h2l-1 4h-2z"/>';
+    case 'weather-fog':
+      return base + '<path d="M4 7h16v2H4zm3 4h10v2H7zm-3 4h16v2H4z"/>';
+    case 'weather-ash':
+      return base + '<path d="M7.2 12h9.6a3.9 3.9 0 0 0 .6-7.8A5.6 5.6 0 0 0 7 5.2a3.6 3.6 0 0 0 .2 6.8zM5 15h2v2H5zm4 1h2v2H9zm4-1h2v2h-2zm4 1h2v2h-2z"/>';
+    case 'weather-storm':
+      return base + '<path d="M13.5 2L5 13.5h5L9 22l9-12h-5.2z"/>';
+    case 'weather-bloodmoon':
+      return base + '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm3.2 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8.8 12a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zm5.7 2.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>';
     case 'heart':
       return base + '<path d="M12 21s-7-4.6-9.2-8.8C1 8.7 3 5 6.6 5c2 0 3.4 1 4.4 2.4l1 1.4 1-1.4C14 6 15.4 5 17.4 5 21 5 23 8.7 21.2 12.2 19 16.4 12 21 12 21z"/></svg>';
     case 'target':
@@ -521,7 +542,7 @@ export class UI {
     this.activeMilestoneTab = 'combat';
     this.training = null;
     this.trainingTab = 'weapon';
-    this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic' };
+    this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic', weatherId: 'clear' };
     this.trainingStatsCache = null;
     this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.perksFocus = null;
@@ -6706,6 +6727,9 @@ export class UI {
     this.training.setLoadout(this.trainingState, { reset: true });
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.training.setDrillMode(this.trainingTab === 'drills' ? this.trainingDrillId : null);
+    this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
+    this.training.setWeather(this.trainingState.weatherId);
+    this._trainingWeatherSig = null;
     this.syncTrainingDrillMedals();
     this.renderTraining();
     this.showScreen('training');
@@ -6717,7 +6741,12 @@ export class UI {
 
   closeTraining() {
     this.app.audio.uiClick();
-    if (this.training) this.training.stop();
+    if (this.training) {
+      this.training.stop();
+      this.training.setWeather('clear');
+    }
+    this.trainingState.weatherId = 'clear';
+    this._trainingWeatherSig = null;
     this.showScreen('title');
   }
 
@@ -6775,6 +6804,14 @@ export class UI {
       if (!(ZOMBIES[id] || BOSSES[id]) || state.targetId === id) return;
       this.app.audio.uiClick();
       state.targetId = id;
+    } else if (kind === 'weather') {
+      if (!WEATHERS[id] || state.weatherId === id) return;
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      state.weatherId = id;
+      if (this.training) this.training.setWeather(id);
+      this.renderTraining();
+      return;
     } else {
       return;
     }
@@ -6795,6 +6832,21 @@ export class UI {
 
   trainingListHtml() {
     const state = this.trainingState;
+    if (this.trainingTab === 'weather') {
+      return WEATHER_ORDER.map((id) => {
+        const wx = WEATHERS[id];
+        if (!wx) return '';
+        return this.trainingCard({
+          kind: 'weather',
+          id,
+          name: wx.name,
+          meta: wx.effect,
+          iconHtml: iconSvg(TRAINING_WEATHER_ICONS[id] || 'weather-clear'),
+          selected: state.weatherId === id,
+          badge: state.weatherId === id ? 'PREVIEW' : '',
+        });
+      }).join('');
+    }
     if (this.trainingTab === 'drills') {
       return TRAINING_DRILL_ORDER.map((id) => {
         const def = TRAINING_DRILL_BY_ID[id];
@@ -6917,6 +6969,7 @@ export class UI {
       targetMeta = isBoss ? `${targetDef.title || 'Boss'} · HP ${targetDef.hp}` : `Enemy · HP ${targetDef.hp}`;
     }
     const trinketNames = state.trinketIds.map((id) => TRINKETS[id]?.name).filter(Boolean);
+    const weatherDef = WEATHERS[state.weatherId] || WEATHERS.clear;
     const weaponMeta =
       w.class === 'melee'
         ? `Melee · DMG ${w.dmg} · Range ${w.range}`
@@ -6940,6 +6993,11 @@ export class UI {
         <span>${drillDef ? 'Drill target' : 'Target'}</span>
         <b>${esc(targetName)}</b>
         <small>${esc(targetMeta)}</small>
+      </div>
+      <div class="training-loadout-row">
+        <span>Weather</span>
+        <b>${esc(weatherDef.name)}${state.weatherId !== 'clear' ? ' <em>PREVIEW</em>' : ''}</b>
+        <small>${esc(state.weatherId === 'clear' ? 'Clear conditions — no weather modifiers.' : `${weatherDef.desc} ${weatherDef.effectDesc}`)}</small>
       </div>`;
   }
 
@@ -7075,6 +7133,28 @@ export class UI {
     if (startBtn.textContent !== startLabel) startBtn.textContent = startLabel;
   }
 
+  updateTrainingWeatherHud(weatherId, blizzard = null) {
+    const el = $id('training-weather-hud');
+    if (!el) return;
+    const id = WEATHERS[weatherId] ? weatherId : 'clear';
+    const def = WEATHERS[id] || WEATHERS.clear;
+    const b = id === 'snow' && blizzard ? blizzard : null;
+    const state = b ? b.state || 'idle' : '';
+    const remaining = b ? Math.max(0, Number(b.timer) || 0) : 0;
+    const sig = `${id}|${b ? `${state}|${Math.round(remaining * 10)}` : ''}`;
+    if (this._trainingWeatherSig === sig) return;
+    this._trainingWeatherSig = sig;
+    const effect = id === 'clear' ? '' : `<span class="hw-effect"> · ${esc(def.effect)}</span>`;
+    let blizzardHtml = '';
+    if (b) {
+      let label = `Next gust ${Math.ceil(remaining)}s`;
+      if (state === 'warn') label = `Gust in ${remaining.toFixed(1)}s`;
+      else if (state === 'active') label = `Gusting ${remaining.toFixed(1)}s`;
+      blizzardHtml = `<span class="hud-blizzard-chip blizzard-${esc(state)}" title="${esc(`Blizzard gust — ${label}`)}"><span class="hb-tag">Blizzard</span> ${esc(label)}</span>`;
+    }
+    el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${effect}</span>${blizzardHtml}`;
+  }
+
   renderTraining() {
     const state = this.trainingState;
     if (!WEAPONS[state.weaponId]) state.weaponId = 'battleaxe_pistol';
@@ -7083,6 +7163,7 @@ export class UI {
       .filter((id) => TRINKETS[id])
       .slice(0, MAX_TRINKETS_IN_RUN);
     if (!ZOMBIES[state.targetId] && !BOSSES[state.targetId]) state.targetId = 'classic';
+    if (!WEATHERS[state.weatherId]) state.weatherId = 'clear';
     if (!TRAINING_TABS.includes(this.trainingTab)) this.trainingTab = 'weapon';
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
 
@@ -7102,11 +7183,13 @@ export class UI {
       role: 'Role passive bonuses apply inside the range.',
       trinket: `Choose up to ${MAX_TRINKETS_IN_RUN} trinkets · ${state.trinketIds.length} / ${MAX_TRINKETS_IN_RUN} selected`,
       target: 'Pick any enemy or boss as the practice target.',
+      weather: 'Preview lighting, particles, ambient audio and HUD in the range. Damage, rewards and career stats stay unchanged.',
       drills: 'Pick a drill, then press Start Drill above the range. Best results are saved to your profile.',
     };
     $id('training-rail-note').textContent = notes[this.trainingTab];
     $id('training-list').innerHTML = this.trainingListHtml();
     $id('training-loadout').innerHTML = this.trainingLoadoutHtml();
+    this.updateTrainingWeatherHud(state.weatherId, this.training?.blizzardSnapshot?.() || null);
     this.updateTrainingDrillPanel(this.trainingStatsCache?.drill || null);
   }
 
@@ -7127,6 +7210,7 @@ export class UI {
     $id('training-stat-hits').textContent = fmtNum(s.hits || 0);
     $id('training-stat-accuracy').textContent =
       s.shotsFired > 0 ? `${Math.round(clamp(s.accuracy || 0, 0, 1) * 100)}%` : '—';
+    this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null);
     if (s.drill !== undefined) this.updateTrainingDrillPanel(s.drill);
   }
 
