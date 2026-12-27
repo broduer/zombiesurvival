@@ -561,6 +561,7 @@ export class UI {
     this.activeRecordsTab = 'medals';
     this.activeHistoryFilter = 'all';
     this.activeHistoryMapFilter = 'all';
+    this.activeHistoryWeatherFilter = 'all';
     this.activeHistoryResultFilter = 'all';
     this.historySelectedIndex = null;
     this.guideReturn = 'title';
@@ -5555,6 +5556,16 @@ export class UI {
         this.setHistoryMapFilter(e.target.value);
       });
     }
+    const weatherSelect = $id('history-weather-filter');
+    if (weatherSelect) {
+      weatherSelect.innerHTML = `<option value="all">All</option>${WEATHER_ORDER.filter((id) => WEATHERS[id])
+        .map((id) => `<option value="${esc(id)}">${esc(WEATHERS[id].name)}</option>`)
+        .join('')}`;
+      weatherSelect.addEventListener('change', (e) => {
+        this.app.audio.uiClick();
+        this.setHistoryWeatherFilter(e.target.value);
+      });
+    }
     const resultSelect = $id('history-result-filter');
     if (resultSelect) {
       resultSelect.addEventListener('change', (e) => {
@@ -5584,6 +5595,7 @@ export class UI {
   openHistory() {
     this.activeHistoryFilter = 'all';
     this.activeHistoryMapFilter = 'all';
+    this.activeHistoryWeatherFilter = 'all';
     this.activeHistoryResultFilter = 'all';
     this.historySelectedIndex = null;
     this.renderHistory();
@@ -5607,6 +5619,13 @@ export class UI {
   setHistoryMapFilter(mapId) {
     if (mapId !== 'all' && !MAP_LIST.some((m) => m.id === mapId)) mapId = 'all';
     this.activeHistoryMapFilter = mapId;
+    this.historySelectedIndex = null;
+    this.renderHistory();
+  }
+
+  setHistoryWeatherFilter(weather) {
+    if (weather !== 'all' && !WEATHERS[weather]) weather = 'all';
+    this.activeHistoryWeatherFilter = weather;
     this.historySelectedIndex = null;
     this.renderHistory();
   }
@@ -5872,6 +5891,8 @@ export class UI {
     this.activeHistoryFilter = filter;
     const mapFilter = this.activeHistoryMapFilter === 'all' || MAP_LIST.some((m) => m.id === this.activeHistoryMapFilter) ? this.activeHistoryMapFilter : 'all';
     this.activeHistoryMapFilter = mapFilter;
+    const weatherFilter = this.activeHistoryWeatherFilter === 'all' || WEATHERS[this.activeHistoryWeatherFilter] ? this.activeHistoryWeatherFilter : 'all';
+    this.activeHistoryWeatherFilter = weatherFilter;
     const resultFilter = ['all', 'victory', 'defeat'].includes(this.activeHistoryResultFilter) ? this.activeHistoryResultFilter : 'all';
     this.activeHistoryResultFilter = resultFilter;
     if (!Number.isInteger(this.historySelectedIndex) || this.historySelectedIndex < 0 || this.historySelectedIndex >= list.length) {
@@ -5887,6 +5908,8 @@ export class UI {
       });
     const mapSelect = $id('history-map-filter');
     if (mapSelect && mapSelect.value !== mapFilter) mapSelect.value = mapFilter;
+    const weatherSelect = $id('history-weather-filter');
+    if (weatherSelect && weatherSelect.value !== weatherFilter) weatherSelect.value = weatherFilter;
     const resultSelect = $id('history-result-filter');
     if (resultSelect && resultSelect.value !== resultFilter) resultSelect.value = resultFilter;
     const indexed = list.map((run, index) => ({ run, index }));
@@ -5895,6 +5918,10 @@ export class UI {
       if (mapFilter !== 'all') {
         const mapMeta = MAP_LIST.find((m) => m.id === mapFilter);
         if (run.mapId !== mapFilter && (run.mapName || '') !== (mapMeta?.name || '')) return false;
+      }
+      if (weatherFilter !== 'all') {
+        const runWeather = run.weather && WEATHERS[run.weather] ? run.weather : 'clear';
+        if (runWeather !== weatherFilter) return false;
       }
       if (resultFilter !== 'all') {
         const runOutcome = run.outcome === 'victory' ? 'victory' : 'defeat';
