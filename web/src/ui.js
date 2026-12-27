@@ -86,6 +86,7 @@ import {
   syncDailyWeeklyCrates,
   awardDailyMedals,
   evaluateDailyBonusObjective,
+  dailyWeatherForChallenge,
 } from './daily.js';
 import {
   SCRAP_EXCHANGE_UPGRADES,
@@ -4102,12 +4103,14 @@ export class UI {
       ${bankedScrap > 0 ? `<div class="daily-track-bank">Banked scrap: <b>${bankedScrap}</b> — spend in Scrap Exchange or carry into your next Survivor run</div>` : ''}`;
 
     const condRows = [['Objective', challenge.objective]];
+    const challengeWeather = dailyWeatherForChallenge(challenge);
     if (challenge.mode === 'zombie') {
       condRows.push(['Starting Condition', `${challenge.conditionLabel} — ${challenge.conditionDesc}`]);
     } else {
       condRows.push(['Active Mutator', `${challenge.mutatorName} — ${challenge.mutatorDesc}`]);
       condRows.push(['Role', `${challenge.roleName} — ${challenge.roleDesc}`]);
     }
+    condRows.push(['Weather', `${challengeWeather.name} — ${challengeWeather.effectDesc}`]);
     condRows.push(['Run Rules', 'Standard survivor kit · solo · one attempt per day']);
 
     $id('daily-card').innerHTML = `<div class="daily-card-head">
@@ -4187,6 +4190,7 @@ export class UI {
           stamp = '—';
         }
         const detail = rec?.result ? dailyResultLabel(ch, rec) : `${ch.modeName} · ${ch.mapName} · ${ch.difficultyName}`;
+        const historyWeather = dailyWeatherForChallenge(ch, rec || null);
         const dateLabel = isToday ? 'Today' : formatDailyShortDate(key);
         const bonusDef = ch.bonusObjective;
         const bonusRec = this.dailyBonusRecordInfo(ch, rec);
@@ -4198,6 +4202,7 @@ export class UI {
           <div class="dhr-body">
             <div class="dhr-map">${esc(ch.mapName)} · ${esc(ch.modeName)}</div>
             <div class="dhr-meta">${esc(detail)}</div>
+            <div class="dhr-meta dhr-weather" title="${esc(`${historyWeather.desc} ${historyWeather.effectDesc}`)}">Weather: ${esc(historyWeather.name)} — ${esc(historyWeather.effectDesc)}</div>
             ${bonusDef ? `<div class="dhr-bonus ${bonusState}" title="${esc(bonusDef.desc)}">Bonus: ${esc(bonusDef.name)} — ${esc(bonusText)}</div>` : ''}
           </div>
           <span class="dhr-stamp" aria-hidden="true">${stamp}</span>
@@ -4537,6 +4542,7 @@ export class UI {
       return;
     }
     const challenge = getDailyChallenge(selectedKey);
+    const selectedWeather = dailyWeatherForChallenge(challenge, info.rec || null);
     const bonusDef = challenge.bonusObjective || null;
     const bonusRec = this.dailyBonusRecordInfo(challenge, info.rec);
     let resultHtml;
@@ -4572,6 +4578,7 @@ export class UI {
         <div><small>Condition</small><b>${esc(challenge.conditionLabel)}</b></div>
       </div>
       <div class="cal-detail-line"><span>Objective</span><b>${esc(challenge.objective)}</b></div>
+      <div class="cal-detail-line"><span>Weather</span><b>${esc(`${selectedWeather.name} — ${selectedWeather.effectDesc}`)}</b></div>
       <div class="cal-detail-line"><span>${challenge.mode === 'zombie' ? 'Starting condition' : 'Run condition'}</span><b>${esc(challenge.conditionDesc)}</b></div>
       ${bonusDef ? `<div class="cal-detail-line"><span>Bonus objective</span><b>${esc(bonusDef.name)} — ${esc(bonusDef.desc)}${bonusRec ? ` · ${bonusRec.completed ? '✓ Completed' : '✕ Missed'}` : ''}</b></div>` : ''}
       ${resultHtml}`;
@@ -6364,15 +6371,16 @@ export class UI {
       : ' · weekly crates complete this week';
     const dailySummaryEl = $id('records-daily-summary');
     if (dailySummaryEl) {
+      const todayWeather = dailyWeatherForChallenge(dailyChallenge, dailyRec || null);
       if (dailyRec?.completed) {
         dailySummaryEl.className = 'records-daily-summary done';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✓</span><b>Daily Challenge:</b> completed today — ${esc(dailyChallenge.mapName)} · ${esc(dailyChallenge.modeName)} · Weather: ${esc(todayWeather.name)} · +${dailyRec.rewardXp || dailyChallenge.rewardXp} XP · ${dailyStreak}-day streak (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
       } else if (dailyRec?.attempted) {
         dailySummaryEl.className = 'records-daily-summary failed';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · streak ${dailyStreak} (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">✕</span><b>Daily Challenge:</b> not completed today — attempt used · Weather: ${esc(todayWeather.name)} · streak ${dailyStreak} (best ${dailyBestStreak})${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
       } else {
         dailySummaryEl.className = 'records-daily-summary pending';
-        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} available from the title screen · best streak ${dailyBestStreak}${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
+        dailySummaryEl.innerHTML = `<span class="rds-tag">·</span><b>Daily Challenge:</b> not completed today — ${esc(dailyChallenge.modeName)} on ${esc(dailyChallenge.mapName)} · Weather: ${esc(todayWeather.name)} available from the title screen · best streak ${dailyBestStreak}${dailyRewardSuffix}${dailyFreezeSuffix}${dailyWeeklySuffix}`;
       }
     }
 
@@ -7358,9 +7366,11 @@ export class UI {
       if (result.daily && result.daily.challenge) {
         const d = result.daily;
         const ch = d.challenge;
+        const dailyResultWeather = dailyWeatherForChallenge(ch, d.weather ? { weather: d.weather } : null);
         dailyEl.classList.remove('hidden');
         dailyContent.innerHTML = `<div class="daily-result-status ${d.completed ? 'done' : 'failed'}">${d.completed ? '✓ COMPLETED' : 'NOT COMPLETED'}</div>
           <div class="daily-result-line">${esc(ch.mapName)} · ${esc(ch.difficultyName)} · ${esc(ch.modeName)} — ${esc(ch.conditionLabel)}</div>
+          <div class="daily-result-line">Weather: ${esc(dailyResultWeather.name)} — ${esc(dailyResultWeather.effectDesc)}</div>
           <div class="daily-result-line">${d.completed ? `Reward claimed: +${d.rewardXp} XP` : `Reward missed: +${ch.rewardXp} XP`} · Streak ${d.streak} (best ${d.bestStreak})</div>
           ${Array.isArray(d.streakRewards) && d.streakRewards.length ? `<div class="daily-result-line daily-result-reward">Streak rewards claimed: ${d.streakRewards.map((r) => `Day ${r.day} — ${esc(r.label)}`).join(' · ')}</div>` : ''}
           ${Array.isArray(d.medals) && d.medals.length ? `<div class="daily-result-line daily-result-medal">Daily medals earned: ${d.medals.map((m) => esc(m.name)).join(' · ')}</div>` : ''}

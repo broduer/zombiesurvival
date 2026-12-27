@@ -1,7 +1,7 @@
 // Deterministic daily challenge board: dates, seeded challenge definitions and streak tracking.
 
 import { seededRng, hashString, formatTime, defaultDailyRewardTrack, normalizeDailyRewardTrack, normalizeFrozenDays, defaultDailyWeeklyCrates, normalizeDailyWeeklyCrates } from './utils.js';
-import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER, MEDALS } from './config.js';
+import { DIFFICULTIES, MUTATORS, MUTATOR_ORDER, ROLES, ROLE_ORDER, MEDALS, WEATHERS, WEATHER_ORDER } from './config.js';
 import { MAP_LIST } from './maps.js';
 
 export const DAILY_STREAK_TRACK_LENGTH = 7;
@@ -469,6 +469,8 @@ export function getDailyChallenge(dateKey) {
   }
   const diff = DIFFICULTIES[difficultyId] || { id: difficultyId, name: difficultyId };
   const modeNames = { survivor: 'Survivor', endless: 'Endless', zombie: 'Zombie' };
+  const weatherId = WEATHER_ORDER[Math.floor(rng() * WEATHER_ORDER.length)] || 'clear';
+  const weatherDef = WEATHERS[weatherId] || WEATHERS.clear;
   const rewardBase = difficultyId === 'nightmare' ? 420 : difficultyId === 'hard' ? 300 : 200;
   const modeBonus = mode === 'survivor' ? 0 : 80;
   const rewardXp = Math.round((rewardBase + modeBonus) / 10) * 10;
@@ -513,6 +515,11 @@ export function getDailyChallenge(dateKey) {
     mutatorDesc: mutatorId ? MUTATORS[mutatorId].desc : null,
     zombieCondition,
     targetWaves,
+    weather: weatherId,
+    weatherId,
+    weatherName: weatherDef.name,
+    weatherDesc: weatherDef.desc,
+    weatherEffect: weatherDef.effectDesc,
     objective,
     conditionLabel,
     conditionDesc,
@@ -521,6 +528,19 @@ export function getDailyChallenge(dateKey) {
   };
   challengeCache.set(key, challenge);
   return challenge;
+}
+
+export function dailyWeatherForChallenge(challenge, record = null) {
+  let id = null;
+  if (record) {
+    const recordId = record.weather || record.result?.weather;
+    id = typeof recordId === 'string' && WEATHERS[recordId] ? recordId : 'clear';
+  } else {
+    const challengeId = challenge?.weather || challenge?.weatherId;
+    id = typeof challengeId === 'string' && WEATHERS[challengeId] ? challengeId : 'clear';
+  }
+  const def = WEATHERS[id] || WEATHERS.clear;
+  return { id: def.id, name: def.name, desc: def.desc, effect: def.effect, effectDesc: def.effectDesc, def };
 }
 
 export function evaluateDailyResult(challenge, result) {
@@ -553,6 +573,7 @@ export function dailyResultSummary(result) {
     bossKills: result.bossKills || 0,
     evolutionsBought: result.evolutionsBought || 0,
     damageToSurvivors: result.damageToSurvivors || 0,
+    weather: result.weather && WEATHERS[result.weather] ? result.weather : 'clear',
     rewardXp: 0,
   };
 }

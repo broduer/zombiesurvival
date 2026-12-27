@@ -8,7 +8,7 @@ import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
 import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
-import { isDateKey, getDailyChallenge, DAILY_LOADOUT, evaluateDailyResult, evaluateDailyBonusObjective, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
+import { isDateKey, getDailyChallenge, dailyWeatherForChallenge, DAILY_LOADOUT, evaluateDailyResult, evaluateDailyBonusObjective, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
 import { getScrapRunBonuses, consumeScrapPacks } from './scrapExchange.js';
 
 class App {
@@ -83,6 +83,7 @@ class App {
       coop = false;
       mutators = daily.mutatorId ? [daily.mutatorId] : [];
       role = daily.role || null;
+      weather = dailyWeatherForChallenge(daily).id;
     }
     if (!MAP_LIST.some((m) => m.id === mapId)) mapId = 'oldhouse';
     if (!DIFFICULTIES[difficultyId]) difficultyId = 'standard';
@@ -231,6 +232,7 @@ class App {
       const completed = !!evaluation.completed || alreadyCompleted;
       dailyBonusXp = evaluation.completed && !alreadyCompleted ? challenge.rewardXp : 0;
       const summary = dailyResultSummary(result);
+      const dailyRunWeather = dailyWeatherForChallenge(challenge, result);
       const bonusObjective = evaluateDailyBonusObjective(challenge.bonusObjective, result, !!evaluation.completed);
       const prevBonusCompleted = !!(prev.bonusObjective && prev.bonusObjective.completed);
       const bonusCompleted = !!(bonusObjective && bonusObjective.completed);
@@ -247,6 +249,7 @@ class App {
         completed,
         rewardXp: (prev.rewardXp || 0) + dailyBonusXp,
         finishedAt: Date.now(),
+        weather: dailyRunWeather.id,
         result: summary,
         best: summary,
         bonusObjective: finalBonusObjective,
@@ -289,6 +292,10 @@ class App {
       dailyInfo = {
         dateKey: result.dailyDate,
         challenge,
+        weather: dailyRunWeather.id,
+        weatherName: dailyRunWeather.name,
+        weatherDesc: dailyRunWeather.desc,
+        weatherEffect: dailyRunWeather.effectDesc,
         completed,
         rewardXp: dailyBonusXp,
         totalRewardXp: profile.daily.days[result.dailyDate].rewardXp,
