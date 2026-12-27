@@ -2303,7 +2303,10 @@ export class Game {
     this.pendingExplosions.length = 0;
     this.projectiles = this.projectiles.filter((p) => p.type === 'grenade');
     this.stats.wavesSurvived = this.wave;
-    if ((this.waveDamage || 0) <= 0) this.recordBounty('cleanWave', 1);
+    if ((this.waveDamage || 0) <= 0) {
+      this.recordBounty('cleanWave', 1);
+      if (this.weatherId === 'fog') this.recordBounty('fogCleanWave', 1);
+    }
     if (this.humans.every((h) => h.alive)) this.recordBounty('squadSurvives', 1);
     const bonus = 8 + (this.wave - 1) * 2;
     this.addPoints(bonus, this.player.x, this.player.y - 20, true);
@@ -3991,7 +3994,9 @@ export class Game {
   // ---------- Bounty contracts ----------
   initBounties() {
     const source = this.mode === 'zombie' ? BOUNTY_POOLS.zombie : BOUNTY_POOLS.survivor;
-    const pool = source.map((b) => ({ ...b, reward: { ...b.reward } }));
+    const activeWeather = this.weatherId && WEATHERS[this.weatherId] ? this.weatherId : 'clear';
+    const eligible = source.filter((b) => !b.weather || b.weather === activeWeather);
+    const pool = eligible.map((b) => ({ ...b, reward: { ...b.reward } }));
     let chosen;
     if (this.mode === 'zombie') {
       chosen = pool.slice(0, BOUNTY_COUNT);
@@ -4002,6 +4007,10 @@ export class Game {
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
       chosen = shuffled.slice(0, BOUNTY_COUNT);
+      const weatherPool = pool.filter((b) => b.weather === activeWeather);
+      if (weatherPool.length && !chosen.some((b) => b.weather === activeWeather)) {
+        chosen[chosen.length - 1] = weatherPool[Math.floor(Math.random() * weatherPool.length)];
+      }
     }
     this.bounties = chosen.map((b) => ({ ...b, progress: 0, done: false }));
     this.stats.bountiesCompleted = 0;
@@ -4021,6 +4030,7 @@ export class Game {
       target: b.target,
       progress: b.progress,
       done: b.done,
+      weather: b.weather || null,
       reward: { ...b.reward },
     }));
     return {
@@ -4728,6 +4738,12 @@ export class Game {
       if (opts.source === 'player' && opts.melee) {
         this.stats.meleeKills = (this.stats.meleeKills || 0) + 1;
         this.recordBounty('meleeKills', 1);
+      }
+      if (this.weatherId === 'storm' && (this.lightningFlash || 0) > 0) {
+        this.recordBounty('stormRevealKills', 1);
+      }
+      if (this.weatherId === 'snow' && this.blizzard && this.blizzard.state === 'active') {
+        this.recordBounty('snowBlizzardKills', 1);
       }
       const pts = Math.max(1, z.killPoints || z.def.killPoints || 1);
       const comboMul = this.getComboPointsMul();

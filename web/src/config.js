@@ -1326,6 +1326,33 @@ export const BOUNTY_POOLS = {
       target: 1,
       reward: { points: 100, scrap: 7 },
     },
+    {
+      id: 'b_storm_reveal_kills',
+      key: 'stormRevealKills',
+      weather: 'storm',
+      name: 'Storm Strikes',
+      desc: 'Kill 3 zombies while Storm lightning reveals the horde.',
+      target: 3,
+      reward: { points: 120, scrap: 7 },
+    },
+    {
+      id: 'b_fog_clean_wave',
+      key: 'fogCleanWave',
+      weather: 'fog',
+      name: 'Mist Survivor',
+      desc: 'Survive a Fog wave without taking any damage.',
+      target: 1,
+      reward: { points: 110, scrap: 8 },
+    },
+    {
+      id: 'b_snow_blizzard_kills',
+      key: 'snowBlizzardKills',
+      weather: 'snow',
+      name: 'Blizzard Hunter',
+      desc: 'Kill 3 zombies during a Snow blizzard gust.',
+      target: 3,
+      reward: { points: 140, scrap: 8 },
+    },
   ],
   zombie: [
     {
