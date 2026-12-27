@@ -355,6 +355,7 @@ class App {
     }
     if (result.weather && WEATHERS[result.weather]) {
       career.weatherRuns[result.weather] = (career.weatherRuns[result.weather] || 0) + 1;
+      if (result.victory) career.weatherWins[result.weather] = (career.weatherWins[result.weather] || 0) + 1;
     }
     career.playtime += Math.max(0, Number(result.time) || 0);
     profile.medals = profile.medals || {};

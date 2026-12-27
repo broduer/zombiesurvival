@@ -6668,6 +6668,31 @@ export class UI {
     $id('stats-map-breakdown').innerHTML = this.statsBreakdownCard('map', 'Maps', `${fmtNum(mapRunsTotal)} run${mapRunsTotal === 1 ? '' : 's'}`, mapRows);
     $id('stats-diff-breakdown').innerHTML = this.statsBreakdownCard('difficulty', 'Difficulty', 'By runs', diffRows);
 
+    const weatherBreakdownRows = WEATHER_ORDER.map((id) => {
+      const def = WEATHERS[id];
+      const runs = Number(c.weatherRuns?.[id]) || 0;
+      const wins = runs > 0 ? Math.min(runs, Number(c.weatherWins?.[id]) || 0) : 0;
+      const winRate = runs > 0 ? Math.round((wins / runs) * 100) : 0;
+      return { id, name: def?.name || id, runs, wins, winRate };
+    });
+    const weatherRunsTotal = weatherBreakdownRows.reduce((sum, row) => sum + row.runs, 0);
+    const weatherWinsTotal = weatherBreakdownRows.reduce((sum, row) => sum + row.wins, 0);
+    $id('stats-weather-breakdown').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Weather breakdown</span><span class="stats-card-note">${fmtNum(weatherRunsTotal)} run${weatherRunsTotal === 1 ? '' : 's'} · ${fmtNum(weatherWinsTotal)} win${weatherWinsTotal === 1 ? '' : 's'}</span></div>
+      <div class="stats-weather-table">
+        <div class="stats-weather-head"><span>Weather</span><span>Runs</span><span>Wins</span><span>Win rate</span></div>
+        ${weatherBreakdownRows
+          .map(
+            (row) => `<div class="stats-weather-row" data-weather="${esc(row.id)}" data-runs="${row.runs}" data-wins="${row.wins}" data-win-rate="${row.winRate}" title="${esc(`${row.name} — ${fmtNum(row.runs)} run${row.runs === 1 ? '' : 's'}, ${fmtNum(row.wins)} win${row.wins === 1 ? '' : 's'}, ${row.winRate}% win rate`)}">
+              <span class="stats-weather-name">${esc(row.name)}</span>
+              <b class="stats-weather-runs">${fmtNum(row.runs)}</b>
+              <b class="stats-weather-wins">${fmtNum(row.wins)}</b>
+              <b class="stats-weather-rate">${row.winRate}%</b>
+              <div class="stats-bar-track stats-weather-bar"><div class="stats-bar-fill" style="width:${row.winRate}%"></div></div>
+            </div>`
+          )
+          .join('')}
+      </div>`;
+
     const roleFav = this.statsFavourite(c.rolePlays, ROLE_ORDER, ROLES);
     const mutFav = this.statsFavourite(c.mutatorRuns, MUTATOR_ORDER, MUTATORS);
     const wxFav = this.statsFavourite(c.weatherRuns, WEATHER_ORDER, WEATHERS);

@@ -3418,6 +3418,16 @@ body.touch-mode .hud-blizzard-chip .hb-tag { display: none; }
 .stats-fav-value { font-family: var(--display); font-size: 21px; line-height: 1.05; color: #f1e7d4; margin: 2px 0; text-transform: uppercase; letter-spacing: 0.02em; overflow-wrap: anywhere; }
 .stats-fav-meta { font-size: 9px; color: var(--muted); margin-bottom: 5px; line-height: 1.35; }
 .stats-enemy-head { margin-top: 8px; padding-top: 9px; border-top: 1px solid var(--line); }
+.stats-weather-table { display: flex; flex-direction: column; }
+.stats-weather-head,
+.stats-weather-row { display: grid; grid-template-columns: minmax(0, 1fr) 42px 42px 62px; gap: 6px; align-items: center; }
+.stats-weather-head { padding: 0 0 4px; font-size: 7.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 700; text-align: right; }
+.stats-weather-head span:first-child { text-align: left; }
+.stats-weather-row { padding: 5px 0 6px; border-top: 1px dashed rgba(255, 255, 255, 0.08); font-family: var(--mono); font-size: 9.5px; }
+.stats-weather-name { font-family: var(--body); font-size: 10px; font-weight: 600; color: #e6dfd0; overflow-wrap: anywhere; }
+.stats-weather-row b { text-align: right; font-weight: 400; color: #d9d2c3; }
+.stats-weather-row .stats-weather-rate { color: #ffe1a0; }
+.stats-weather-bar { grid-column: 1 / -1; height: 4px; margin-top: 1px; }
 .stats-empty { font-size: 9.5px; color: var(--muted); line-height: 1.45; padding: 4px 0; }
 
 @media (orientation: portrait), (max-width: 760px) {

@@ -106,6 +106,7 @@ export function defaultCareer() {
     rolePlays: {},
     mutatorRuns: {},
     weatherRuns: {},
+    weatherWins: {},
     playtime: 0,
   };
 }
@@ -160,6 +161,7 @@ export function normalizeCareer(raw) {
     rolePlays: cleanNumberMap(raw.rolePlays),
     mutatorRuns: cleanNumberMap(raw.mutatorRuns),
     weatherRuns: cleanNumberMap(raw.weatherRuns),
+    weatherWins: cleanNumberMap(raw.weatherWins),
     playtime: cleanCount(raw.playtime),
   };
 }
