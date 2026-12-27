@@ -6292,6 +6292,27 @@ export class UI {
     </div>`;
   }
 
+  weatherRecordCard(id) {
+    const def = WEATHERS[id] || WEATHERS.clear;
+    const recRaw = this.profile.weatherBest?.[id];
+    const rec = recRaw && typeof recRaw === 'object' ? recRaw : {};
+    const surv = rec.survivor && typeof rec.survivor === 'object' ? rec.survivor : null;
+    const end = rec.endless && typeof rec.endless === 'object' ? rec.endless : null;
+    const survWave = surv ? Math.max(0, Math.round(Number(surv.wave) || 0)) : 0;
+    const survVictory = !!(surv && surv.victory);
+    const endWaves = end ? Math.max(0, Math.round(Number(end.waves) || 0)) : 0;
+    const endTime = end ? Math.max(0, Number(end.time) || 0) : 0;
+    const survText = surv ? `${survVictory ? 'Victory' : 'Defeat'} · wave ${survWave}` : 'No record yet';
+    const endText = end ? `${endWaves} waves · ${formatTime(endTime)}` : 'No record yet';
+    return `<div class="records-map-card weather-record-card" data-weather="${esc(id)}" data-survivor-wave="${surv ? survWave : ''}" data-survivor-victory="${surv ? (survVictory ? 'true' : 'false') : ''}" data-endless-waves="${end ? endWaves : ''}">
+      <div class="records-map-head">
+        <div><div class="records-map-name">${esc(def.name)}</div><div class="records-map-sub">${esc(def.effect)}</div></div>
+      </div>
+      <div class="record-line"><span>Survivor</span> <span${surv ? '' : ' class="muted"'}>${esc(survText)}</span></div>
+      <div class="record-line"><span>Endless</span> <span${end ? '' : ' class="muted"'}>${esc(endText)}</span></div>
+    </div>`;
+  }
+
   zombieRecordCard(m) {
     const zmap = this.profile.zombieBest?.[m.id] || {};
     const rows = Object.values(DIFFICULTIES)
@@ -6428,6 +6449,7 @@ export class UI {
 
     $id('records-map-panel').innerHTML = MAP_LIST.map((m) => this.mapRecordCard(m, false)).join('');
     $id('records-map-grid').innerHTML = MAP_LIST.map((m) => this.mapRecordCard(m, true)).join('');
+    $id('records-weather-grid').innerHTML = WEATHER_ORDER.map((id) => this.weatherRecordCard(id)).join('');
 
     const zombieMini = `<div class="records-note-title">ZOMBIE MODE &amp; WORKSHOP</div>
       <div class="records-note-grid">

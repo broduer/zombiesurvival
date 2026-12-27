@@ -437,6 +437,43 @@ class App {
       next.bestInfections = Math.max(next.bestInfections || 0, result.survivorsInfected || 0);
       zMap[result.difficulty] = next;
     }
+    if (result.weather && WEATHERS[result.weather] && (modeKey === 'survivor' || modeKey === 'endless')) {
+      profile.weatherBest = profile.weatherBest && typeof profile.weatherBest === 'object' ? profile.weatherBest : {};
+      const weatherRec =
+        profile.weatherBest[result.weather] && typeof profile.weatherBest[result.weather] === 'object'
+          ? profile.weatherBest[result.weather]
+          : (profile.weatherBest[result.weather] = {});
+      if (modeKey === 'survivor') {
+        const prev = weatherRec.survivor && typeof weatherRec.survivor === 'object' ? weatherRec.survivor : null;
+        const diffOrder = { standard: 1, hard: 2, nightmare: 3 };
+        const wave = Math.max(0, Number(result.waveReached) || 0);
+        const better =
+          !prev ||
+          (result.victory && !prev.victory) ||
+          (!!result.victory === !!prev.victory && wave > (Number(prev.wave) || 0)) ||
+          (result.victory && prev.victory && (diffOrder[result.difficulty] || 0) > (diffOrder[prev.difficulty] || 0));
+        if (better) {
+          weatherRec.survivor = {
+            wave,
+            victory: !!result.victory,
+            difficulty: result.difficulty || 'standard',
+          };
+        }
+      } else {
+        const prev = weatherRec.endless && typeof weatherRec.endless === 'object' ? weatherRec.endless : null;
+        const waves = Math.max(0, Number(result.wavesSurvived) || 0);
+        const time = Math.round((Number(result.time) || 0) * 10) / 10;
+        const better =
+          !prev || waves > (Number(prev.waves) || 0) || (waves === (Number(prev.waves) || 0) && time > (Number(prev.time) || 0));
+        if (better) {
+          weatherRec.endless = {
+            waves,
+            time,
+            difficulty: result.difficulty || 'standard',
+          };
+        }
+      }
+    }
     if (activeMutators.length && result.mode !== 'zombie' && result.mode !== 'bossrush') {
       profile.mutatorBest = profile.mutatorBest || {};
       const entry = profile.mutatorBest[result.mapId] || (profile.mutatorBest[result.mapId] = { wins: 0 });
