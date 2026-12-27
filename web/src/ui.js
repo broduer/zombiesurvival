@@ -318,6 +318,7 @@ const GUIDE_TABS = [
   { id: 'enemies', label: 'Enemies' },
   { id: 'weapons', label: 'Weapons' },
   { id: 'maps', label: 'Maps' },
+  { id: 'weather', label: 'Weather' },
 ];
 const GUIDE_ENEMY_ORDER = [...BESTIARY_ORDER, ...Object.keys(BOSSES)];
 const GUIDE_BASE_WEAPON_ORDER = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].isVariant);
@@ -352,6 +353,16 @@ const GUIDE_MAP_TIPS = {
   subway: 'Stay off the tracks when the express horn sounds and use ticket gates as layered barricade choke points.',
   harbor: 'The crane lane is a death trap when the horn sounds; fight around the container stacks and keep the pier path clear.',
   rooftopmall: 'When the skylight warning lamps flicker, clear the marked zone — falling glass shreds zombies, survivors and damaged barricades, and the rooftop service corridor holds the Arsenal Crate.',
+};
+
+const GUIDE_WEATHER_TIPS = {
+  clear: 'Baseline conditions — practice a map on Clear before adding weather pressure.',
+  rain: 'Rain masks zombie footsteps outside line of sight; watch the wet sheen to read open lanes.',
+  fog: 'Lamps reach only 62% as far in Fog — stay near lit pools and avoid long open corridors.',
+  ash: 'Reloads take 10% longer — top off between waves and keep a melee fallback ready.',
+  storm: 'Lightning flashes briefly reveal the map; use them to read the horde and stay clear of strike warnings.',
+  snow: 'Zombies move 10% slower in Snow; when a blizzard gust is announced, expect visibility to drop for a few seconds.',
+  bloodmoon: 'Zombies move 10% faster under the Blood Moon — keep room to back off and protect your barricades.',
 };
 
 function guideZombieSpecial(def) {
@@ -438,6 +449,26 @@ function codexIconSvg(category, id, def = null) {
         return base + '<path d="M12 3l4 6H8zM11 9v11M5 15l7-4 7 4M4 14l8 4 8-4"/></svg>';
       default:
         return base + '<path d="M19 4l1.5 1.5-9 9-2-2 9-9zM11 13l-3 3M5 19l4-4M4 20l2-2"/></svg>';
+    }
+  }
+  if (category === 'weather') {
+    switch (id) {
+      case 'clear':
+        return base + '<path d="M16.5 4.2a8 8 0 1 0 3.3 10.8 6.4 6.4 0 0 1-3.3-10.8z"/><path d="M18.5 3.5v2M21 6h-2"/>';
+      case 'rain':
+        return base + '<path d="M7 14h10a4 4 0 0 0 .6-8A5.5 5.5 0 0 0 7 7.4 3.6 3.6 0 0 0 7 14z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>';
+      case 'fog':
+        return base + '<path d="M4 8h16M6 12h12M4 16h16"/>';
+      case 'ash':
+        return base + '<path d="M7 13h10a4 4 0 0 0 .6-8A5.5 5.5 0 0 0 7 6.4 3.6 3.6 0 0 0 7 13z"/><circle cx="8" cy="17" r=".8"/><circle cx="12" cy="19" r=".8"/><circle cx="16" cy="17" r=".8"/>';
+      case 'storm':
+        return base + '<path d="M13 2L5 13h5l-1 9 9-12h-5z"/>';
+      case 'snow':
+        return base + '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5L4.2 16.5"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5M4.5 9.5l3 .5-.5-3M19.5 14.5l-3-.5.5 3M19.5 9.5l-3 .5.5-3M4.5 14.5l3-.5-.5 3"/>';
+      case 'bloodmoon':
+        return base + '<circle cx="12" cy="12" r="8.5"/><circle cx="9.5" cy="10" r="1"/><circle cx="14" cy="14" r="1.4"/><path d="M7 16.5c1.5-1.2 3-1.8 4.5-1.8"/>';
+      default:
+        return base + '<path d="M7 14h10a4 4 0 0 0 .6-8A5.5 5.5 0 0 0 7 7.4 3.6 3.6 0 0 0 7 14z"/>';
     }
   }
   switch (id) {
@@ -5082,7 +5113,7 @@ export class UI {
     if (this.guideStatusFilter === 'locked' && entry.unlocked) return false;
     const query = String(this.guideSearch || '').trim().toLowerCase();
     if (!query) return true;
-    const haystack = `${entry.name || ''} ${entry.desc || ''}`.toLowerCase();
+    const haystack = `${entry.name || ''} ${entry.desc || ''} ${entry.keywords || ''}`.toLowerCase();
     const tokens = query.split(/\s+/).filter(Boolean);
     return tokens.every((token) => haystack.includes(token));
   }
@@ -5120,10 +5151,12 @@ export class UI {
     if (tab === 'enemies') return GUIDE_ENEMY_ORDER.filter((id) => ZOMBIES[id] || BOSSES[id]);
     if (tab === 'weapons') return [...GUIDE_BASE_WEAPON_ORDER, ...WEAPON_VARIANT_ORDER].filter((id) => WEAPONS[id]);
     if (tab === 'maps') return MAP_LIST.map((m) => m.id);
+    if (tab === 'weather') return WEATHER_ORDER.filter((id) => WEATHERS[id]);
     return [];
   }
 
   guideUnlocked(category, id) {
+    if (category === 'weather') return !!WEATHERS[id];
     const fg = this.profile?.fieldGuide;
     return !!(fg && fg[category] && fg[category][id]);
   }
@@ -5246,6 +5279,37 @@ export class UI {
         tip: GUIDE_MAP_TIPS[id] || 'Learn the chokepoints, keep your exits covered and watch the wave timer.',
         hint: 'Deploy on this map to unlock.',
         icon: codexIconSvg('maps', id),
+      };
+    }
+    if (category === 'weather') {
+      const def = WEATHERS[id];
+      if (!def) return null;
+      const lampPct = Math.round((def.lampMul ?? 1) * 100);
+      const speedPct = Math.round((def.zombieSpeedMul ?? 1) * 100);
+      const reloadPct = Math.round((def.reloadMul ?? 1) * 100);
+      const fogPct = Math.round((def.fogDensity ?? 0) * 100);
+      const stats = [
+        ['Lamp reach', `${lampPct}%`],
+        ['Zombie speed', `${speedPct}%`],
+        ['Reload time', `${reloadPct}%`],
+        ['Darkness', `×${def.darknessMul ?? 1}`],
+        ['Fog density', `${fogPct}%`],
+      ];
+      return {
+        category,
+        id,
+        unlocked: true,
+        categoryLabel: 'Weather',
+        name: def.name,
+        subtitle: def.effect,
+        desc: def.desc,
+        keywords: `${def.effect} ${def.effectDesc}`,
+        stats,
+        special: def.effectDesc,
+        hazards: null,
+        tip: GUIDE_WEATHER_TIPS[id] || 'Check the deployment weather picker before choosing your loadout.',
+        hint: '',
+        icon: codexIconSvg('weather', id),
       };
     }
     return null;
