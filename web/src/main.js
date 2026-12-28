@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
-import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, WEATHERS, getPerkEffects } from './config.js';
+import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, BOSSES, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, dailyWeatherForChallenge, DAILY_LOADOUT, evaluateDailyResult, evaluateDailyBonusObjective, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
 import { getScrapRunBonuses, consumeScrapPacks } from './scrapExchange.js';
 
@@ -340,6 +340,28 @@ class App {
       result.wavesSurvived != null ? Number(result.wavesSurvived) || 0 : modeKey === 'bossrush' ? Number(result.roundsCleared) || 0 : 0;
     career.wavesSurvived += Math.max(0, wavesSurvived);
     career.bossKills += Math.max(0, Number(result.bossKills) || 0);
+    const runBossKills = {};
+    const collectBossKills = (raw) => {
+      if (!raw || typeof raw !== 'object') return;
+      for (const [bossId, count] of Object.entries(raw)) {
+        if (!BOSSES[bossId]) continue;
+        const n = Math.max(0, Math.floor(Number(count) || 0));
+        if (n > 0) runBossKills[bossId] = (runBossKills[bossId] || 0) + n;
+      }
+    };
+    collectBossKills(result.bossKillsByBoss);
+    if (!Object.keys(runBossKills).length && modeKey === 'bossrush' && Array.isArray(result.rounds)) {
+      const roundBossKills = {};
+      for (const round of result.rounds) {
+        if (!round || !round.cleared || !BOSSES[round.bossId]) continue;
+        roundBossKills[round.bossId] = (roundBossKills[round.bossId] || 0) + 1;
+      }
+      collectBossKills(roundBossKills);
+    }
+    if (!Object.keys(runBossKills).length) collectBossKills(result.killsByType);
+    for (const [bossId, count] of Object.entries(runBossKills)) {
+      career.bossKillsByBoss[bossId] = (career.bossKillsByBoss[bossId] || 0) + count;
+    }
     for (const [enemyId, count] of Object.entries(result.killsByType || {})) {
       const n = Math.max(0, Number(count) || 0);
       if (n > 0) career.killsByType[enemyId] = (career.killsByType[enemyId] || 0) + n;

@@ -357,6 +357,7 @@ export class Game {
       eliteKills: 0,
       eliteKillsByAffix: {},
       bossKills: 0,
+      bossKillsByBoss: {},
       damageDealt: 0,
       pointsEarned: 0,
       pointsSpent: 0,
@@ -4838,6 +4839,10 @@ export class Game {
     }
     if (z.isBoss) {
       this.stats.bossKills++;
+      const bossId = z.def?.id || z.bossType;
+      if (bossId && BOSSES[bossId]) {
+        this.stats.bossKillsByBoss[bossId] = (this.stats.bossKillsByBoss[bossId] || 0) + 1;
+      }
       this.recordBounty('bossKills', 1);
       if (!credits) {
         const pts = Math.max(1, z.killPoints || 60);
@@ -7019,6 +7024,7 @@ export class Game {
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
+        bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
       meleeKills: s.meleeKills || 0,
       barricadesLost: s.barricadesLost || 0,
         damageDealt: Math.round(s.damageDealt),
@@ -7091,6 +7097,7 @@ export class Game {
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
+        bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
       meleeKills: s.meleeKills || 0,
       barricadesLost: s.barricadesLost || 0,
         damageDealt: Math.round(s.damageDealt),
@@ -7144,6 +7151,8 @@ export class Game {
         killsByType: { ...s.killsByType },
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
+        bossKills: s.bossKills,
+        bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
         evolutionsBought: s.evolutionsBought || 0,
         meleeKills: s.meleeKills || 0,
         barricadesLost: s.barricadesLost || 0,
@@ -7201,6 +7210,7 @@ export class Game {
       eliteKills: s.eliteKills || 0,
       eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
       bossKills: s.bossKills,
+      bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
       meleeKills: s.meleeKills || 0,
       barricadesLost: s.barricadesLost || 0,
       damageDealt: Math.round(s.damageDealt),

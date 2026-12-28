@@ -7027,6 +7027,28 @@ export class UI {
           .join('')}
       </div>`;
 
+    const bossRows = Object.values(BOSSES).map((def) => ({
+      id: def.id,
+      name: def.name || def.id,
+      kills: Math.max(0, Math.floor(Number(c.bossKillsByBoss?.[def.id]) || 0)),
+    }));
+    const bossKillsTotal = bossRows.reduce((sum, row) => sum + row.kills, 0);
+    $id('stats-bosses').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Bosses</span><span class="stats-card-note">${fmtNum(bossKillsTotal)} kill${bossKillsTotal === 1 ? '' : 's'} · All modes</span></div>
+      <div class="stats-boss-table">
+        <div class="stats-boss-head"><span>Boss</span><span>Kills</span><span>Share</span></div>
+        ${bossRows
+          .map((row) => {
+            const share = bossKillsTotal > 0 ? Math.round((row.kills / bossKillsTotal) * 100) : 0;
+            return `<div class="stats-boss-row" data-boss="${esc(row.id)}" data-kills="${row.kills}" data-share="${share}" title="${esc(`${row.name} — ${fmtNum(row.kills)} kill${row.kills === 1 ? '' : 's'}, ${share}% of all boss kills`)}">
+              <span class="stats-boss-name">${esc(row.name)}</span>
+              <b class="stats-boss-kills">${fmtNum(row.kills)}</b>
+              <b class="stats-boss-share">${share}%</b>
+              <div class="stats-bar-track stats-boss-bar"><div class="stats-bar-fill" style="width:${share}%"></div></div>
+            </div>`;
+          })
+          .join('')}
+      </div>`;
+
     const roleFav = this.statsFavourite(c.rolePlays, ROLE_ORDER, ROLES);
     const mutFav = this.statsFavourite(c.mutatorRuns, MUTATOR_ORDER, MUTATORS);
     const wxFav = this.statsFavourite(c.weatherRuns, WEATHER_ORDER, WEATHERS);
