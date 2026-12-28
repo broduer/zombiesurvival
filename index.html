@@ -837,6 +837,19 @@
           <div class="records-split">
             <div class="records-left">
               <div class="section-label">MEDAL CABINET <span class="muted">— earned medals in colour, locked medals as silhouettes</span></div>
+              <div class="medal-filters" id="medal-filters" role="search" aria-label="Search and filter medals">
+                <label class="medal-search-wrap" for="medal-search">
+                  <input id="medal-search" class="medal-search-input" type="search" placeholder="Search medals by name or description" aria-label="Search medals by name or description" autocomplete="off" />
+                </label>
+                <div class="medal-state-filter" id="medal-state-filter" role="group" aria-label="Filter medals by earned state">
+                  <button class="medal-filter-btn active" data-medal-filter="all" type="button" aria-pressed="true">All</button>
+                  <button class="medal-filter-btn" data-medal-filter="earned" type="button" aria-pressed="false">Earned</button>
+                  <button class="medal-filter-btn" data-medal-filter="locked" type="button" aria-pressed="false">Locked</button>
+                </div>
+                <div class="medal-filter-meta">
+                  <span id="medal-visible-count" class="medal-visible-count" aria-live="polite">Showing 0 of 0 medals</span>
+                </div>
+              </div>
               <div id="records-medal-grid" class="medal-grid"></div>
             </div>
             <aside class="records-right hud-card">

@@ -559,6 +559,8 @@ export class UI {
     this._perkPadPrev = {};
     this.recordsReturn = 'title';
     this.activeRecordsTab = 'medals';
+    this.medalSearch = '';
+    this.medalFilter = 'all';
     this.activeHistoryFilter = 'all';
     this.activeHistoryMapFilter = 'all';
     this.activeHistoryWeatherFilter = 'all';
@@ -5715,6 +5717,15 @@ export class UI {
       this.app.audio.uiClick();
       this.setRecordsTab(btn.dataset.recordsTab);
     });
+    $id('medal-search')?.addEventListener('input', (e) => {
+      this.setMedalSearch(e.target.value);
+    });
+    $id('medal-state-filter')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-medal-filter]');
+      if (!btn) return;
+      this.app.audio.uiClick();
+      this.setMedalFilter(btn.dataset.medalFilter);
+    });
   }
 
   initHistory() {
@@ -6324,6 +6335,10 @@ export class UI {
 
   openRecords(from = 'title') {
     this.recordsReturn = from === 'result' ? 'result' : 'title';
+    this.medalSearch = '';
+    this.medalFilter = 'all';
+    const medalSearch = $id('medal-search');
+    if (medalSearch) medalSearch.value = '';
     this.renderRecords();
     this.setRecordsTab('medals');
     this.showScreen('records');
@@ -6348,6 +6363,70 @@ export class UI {
     for (const id of valid) {
       $id(`records-view-${id}`).classList.toggle('hidden', id !== tab);
     }
+  }
+
+  setMedalSearch(value) {
+    this.medalSearch = String(value ?? '');
+    this.renderMedalGrid();
+  }
+
+  setMedalFilter(filter) {
+    this.medalFilter = ['all', 'earned', 'locked'].includes(filter) ? filter : 'all';
+    this.renderMedalGrid();
+  }
+
+  renderMedalGrid() {
+    const p = this.profile;
+    const medalIds = Object.keys(MEDALS);
+    const counts = p.medals || {};
+    const filter = ['all', 'earned', 'locked'].includes(this.medalFilter) ? this.medalFilter : 'all';
+    this.medalFilter = filter;
+    const query = String(this.medalSearch || '').trim().toLowerCase();
+    const visibleIds = medalIds.filter((id) => {
+      const def = MEDALS[id];
+      if (!def) return false;
+      const count = counts[id] || 0;
+      if (filter === 'earned' && count <= 0) return false;
+      if (filter === 'locked' && count > 0) return false;
+      if (!query) return true;
+      return `${def.name || ''} ${def.desc || ''}`.toLowerCase().includes(query);
+    });
+    const searchInput = $id('medal-search');
+    if (searchInput && searchInput.value !== this.medalSearch) searchInput.value = this.medalSearch;
+    $id('medal-state-filter')
+      ?.querySelectorAll('[data-medal-filter]')
+      .forEach((btn) => {
+        const active = btn.dataset.medalFilter === filter;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    const countEl = $id('medal-visible-count');
+    if (countEl) {
+      countEl.textContent = `Showing ${visibleIds.length} of ${medalIds.length} medals`;
+      countEl.dataset.visible = String(visibleIds.length);
+      countEl.dataset.total = String(medalIds.length);
+      countEl.classList.toggle('filtered', visibleIds.length !== medalIds.length);
+    }
+    const grid = $id('records-medal-grid');
+    if (!grid) return;
+    grid.dataset.visibleCount = String(visibleIds.length);
+    grid.dataset.totalCount = String(medalIds.length);
+    grid.innerHTML = visibleIds.length
+      ? visibleIds
+          .map((id) => {
+            const def = MEDALS[id];
+            const count = counts[id] || 0;
+            const earned = count > 0;
+            return `<div class="medal-tile ${earned ? 'earned' : 'locked'}" data-medal="${esc(id)}" title="${esc(earned ? `${def.name} — ${def.desc}` : `Locked — ${def.desc}`)}">
+              <div class="medal-ribbon">${this.medalRibbonSvg()}<span class="medal-seal">${earned ? '★' : '?'}</span>${earned ? '' : `<span class="medal-lock">${this.lockSvg()}</span>`}</div>
+              <div class="medal-tile-info">
+                <div class="medal-tile-head"><span class="medal-tile-name">${esc(def.name)}</span>${earned ? `<span class="medal-earned-tag">Earned${count > 1 ? ` ×${count}` : ''}</span>` : '<span class="medal-locked-tag">LOCKED</span>'}</div>
+                <div class="medal-tile-desc">${esc(earned ? def.desc : `Unlock: ${def.desc}`)}</div>
+              </div>
+            </div>`;
+          })
+          .join('')
+      : '<div class="medal-empty" id="medal-empty">No medals match your search and filter.</div>';
   }
 
   medalRibbonSvg() {
@@ -6622,20 +6701,7 @@ export class UI {
       }
     }
 
-    $id('records-medal-grid').innerHTML = medalIds
-      .map((id) => {
-        const def = MEDALS[id];
-        const count = counts[id] || 0;
-        const earned = count > 0;
-        return `<div class="medal-tile ${earned ? 'earned' : 'locked'}" data-medal="${esc(id)}" title="${esc(earned ? `${def.name} — ${def.desc}` : `Locked — ${def.desc}`)}">
-          <div class="medal-ribbon">${this.medalRibbonSvg()}<span class="medal-seal">${earned ? '★' : '?'}</span>${earned ? '' : `<span class="medal-lock">${this.lockSvg()}</span>`}</div>
-          <div class="medal-tile-info">
-            <div class="medal-tile-head"><span class="medal-tile-name">${esc(def.name)}</span>${earned ? `<span class="medal-earned-tag">Earned${count > 1 ? ` ×${count}` : ''}</span>` : '<span class="medal-locked-tag">LOCKED</span>'}</div>
-            <div class="medal-tile-desc">${esc(earned ? def.desc : `Unlock: ${def.desc}`)}</div>
-          </div>
-        </div>`;
-      })
-      .join('');
+    this.renderMedalGrid();
 
     $id('records-map-panel').innerHTML = MAP_LIST.map((m) => this.mapRecordCard(m, false)).join('');
     $id('records-map-grid').innerHTML = MAP_LIST.map((m) => this.mapRecordCard(m, true)).join('');
