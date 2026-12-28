@@ -123,6 +123,7 @@ const BLIZZARD_INTERVAL_MIN = 24;
 const BLIZZARD_INTERVAL_MAX = 38;
 const BLIZZARD_WARN_TIME = 4.2;
 const BLIZZARD_GUST_TIME = 5.5;
+const WEATHER_FRONT_TRANSITION_TIME = 1.0;
 const COMBO_WINDOW = 3.5;
 const COMBO_MAX_TIER = 5;
 const SUPPLY_RUNNER_POINTS = 30;
@@ -241,6 +242,7 @@ export class Game {
     this.weatherId = WEATHERS[weather] ? weather : 'clear';
     this.startingWeatherId = this.weatherId;
     this.weather = WEATHERS[this.weatherId];
+    this.weatherTransition = null;
     this.usedServiceRoom = false;
     this.extraction = {
       available: false,
@@ -1498,6 +1500,7 @@ export class Game {
   }
 
   updateWeather(dt) {
+    this.updateWeatherTransition(dt);
     const storm = !!(this.weather && this.weather.lightning);
     if (this.lightningFlash > 0) {
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * (storm ? 2.1 : 3.2));
@@ -1514,6 +1517,17 @@ export class Game {
       }
     }
     this.updateBlizzard(dt);
+  }
+
+  updateWeatherTransition(dt) {
+    const tr = this.weatherTransition;
+    if (!tr) return null;
+    tr.time = Math.max(0, (Number(tr.time) || 0) - dt);
+    if (tr.time <= 0) {
+      this.weatherTransition = null;
+      return null;
+    }
+    return tr;
   }
 
   resetBlizzard(first = false) {
@@ -1852,6 +1866,7 @@ export class Game {
         if (this.endSlowTimer > 0) this.endSlowTimer -= rawDt;
         const dt = rawDt * (this.endSlowTimer > 0 ? 0.28 : 0.65);
         this.time += dt;
+        this.updateWeatherTransition(rawDt);
         this.updateEffects(dt);
         this.updateCamera(dt);
         if (this.endTimer <= 0 && !this.resultSent) this.finishRound();
@@ -2218,6 +2233,14 @@ export class Game {
     if (!WEATHERS[nextId] || nextId === this.weatherId) return false;
     this.weatherId = nextId;
     this.weather = WEATHERS[nextId];
+    this.weatherTransition = {
+      weatherId: nextId,
+      id: nextId,
+      name: this.weather.name,
+      time: WEATHER_FRONT_TRANSITION_TIME,
+      duration: WEATHER_FRONT_TRANSITION_TIME,
+      seed: rand(0, 1000),
+    };
     this.audio.setWeather?.(nextId);
     this.lightningTimer = this.weather.lightning ? rand(1.2, 3.4) : 0;
     this.lightningFlash = 0;

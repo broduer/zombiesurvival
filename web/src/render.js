@@ -2530,7 +2530,9 @@ export class Renderer {
     const bTime = blizzard && blizzard.visualTime != null ? blizzard.visualTime : t;
     const bDir = blizzard && blizzard.dir ? blizzard.dir : 1;
     const bSeed = blizzard && blizzard.seed != null ? blizzard.seed : 0;
-    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !bloodMoon && !gust && !(kind === 'storm' && flash > 0)) return;
+    const trRaw = game.weatherTransition;
+    const transition = trRaw && (trRaw.time == null || Number(trRaw.time) > 0) ? trRaw : null;
+    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !bloodMoon && !gust && !(kind === 'storm' && flash > 0) && !transition) return;
     ctx.save();
 
     // Blood moon: crimson sky wash and drifting red embers
@@ -2828,6 +2830,222 @@ export class Renderer {
           ctx.restore();
         }
       }
+    }
+    if (transition) this.drawWeatherTransition(ctx, game, transition);
+    ctx.restore();
+  }
+
+  drawWeatherTransition(ctx, game, transition) {
+    if (!transition) return;
+    const w = this.cssW;
+    const h = this.cssH;
+    const duration = Math.max(0.05, Number(transition.duration) || 1);
+    const remaining = transition.time == null ? duration : Math.max(0, Number(transition.time) || 0);
+    const p = clamp(1 - remaining / duration, 0, 1);
+    const fade = Math.max(0, Math.sin(Math.PI * clamp(p, 0, 1)));
+    const requested = transition.weatherId || transition.id;
+    const id = WEATHERS[requested] ? requested : 'clear';
+    const t = Number(game.time) || 0;
+    const seed = Number(transition.seed) || 0;
+    ctx.save();
+    ctx.lineCap = 'round';
+    if (id === 'rain') {
+      const wash = ctx.createLinearGradient(0, 0, w, h);
+      wash.addColorStop(0, `rgba(96, 148, 196, ${0.16 * fade})`);
+      wash.addColorStop(0.5, `rgba(130, 180, 220, ${0.1 * fade})`);
+      wash.addColorStop(1, `rgba(60, 92, 130, ${0.18 * fade})`);
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 34; i++) {
+        const lane = ((i * 53.7 + seed * 19.1) % (h + 160)) - 80;
+        const speed = 0.65 + (i % 4) * 0.13;
+        const x = ((i * 0.173 + seed * 0.031 + p * speed) % 1) * (w + 280) - 140;
+        const len = 90 + (i % 5) * 46;
+        const bend = 16 + (i % 3) * 9;
+        ctx.strokeStyle = i % 4 === 0 ? `rgba(220, 240, 255, ${0.34 * fade})` : `rgba(170, 205, 235, ${0.24 * fade})`;
+        ctx.lineWidth = 1 + (i % 3) * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(x, lane);
+        ctx.lineTo(x + len * 0.55, lane + bend);
+        ctx.lineTo(x + len, lane + bend * 0.45);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (id === 'snow') {
+      const wash = ctx.createLinearGradient(w, 0, 0, h);
+      wash.addColorStop(0, `rgba(190, 222, 245, ${0.15 * fade})`);
+      wash.addColorStop(0.5, `rgba(225, 240, 255, ${0.11 * fade})`);
+      wash.addColorStop(1, `rgba(150, 190, 220, ${0.16 * fade})`);
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 30; i++) {
+        const lane = ((i * 61.3 + seed * 17.7) % (h + 140)) - 70;
+        const speed = 0.75 + (i % 5) * 0.11;
+        const x = ((i * 0.137 + seed * 0.011 + p * speed) % 1) * (w + 260) - 130;
+        const len = 110 + (i % 4) * 52;
+        const wave = Math.sin(t * 2.2 + i * 1.7 + p * 5) * 22;
+        ctx.strokeStyle = i % 3 === 0 ? `rgba(245, 252, 255, ${0.4 * fade})` : `rgba(212, 235, 255, ${0.28 * fade})`;
+        ctx.lineWidth = 1.5 + (i % 3) * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, lane + wave * 0.4);
+        ctx.lineTo(x + len * 0.34, lane + wave);
+        ctx.lineTo(x + len * 0.67, lane + wave * 0.35);
+        ctx.lineTo(x + len, lane + wave * 0.85);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 46; i++) {
+        const fx = ((i * 0.271 + seed * 0.013 + p * (0.55 + (i % 4) * 0.12)) % 1) * (w + 120) - 60;
+        const fy = ((i * 67.9 + seed * 7.3 + p * 90) % (h + 80)) - 40;
+        ctx.fillStyle = `rgba(238, 249, 255, ${(0.35 + (i % 3) * 0.15) * fade})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.2 + (i % 3) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (id === 'ash') {
+      const wash = ctx.createLinearGradient(0, 0, 0, h);
+      wash.addColorStop(0, `rgba(120, 78, 46, ${0.16 * fade})`);
+      wash.addColorStop(0.55, `rgba(70, 52, 40, ${0.12 * fade})`);
+      wash.addColorStop(1, `rgba(30, 22, 18, ${0.2 * fade})`);
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, w, h);
+      this.drawWeatherTransitionEmbers(ctx, w, h, p, t, seed, fade, false);
+    } else if (id === 'bloodmoon') {
+      const sky = ctx.createRadialGradient(w * 0.5, h * 0.18, Math.min(w, h) * 0.05, w * 0.5, h * 0.45, Math.max(w, h) * 0.8);
+      sky.addColorStop(0, `rgba(220, 46, 38, ${0.26 * fade})`);
+      sky.addColorStop(0.55, `rgba(160, 22, 30, ${0.18 * fade})`);
+      sky.addColorStop(1, `rgba(60, 6, 16, ${0.26 * fade})`);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+      const edge = ctx.createLinearGradient(0, 0, 0, h);
+      edge.addColorStop(0, `rgba(230, 42, 40, ${0.16 * fade})`);
+      edge.addColorStop(0.5, 'rgba(230, 42, 40, 0)');
+      edge.addColorStop(1, `rgba(96, 10, 20, ${0.2 * fade})`);
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, w, h);
+      this.drawWeatherTransitionEmbers(ctx, w, h, p, t, seed, fade, true);
+    } else if (id === 'storm') {
+      const pulse = Math.abs(Math.sin(p * Math.PI * 3.2 + 0.6));
+      const a = fade * (0.45 + 0.55 * pulse);
+      ctx.fillStyle = `rgba(196, 216, 255, ${0.2 * a})`;
+      ctx.fillRect(0, 0, w, h);
+      const glow = ctx.createRadialGradient(w * 0.5, h * 0.2, Math.min(w, h) * 0.05, w * 0.5, h * 0.35, Math.max(w, h) * 0.75);
+      glow.addColorStop(0, `rgba(225, 238, 255, ${0.28 * a})`);
+      glow.addColorStop(0.45, `rgba(150, 180, 255, ${0.12 * a})`);
+      glow.addColorStop(1, 'rgba(80, 110, 220, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const seeded = (n) => {
+        const v = Math.sin((seed + n * 17.3) * 12.9898) * 43758.5453;
+        return v - Math.floor(v);
+      };
+      const boltX = w * (0.22 + ((seed * 0.137) % 1) * 0.56);
+      const pts = [];
+      let bx = boltX;
+      let by = 0;
+      const segs = 8;
+      for (let i = 0; i <= segs; i++) {
+        pts.push({ x: bx, y: by });
+        bx += (seeded(i * 2) - 0.5) * 110;
+        by += (h * 0.62) / segs;
+      }
+      ctx.strokeStyle = `rgba(190, 215, 255, ${0.5 * a})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      pts.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(250, 252, 255, ${0.85 * a})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (pts.length > 3) {
+        const mid = pts[3];
+        const dir = seeded(9) < 0.5 ? -1 : 1;
+        const forkX = mid.x + dir * (40 + seeded(4) * 60);
+        ctx.strokeStyle = `rgba(220, 235, 255, ${0.55 * a})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(mid.x, mid.y);
+        ctx.lineTo(mid.x + (forkX - mid.x) * 0.5 + (seeded(5) - 0.5) * 30, mid.y + h * 0.12);
+        ctx.lineTo(forkX, mid.y + h * 0.22);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (id === 'fog') {
+      const wash = ctx.createLinearGradient(0, 0, w, h);
+      wash.addColorStop(0, `rgba(198, 214, 224, ${0.12 * fade})`);
+      wash.addColorStop(1, `rgba(150, 175, 190, ${0.16 * fade})`);
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 5; i++) {
+        const cy = ((i + 0.5) / 5) * h + Math.sin(t * 0.9 + i * 1.8) * 26;
+        const cx = ((i * 0.283 + seed * 0.019 + p * 0.55) % 1) * (w + w * 0.9) - w * 0.45;
+        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 0.42);
+        g.addColorStop(0, `rgba(205, 222, 232, ${0.16 * fade})`);
+        g.addColorStop(0.5, `rgba(180, 200, 214, ${0.09 * fade})`);
+        g.addColorStop(1, 'rgba(160, 185, 200, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, w * 0.5, h * 0.22 + (i % 2) * 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.08, Math.min(w, h) * 0.05, w * 0.5, h * 0.4, Math.max(w, h) * 0.8);
+      g.addColorStop(0, `rgba(215, 235, 250, ${0.18 * fade})`);
+      g.addColorStop(0.55, `rgba(170, 205, 230, ${0.1 * fade})`);
+      g.addColorStop(1, 'rgba(90, 120, 150, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 12; i++) {
+        const y = ((i * 41.3 + seed * 11.1) % (h + 80)) - 40;
+        const x = ((i * 0.127 + seed * 0.013 + p * (0.4 + (i % 3) * 0.1)) % 1) * (w + 220) - 110;
+        const len = 100 + (i % 4) * 48;
+        ctx.strokeStyle = `rgba(225, 240, 250, ${0.22 * fade})`;
+        ctx.lineWidth = 1 + (i % 3) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + len, y - 8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  drawWeatherTransitionEmbers(ctx, w, h, p, t, seed, fade, blood) {
+    const count = blood ? 58 : 46;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < count; i++) {
+      const speed = 0.55 + (i % 5) * 0.14;
+      const rise = ((i * 0.179 + seed * 0.017 + p * speed) % 1) * (h + 100) - 50;
+      const y = h - rise;
+      const drift = Math.sin(t * 1.4 + i * 1.9 + p * 4) * 26 + (i % 7) * 5;
+      const x = ((i * 79.3 + seed * 13.7 + p * (blood ? 80 : 45) + drift) % (w + 80) + (w + 80)) % (w + 80) - 40;
+      const radius = blood ? 1.4 + (i % 4) * 0.85 : 1.2 + (i % 4) * 0.7;
+      const flicker = 0.6 + 0.4 * Math.sin(t * 5.2 + i * 2.3 + p * 9);
+      ctx.fillStyle = blood
+        ? `rgba(255, ${70 + (i % 3) * 20}, 50, ${(0.16 + 0.14 * flicker) * fade})`
+        : `rgba(255, ${150 + (i % 3) * 25}, 80, ${(0.14 + 0.12 * flicker) * fade})`;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = blood
+        ? `rgba(255, 150, 120, ${(0.5 + 0.35 * flicker) * fade})`
+        : `rgba(255, 216, 160, ${(0.45 + 0.3 * flicker) * fade})`;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
