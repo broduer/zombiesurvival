@@ -37,6 +37,7 @@ import {
   EVOLUTIONS,
   ENDLESS_PERK_INTERVAL,
   ENDLESS_WEATHER_INTERVAL,
+  ENDLESS_WAVE_MILESTONES,
   ENDLESS_PERKS,
   ENDLESS_PERK_ORDER,
   BOUNTY_COUNT,
@@ -243,6 +244,7 @@ export class Game {
     this.startingWeatherId = this.weatherId;
     this.weather = WEATHERS[this.weatherId];
     this.weatherTransition = null;
+    this.waveMilestones = [];
     this.usedServiceRoom = false;
     this.extraction = {
       available: false,
@@ -2185,6 +2187,7 @@ export class Game {
     if (this.endless) {
       this.applyEndlessWeatherFront(waveNum);
       this.warnNextEndlessWeatherFront(waveNum);
+      this.checkEndlessWaveMilestones(waveNum);
     }
   }
 
@@ -2280,6 +2283,36 @@ export class Game {
     if (counted <= 0) return [];
     for (const entry of fronts) entry.share = entry.waves / counted;
     return fronts;
+  }
+
+  checkEndlessWaveMilestones(waveNum = this.wave) {
+    if (!this.endless || this.roundOver) return [];
+    const wave = Math.max(1, Math.floor(Number(waveNum) || 0));
+    const awarded = [];
+    for (const def of ENDLESS_WAVE_MILESTONES) {
+      if (!def || wave < def.wave) continue;
+      if (this.waveMilestones.some((entry) => entry.wave === def.wave)) continue;
+      const entry = {
+        wave: def.wave,
+        points: Math.max(0, Math.round(Number(def.points) || 0)),
+        scrap: Math.max(0, Math.round(Number(def.scrap) || 0)),
+      };
+      this.waveMilestones.push(entry);
+      if (entry.points > 0) this.addPoints(entry.points, undefined, undefined, true);
+      if (entry.scrap > 0 && this.profile) {
+        this.profile.scrap = Math.max(0, Math.floor(Number(this.profile.scrap) || 0)) + entry.scrap;
+        saveProfile(this.profile);
+      }
+      const bits = [];
+      if (entry.points > 0) bits.push(`+${entry.points} points`);
+      if (entry.scrap > 0) bits.push(`+${entry.scrap} banked scrap`);
+      const rewardText = bits.join(' · ');
+      this.audio.buy?.();
+      this.hooks.notify?.(`Wave ${entry.wave} milestone reached: ${rewardText}`, 'gold');
+      this.hooks.banner?.(`WAVE ${entry.wave} MILESTONE`, rewardText, 'clear');
+      awarded.push(entry);
+    }
+    return awarded;
   }
 
   waveCleared() {
@@ -2396,6 +2429,7 @@ export class Game {
         if (this.hooks.openPerkDraft) this.hooks.openPerkDraft(this);
         else this.resolveEndlessPerkDraft(perkDraft.options[0]);
       }
+      this.checkEndlessWaveMilestones(this.wave);
     } else {
       this.hooks.banner?.(
         `WAVE ${this.wave} SURVIVED`,
@@ -7049,6 +7083,7 @@ export class Game {
         weatherName: this.weather.name,
         weatherEffect: this.weather.effectDesc,
         weatherFronts,
+        waveMilestones: this.waveMilestones.map((entry) => ({ ...entry })),
         waveReached: this.wave,
         wavesSurvived: s.wavesSurvived,
         kills: s.kills,

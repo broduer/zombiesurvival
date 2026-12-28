@@ -7569,6 +7569,38 @@ export class UI {
         if (weatherFrontsContent) weatherFrontsContent.innerHTML = '';
       }
     }
+    const milestonesEl = $id('result-milestones');
+    if (milestonesEl) {
+      const milestonesList = $id('result-milestones-list');
+      const milestonesCount = $id('result-milestones-count');
+      const list =
+        result.mode === 'endless' && Array.isArray(result.waveMilestones)
+          ? result.waveMilestones
+              .filter((entry) => entry && Math.max(0, Math.round(Number(entry.wave) || 0)) > 0)
+              .map((entry) => ({
+                wave: Math.max(1, Math.round(Number(entry.wave) || 0)),
+                points: Math.max(0, Math.round(Number(entry.points) || 0)),
+                scrap: Math.max(0, Math.round(Number(entry.scrap) || 0)),
+              }))
+              .sort((a, b) => a.wave - b.wave)
+          : [];
+      if (list.length) {
+        milestonesEl.classList.remove('hidden');
+        if (milestonesCount) milestonesCount.textContent = `${list.length} reached`;
+        if (milestonesList) {
+          milestonesList.innerHTML = list
+            .map(
+              (entry) =>
+                `<div class="milestone-log-row" data-milestone-wave="${entry.wave}"><span class="milestone-log-wave">WAVE ${entry.wave}</span> <span class="milestone-log-rewards">+${fmtNum(entry.points)} points · +${fmtNum(entry.scrap)} banked scrap</span></div>`
+            )
+            .join('');
+        }
+      } else {
+        milestonesEl.classList.add('hidden');
+        if (milestonesCount) milestonesCount.textContent = '';
+        if (milestonesList) milestonesList.innerHTML = '';
+      }
+    }
     let stats;
     if (result.mode === 'endless') {
       const rec = result.endlessRecord || { newRecord: false, best: { waves: result.wavesSurvived, time: result.time }, previous: null };

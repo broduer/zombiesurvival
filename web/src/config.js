@@ -1386,6 +1386,11 @@ export const BOUNTY_POOLS = {
 // ---------- Endless Horde mode ----------
 export const ENDLESS_PERK_INTERVAL = 3;
 export const ENDLESS_WEATHER_INTERVAL = 3;
+export const ENDLESS_WAVE_MILESTONES = [
+  { wave: 10, points: 100, scrap: 10 },
+  { wave: 20, points: 200, scrap: 20 },
+  { wave: 30, points: 300, scrap: 30 },
+];
 export const ENDLESS_PERKS = {
   fury: {
     id: 'fury',
