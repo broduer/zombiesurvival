@@ -6833,6 +6833,27 @@ export class UI {
           .join('')}
       </div>`;
 
+    const frontRows = WEATHER_ORDER.map((id) => {
+      const def = WEATHERS[id];
+      return { id, name: def?.name || id, waves: Math.max(0, Math.floor(Number(c.weatherFrontWaves?.[id]) || 0)) };
+    });
+    const frontTotal = frontRows.reduce((sum, row) => sum + row.waves, 0);
+    $id('stats-weather-fronts').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Weather fronts</span><span class="stats-card-note">${fmtNum(frontTotal)} wave${frontTotal === 1 ? '' : 's'} · Endless Horde</span></div>
+      <div class="stats-front-table">
+        <div class="stats-front-head"><span>Front</span><span>Waves</span><span>Share</span></div>
+        ${frontRows
+          .map((row) => {
+            const share = frontTotal > 0 ? Math.round((row.waves / frontTotal) * 100) : 0;
+            return `<div class="stats-front-row" data-weather="${esc(row.id)}" data-waves="${row.waves}" data-share="${share}" title="${esc(`${row.name} — ${fmtNum(row.waves)} wave${row.waves === 1 ? '' : 's'}, ${share}% of Endless front waves`)}">
+              <span class="stats-front-name">${esc(row.name)}</span>
+              <b class="stats-front-waves">${fmtNum(row.waves)}</b>
+              <b class="stats-front-share">${share}%</b>
+              <div class="stats-bar-track stats-front-bar"><div class="stats-bar-fill" style="width:${share}%"></div></div>
+            </div>`;
+          })
+          .join('')}
+      </div>`;
+
     const roleFav = this.statsFavourite(c.rolePlays, ROLE_ORDER, ROLES);
     const mutFav = this.statsFavourite(c.mutatorRuns, MUTATOR_ORDER, MUTATORS);
     const wxFav = this.statsFavourite(c.weatherRuns, WEATHER_ORDER, WEATHERS);

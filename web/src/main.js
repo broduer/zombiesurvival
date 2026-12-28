@@ -364,6 +364,13 @@ class App {
       career.weatherRuns[result.weather] = (career.weatherRuns[result.weather] || 0) + 1;
       if (result.victory) career.weatherWins[result.weather] = (career.weatherWins[result.weather] || 0) + 1;
     }
+    if (modeKey === 'endless' && Array.isArray(result.weatherFronts)) {
+      for (const front of result.weatherFronts) {
+        if (!front || typeof front.id !== 'string' || !WEATHERS[front.id]) continue;
+        const waves = Math.max(0, Math.round(Number(front.waves) || 0));
+        if (waves > 0) career.weatherFrontWaves[front.id] = (career.weatherFrontWaves[front.id] || 0) + waves;
+      }
+    }
     career.playtime += Math.max(0, Number(result.time) || 0);
     profile.medals = profile.medals || {};
     for (const m of result.medals || []) {

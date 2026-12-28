@@ -107,6 +107,7 @@ export function defaultCareer() {
     mutatorRuns: {},
     weatherRuns: {},
     weatherWins: {},
+    weatherFrontWaves: {},
     playtime: 0,
   };
 }
@@ -162,6 +163,7 @@ export function normalizeCareer(raw) {
     mutatorRuns: cleanNumberMap(raw.mutatorRuns),
     weatherRuns: cleanNumberMap(raw.weatherRuns),
     weatherWins: cleanNumberMap(raw.weatherWins),
+    weatherFrontWaves: cleanNumberMap(raw.weatherFrontWaves),
     playtime: cleanCount(raw.playtime),
   };
 }
