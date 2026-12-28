@@ -7462,6 +7462,50 @@ export class UI {
         extractionContent.innerHTML = '';
       }
     }
+    const weatherFrontsEl = $id('result-weather-fronts');
+    if (weatherFrontsEl) {
+      const weatherFrontsContent = $id('result-weather-fronts-content');
+      const weatherFrontsCount = $id('result-weather-fronts-count');
+      const fronts =
+        result.mode === 'endless' && Array.isArray(result.weatherFronts)
+          ? result.weatherFronts.filter((entry) => entry && WEATHERS[entry.id] && Math.floor(Number(entry.waves) || 0) > 0)
+          : [];
+      const totalFrontWaves = fronts.reduce((sum, entry) => sum + Math.max(0, Math.floor(Number(entry.waves) || 0)), 0);
+      if (fronts.length && totalFrontWaves > 0) {
+        weatherFrontsEl.classList.remove('hidden');
+        if (weatherFrontsCount) {
+          weatherFrontsCount.textContent = `${fronts.length} front${fronts.length === 1 ? '' : 's'} · ${totalFrontWaves} wave${totalFrontWaves === 1 ? '' : 's'}`;
+        }
+        if (weatherFrontsContent) {
+          weatherFrontsContent.innerHTML = fronts
+            .map((entry) => {
+              const id = WEATHERS[entry.id] ? entry.id : 'clear';
+              const def = WEATHERS[id] || WEATHERS.clear;
+              const waves = Math.max(0, Math.floor(Number(entry.waves) || 0));
+              const rawShare = Number(entry.share);
+              const share = Number.isFinite(rawShare) ? Math.max(0, Math.min(1, rawShare)) : waves / totalFrontWaves;
+              const pct = Math.round(share * 100);
+              const waveLabel = `${waves} wave${waves === 1 ? '' : 's'}`;
+              const shareLabel = `${pct}% of run`;
+              return `<div class="weather-front-row" data-weather="${esc(id)}">
+                  <span class="weather-front-badge" data-weather="${esc(id)}" title="${esc(`Weather front: ${def.name} — ${def.effectDesc}`)}">${iconSvg(WEATHER_ICON_NAMES[id] || 'weather-clear')}</span>
+                  <div class="weather-front-main">
+                    <div class="weather-front-head">
+                      <b>${esc(def.name)}</b>
+                      <span class="weather-front-meta">${esc(waveLabel)} · ${esc(shareLabel)}</span>
+                    </div>
+                    <div class="weather-front-track" role="img" aria-label="${esc(`${def.name} front: ${waveLabel}, ${shareLabel}`)}"><div class="weather-front-fill" style="width:${Math.max(2, Math.min(100, pct))}%"></div></div>
+                  </div>
+                </div>`;
+            })
+            .join('');
+        }
+      } else {
+        weatherFrontsEl.classList.add('hidden');
+        if (weatherFrontsCount) weatherFrontsCount.textContent = '';
+        if (weatherFrontsContent) weatherFrontsContent.innerHTML = '';
+      }
+    }
     let stats;
     if (result.mode === 'endless') {
       const rec = result.endlessRecord || { newRecord: false, best: { waves: result.wavesSurvived, time: result.time }, previous: null };

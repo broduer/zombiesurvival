@@ -2231,6 +2231,34 @@ export class Game {
     return true;
   }
 
+  endlessWeatherFrontSummary() {
+    if (!this.endless) return [];
+    const totalWaves = Math.max(0, Math.floor(Number(this.wave) || 0));
+    if (totalWaves <= 0) return [];
+    const interval = Math.max(1, ENDLESS_WEATHER_INTERVAL);
+    const startIdx = WEATHER_ORDER.indexOf(this.startingWeatherId || this.weatherId);
+    const base = startIdx >= 0 ? startIdx : 0;
+    const byId = new Map();
+    const fronts = [];
+    for (let wave = 1; wave <= totalWaves; wave++) {
+      const block = Math.floor((wave - 1) / interval);
+      const id = WEATHER_ORDER[(base + block) % WEATHER_ORDER.length];
+      const def = WEATHERS[id];
+      if (!def) continue;
+      let entry = byId.get(id);
+      if (!entry) {
+        entry = { id, name: def.name, waves: 0, share: 0 };
+        byId.set(id, entry);
+        fronts.push(entry);
+      }
+      entry.waves += 1;
+    }
+    const counted = fronts.reduce((sum, entry) => sum + entry.waves, 0);
+    if (counted <= 0) return [];
+    for (const entry of fronts) entry.share = entry.waves / counted;
+    return fronts;
+  }
+
   waveCleared() {
     if (this.phase !== 'wave') return;
     this.resetCombo();
@@ -6993,6 +7021,7 @@ export class Game {
         weather: this.weatherId,
         weatherName: this.weather.name,
         weatherEffect: this.weather.effectDesc,
+        weatherFronts: this.endlessWeatherFrontSummary(),
         waveReached: this.wave,
         wavesSurvived: s.wavesSurvived,
         kills: s.kills,
