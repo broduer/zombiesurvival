@@ -1258,6 +1258,7 @@ export const MEDALS = {
   predator: { name: 'Predator', desc: 'Personally infected all three survivors in a single run.' },
   relentless: { name: 'Relentless', desc: 'Won as the horde without your zombie being destroyed.' },
   outlast: { name: 'Outlast', desc: 'Survived ten or more waves in Endless Horde.' },
+  all_fronts: { name: 'All Fronts', desc: 'Encountered all seven weather fronts in a single Endless Horde run.' },
   service_denied: { name: 'Service Denied', desc: 'Won on Subway Station without entering the central service room.' },
   night_line: { name: 'Night Line', desc: 'Reached wave 10 of Endless Horde on Subway Station without entering the central service room.' },
   glass_ceiling: { name: 'Glass Ceiling', desc: 'Won a Survivor run on Rooftop Mall without any survivor taking skylight glass damage.' },

@@ -7009,12 +7009,16 @@ export class Game {
     }
     if (this.endless) {
       const accuracy = s.bulletsFired > 0 ? Math.min(1, s.bulletsHit / s.bulletsFired) : 0;
+      const weatherFronts = this.endlessWeatherFrontSummary();
       const medals = [];
       if (s.kills >= 25) medals.push({ id: 'butcher', ...MEDALS.butcher });
       if (s.boardsBuilt + s.repairs >= 10) medals.push({ id: 'architect', ...MEDALS.architect });
       if (s.bossKills >= 1) medals.push({ id: 'boss_slayer', ...MEDALS.boss_slayer });
       if (accuracy >= 0.45 && s.bulletsFired >= 30) medals.push({ id: 'sharpshooter', ...MEDALS.sharpshooter });
       if (s.wavesSurvived >= 10) medals.push({ id: 'outlast', ...MEDALS.outlast });
+      if (WEATHER_ORDER.every((id) => weatherFronts.some((front) => front.id === id && front.waves > 0))) {
+        medals.push({ id: 'all_fronts', ...MEDALS.all_fronts });
+      }
       if (this.map.id === 'subway' && s.wavesSurvived >= 10 && !this.usedServiceRoom) {
         medals.push({ id: 'night_line', ...MEDALS.night_line });
       }
@@ -7044,7 +7048,7 @@ export class Game {
         weather: this.weatherId,
         weatherName: this.weather.name,
         weatherEffect: this.weather.effectDesc,
-        weatherFronts: this.endlessWeatherFrontSummary(),
+        weatherFronts,
         waveReached: this.wave,
         wavesSurvived: s.wavesSurvived,
         kills: s.kills,
