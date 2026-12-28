@@ -7162,6 +7162,12 @@ export class UI {
       this.app.audio.uiClick();
       this.training.resetStats();
     });
+    $id('training-replay-transition').addEventListener('click', () => {
+      if (!this.training || this.trainingTab !== 'weather') return;
+      this.app.audio.ensure();
+      this.app.audio.uiClick();
+      this.training.replayWeatherTransition();
+    });
     $id('training-drill-start').addEventListener('click', () => {
       if (!this.training || !this.training.drill) return;
       this.app.audio.ensure();
@@ -7640,6 +7646,8 @@ export class UI {
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
+    const replayBtn = $id('training-replay-transition');
+    if (replayBtn) replayBtn.classList.toggle('hidden', this.trainingTab !== 'weather');
     const railLabel = $id('training-rail-label');
     if (railLabel) railLabel.textContent = this.trainingTab === 'drills' ? 'TIMED DRILLS' : 'RANGE LOADOUT';
     const screen = $id('screen-training');

@@ -4095,6 +4095,7 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-tab.active { color: #17120a; background: linear-gradient(180deg, #ffd578, #dfa136); border-color: #ffe3a3; }
 .training-rail-note { font-size: 9px; line-height: 1.4; color: var(--muted); }
 .training-list { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; min-height: 0; padding-right: 3px; }
+.training-replay-btn { width: 100%; flex: 0 0 auto; padding: 8px 10px; font-size: 10px; letter-spacing: 0.1em; }
 .training-card {
   display: flex;
   align-items: flex-start;

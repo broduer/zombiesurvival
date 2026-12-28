@@ -322,18 +322,29 @@ export class TrainingRange {
     if (opts.transition === false) {
       this.weatherTransition = null;
     } else if (changed) {
-      this.weatherTransition = {
-        weatherId: next,
-        id: next,
-        name: this.weather.name,
-        time: RANGE_WEATHER_TRANSITION_TIME,
-        duration: RANGE_WEATHER_TRANSITION_TIME,
-        seed: rand(0, 1000),
-      };
+      this.weatherTransition = this._createWeatherTransition();
     }
     this._resetRangeBlizzard();
     this.audio?.setWeather?.(next);
     this._syncWeatherDrawState();
+  }
+
+  _createWeatherTransition() {
+    return {
+      weatherId: this.weatherId,
+      id: this.weatherId,
+      name: this.weather.name,
+      time: RANGE_WEATHER_TRANSITION_TIME,
+      duration: RANGE_WEATHER_TRANSITION_TIME,
+      seed: rand(0, 1000),
+    };
+  }
+
+  replayWeatherTransition() {
+    if (!WEATHERS[this.weatherId] || !this.weather) return null;
+    this.weatherTransition = this._createWeatherTransition();
+    this._syncWeatherDrawState();
+    return this.weatherTransition;
   }
 
   _resetRangeBlizzard() {
