@@ -538,6 +538,21 @@ class App {
             xpPct: Math.max(0, Math.round(Number(result.extractionXpPct) || 20)),
           }
         : null;
+    const weatherFronts =
+      modeKey === 'endless' && Array.isArray(result.weatherFronts)
+        ? result.weatherFronts
+            .filter((entry) => entry && WEATHERS[entry.id] && Math.max(0, Math.round(Number(entry.waves) || 0)) > 0)
+            .map((entry) => {
+              const waves = Math.max(0, Math.round(Number(entry.waves) || 0));
+              const shareRaw = Number(entry.share);
+              return {
+                id: entry.id,
+                name: typeof entry.name === 'string' && entry.name ? entry.name : WEATHERS[entry.id].name,
+                waves,
+                share: Number.isFinite(shareRaw) ? Math.max(0, Math.min(1, shareRaw)) : 0,
+              };
+            })
+        : [];
     const runHistoryEntry = {
       outcome: result.victory ? 'victory' : 'defeat',
       mode: modeKey,
@@ -571,6 +586,7 @@ class App {
       bounties: completedBounties,
       airdrops,
       extraction,
+      weatherFronts,
       completedAt: Date.now(),
     };
     profile.runHistory = normalizeRunHistory([

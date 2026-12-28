@@ -195,6 +195,7 @@ export function normalizeRunHistory(raw) {
       'bounties',
       'airdrops',
       'extraction',
+      'weatherFronts',
     ].some((key) => key in item);
     if (!hasKnownField) continue;
     const mode = RUN_HISTORY_MODES.includes(item.mode) ? item.mode : 'survivor';
@@ -241,6 +242,27 @@ export function normalizeRunHistory(raw) {
       const xpPct = cleanCount(item.extraction.xpPct);
       if (wave > 0 || xpBonus > 0 || xpPct > 0) extraction = { wave, xpBonus, xpPct: xpPct || 20 };
     }
+    const weatherFronts = [];
+    if (Array.isArray(item.weatherFronts)) {
+      for (const entry of item.weatherFronts.slice(0, 16)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+        const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+        const waves = cleanCount(entry.waves);
+        if (!id || waves <= 0) continue;
+        const shareRaw = Number(entry.share);
+        weatherFronts.push({
+          id,
+          name: name || id,
+          waves,
+          share: Number.isFinite(shareRaw) ? Math.max(0, Math.min(1, shareRaw)) : 0,
+        });
+      }
+    }
+    const weatherFrontWaves = weatherFronts.reduce((sum, entry) => sum + entry.waves, 0);
+    for (const entry of weatherFronts) {
+      if (!entry.share && weatherFrontWaves > 0) entry.share = entry.waves / weatherFrontWaves;
+    }
     out.push({
       outcome,
       mode,
@@ -260,6 +282,7 @@ export function normalizeRunHistory(raw) {
       bounties,
       airdrops,
       extraction,
+      weatherFronts,
       completedAt: Number.isFinite(completedAt) && completedAt > 0 ? completedAt : 0,
     });
     if (out.length >= RUN_HISTORY_LIMIT) break;

@@ -3983,6 +3983,37 @@ export class UI {
     return `<span class="${esc(className)} weather-${esc(id)}" data-weather="${esc(id)}" data-marker="weather" title="${esc(tooltip)}">${iconSvg(WEATHER_ICON_NAMES[id] || 'weather-clear')}</span>`;
   }
 
+  weatherFrontRows(fronts) {
+    const entries = Array.isArray(fronts)
+      ? fronts.filter((entry) => entry && WEATHERS[entry.id] && Math.floor(Number(entry.waves) || 0) > 0)
+      : [];
+    const totalWaves = entries.reduce((sum, entry) => sum + Math.max(0, Math.floor(Number(entry.waves) || 0)), 0);
+    if (!entries.length || totalWaves <= 0) return { html: '', count: 0, totalWaves: 0 };
+    const html = entries
+      .map((entry) => {
+        const id = WEATHERS[entry.id] ? entry.id : 'clear';
+        const def = WEATHERS[id] || WEATHERS.clear;
+        const waves = Math.max(0, Math.floor(Number(entry.waves) || 0));
+        const rawShare = Number(entry.share);
+        const share = Number.isFinite(rawShare) ? Math.max(0, Math.min(1, rawShare)) : waves / totalWaves;
+        const pct = Math.round(share * 100);
+        const waveLabel = `${waves} wave${waves === 1 ? '' : 's'}`;
+        const shareLabel = `${pct}% of run`;
+        return `<div class="weather-front-row" data-weather="${esc(id)}">
+            <span class="weather-front-badge" data-weather="${esc(id)}" title="${esc(`Weather front: ${def.name} — ${def.effectDesc}`)}">${iconSvg(WEATHER_ICON_NAMES[id] || 'weather-clear')}</span>
+            <div class="weather-front-main">
+              <div class="weather-front-head">
+                <b>${esc(def.name)}</b>
+                <span class="weather-front-meta">${esc(waveLabel)} · ${esc(shareLabel)}</span>
+              </div>
+              <div class="weather-front-track" role="img" aria-label="${esc(`${def.name} front: ${waveLabel}, ${shareLabel}`)}"><div class="weather-front-fill" style="width:${Math.max(2, Math.min(100, pct))}%"></div></div>
+            </div>
+          </div>`;
+      })
+      .join('');
+    return { html, count: entries.length, totalWaves };
+  }
+
   renderDaily() {
     const today = todayKey();
     const challenge = getDailyChallenge(today);
@@ -5776,6 +5807,14 @@ export class UI {
     } else {
       extractionHtml = '<span class="history-run-empty">Not applicable for this mode.</span>';
     }
+    const weatherFronts = mode === 'endless' ? this.weatherFrontRows(run.weatherFronts) : { html: '', count: 0, totalWaves: 0 };
+    const weatherFrontsHtml =
+      weatherFronts.count > 0
+        ? `<div class="history-run-section history-weather-fronts">
+            <div class="history-run-section-title"><span>Weather fronts</span> <span class="muted">${weatherFronts.count} front${weatherFronts.count === 1 ? '' : 's'} · ${weatherFronts.totalWaves} wave${weatherFronts.totalWaves === 1 ? '' : 's'}</span></div>
+            ${weatherFronts.html}
+          </div>`
+        : '';
     return `<div class="history-run-detail" role="region" aria-label="Run breakdown for ${esc(mapName)}">
       <div class="history-run-detail-head">
         <div>
@@ -5802,6 +5841,7 @@ export class UI {
         <div class="history-run-section"><div class="history-run-section-title"><span>Opened airdrops</span><span class="muted">${airdrops.length}</span></div>${airdropsHtml}</div>
         <div class="history-run-section"><div class="history-run-section-title">Extraction summary</div>${extractionHtml}</div>
       </div>
+      ${weatherFrontsHtml}
     </div>`;
   }
 
@@ -7466,40 +7506,13 @@ export class UI {
     if (weatherFrontsEl) {
       const weatherFrontsContent = $id('result-weather-fronts-content');
       const weatherFrontsCount = $id('result-weather-fronts-count');
-      const fronts =
-        result.mode === 'endless' && Array.isArray(result.weatherFronts)
-          ? result.weatherFronts.filter((entry) => entry && WEATHERS[entry.id] && Math.floor(Number(entry.waves) || 0) > 0)
-          : [];
-      const totalFrontWaves = fronts.reduce((sum, entry) => sum + Math.max(0, Math.floor(Number(entry.waves) || 0)), 0);
-      if (fronts.length && totalFrontWaves > 0) {
+      const fronts = this.weatherFrontRows(result.mode === 'endless' ? result.weatherFronts : []);
+      if (fronts.count > 0) {
         weatherFrontsEl.classList.remove('hidden');
         if (weatherFrontsCount) {
-          weatherFrontsCount.textContent = `${fronts.length} front${fronts.length === 1 ? '' : 's'} · ${totalFrontWaves} wave${totalFrontWaves === 1 ? '' : 's'}`;
+          weatherFrontsCount.textContent = `${fronts.count} front${fronts.count === 1 ? '' : 's'} · ${fronts.totalWaves} wave${fronts.totalWaves === 1 ? '' : 's'}`;
         }
-        if (weatherFrontsContent) {
-          weatherFrontsContent.innerHTML = fronts
-            .map((entry) => {
-              const id = WEATHERS[entry.id] ? entry.id : 'clear';
-              const def = WEATHERS[id] || WEATHERS.clear;
-              const waves = Math.max(0, Math.floor(Number(entry.waves) || 0));
-              const rawShare = Number(entry.share);
-              const share = Number.isFinite(rawShare) ? Math.max(0, Math.min(1, rawShare)) : waves / totalFrontWaves;
-              const pct = Math.round(share * 100);
-              const waveLabel = `${waves} wave${waves === 1 ? '' : 's'}`;
-              const shareLabel = `${pct}% of run`;
-              return `<div class="weather-front-row" data-weather="${esc(id)}">
-                  <span class="weather-front-badge" data-weather="${esc(id)}" title="${esc(`Weather front: ${def.name} — ${def.effectDesc}`)}">${iconSvg(WEATHER_ICON_NAMES[id] || 'weather-clear')}</span>
-                  <div class="weather-front-main">
-                    <div class="weather-front-head">
-                      <b>${esc(def.name)}</b>
-                      <span class="weather-front-meta">${esc(waveLabel)} · ${esc(shareLabel)}</span>
-                    </div>
-                    <div class="weather-front-track" role="img" aria-label="${esc(`${def.name} front: ${waveLabel}, ${shareLabel}`)}"><div class="weather-front-fill" style="width:${Math.max(2, Math.min(100, pct))}%"></div></div>
-                  </div>
-                </div>`;
-            })
-            .join('');
-        }
+        if (weatherFrontsContent) weatherFrontsContent.innerHTML = fronts.html;
       } else {
         weatherFrontsEl.classList.add('hidden');
         if (weatherFrontsCount) weatherFrontsCount.textContent = '';
