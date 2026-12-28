@@ -7194,7 +7194,7 @@ export class UI {
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.training.setDrillMode(this.trainingTab === 'drills' ? this.trainingDrillId : null);
     this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
-    this.training.setWeather(this.trainingState.weatherId);
+    this.training.setWeather(this.trainingState.weatherId, { transition: false });
     this._trainingWeatherSig = null;
     this.syncTrainingDrillMedals();
     this.renderTraining();
@@ -7209,7 +7209,7 @@ export class UI {
     this.app.audio.uiClick();
     if (this.training) {
       this.training.stop();
-      this.training.setWeather('clear');
+      this.training.setWeather('clear', { transition: false });
     }
     this.trainingState.weatherId = 'clear';
     this._trainingWeatherSig = null;

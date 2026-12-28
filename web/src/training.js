@@ -20,6 +20,7 @@ const RANGE_BLIZZARD_INTERVAL_MIN = 9;
 const RANGE_BLIZZARD_INTERVAL_MAX = 13;
 const RANGE_BLIZZARD_WARN_TIME = 2.5;
 const RANGE_BLIZZARD_GUST_TIME = 5.5;
+const RANGE_WEATHER_TRANSITION_TIME = 1;
 
 export function trainingDrillMedalEarned(def, rec) {
   if (!def || !def.medalId || !MEDALS[def.medalId] || !rec || typeof rec !== 'object') return false;
@@ -76,6 +77,7 @@ export class TrainingRange {
       lightningFlash: 0,
       lightningBolt: null,
       blizzard: null,
+      weatherTransition: null,
     };
 
     this.running = false;
@@ -105,6 +107,7 @@ export class TrainingRange {
     this.lightningFlash = 0;
     this.lightningBolt = null;
     this.blizzard = null;
+    this.weatherTransition = null;
 
     this.keys = new Set();
     this.pointer = { x: TARGET_START.x, y: TARGET_START.y, down: false, active: false, id: null };
@@ -308,13 +311,26 @@ export class TrainingRange {
   }
 
   // ---------- Weather preview ----------
-  setWeather(id) {
+  setWeather(id, opts = {}) {
     const next = WEATHERS[id] ? id : 'clear';
+    const changed = next !== this.weatherId;
     this.weatherId = next;
     this.weather = WEATHERS[next];
     this.lightningFlash = 0;
     this.lightningBolt = null;
     this.lightningTimer = this.weather.lightning ? rand(1.2, 3.4) : 0;
+    if (opts.transition === false) {
+      this.weatherTransition = null;
+    } else if (changed) {
+      this.weatherTransition = {
+        weatherId: next,
+        id: next,
+        name: this.weather.name,
+        time: RANGE_WEATHER_TRANSITION_TIME,
+        duration: RANGE_WEATHER_TRANSITION_TIME,
+        seed: rand(0, 1000),
+      };
+    }
     this._resetRangeBlizzard();
     this.audio?.setWeather?.(next);
     this._syncWeatherDrawState();
@@ -386,7 +402,20 @@ export class TrainingRange {
     }
   }
 
+  updateWeatherTransition(dt) {
+    const tr = this.weatherTransition;
+    if (!tr) return null;
+    tr.time = Math.max(0, (Number(tr.time) || 0) - dt);
+    if (tr.time <= 0) {
+      this.weatherTransition = null;
+      if (this.drawGame) this.drawGame.weatherTransition = null;
+      return null;
+    }
+    return tr;
+  }
+
   _updateWeatherFx(dt) {
+    this.updateWeatherTransition(dt);
     const storm = !!(this.weather && this.weather.lightning);
     if (this.lightningFlash > 0) {
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * (storm ? 2.1 : 3.2));
@@ -412,6 +441,7 @@ export class TrainingRange {
     g.lightningFlash = this.lightningFlash;
     g.lightningBolt = this.lightningBolt;
     g.blizzard = this.blizzard;
+    g.weatherTransition = this.weatherTransition;
     g.phase = 'wave';
     g.roundOver = false;
   }
