@@ -1019,6 +1019,7 @@ export class UI {
   // ================= Deploy / loadout =================
   initDeployScreen() {
     $id('btn-deploy').addEventListener('click', () => this.deployNow());
+    $id('btn-surprise')?.addEventListener('click', () => this.surpriseMe());
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.applyPreset(btn.dataset.preset);
@@ -1052,6 +1053,112 @@ export class UI {
   openDeploy() {
     this.renderDeploy();
     this.showScreen('deploy');
+  }
+
+  randomLoadoutForProfile() {
+    const level = Math.max(1, Math.floor(Number(this.profile?.level) || 1));
+    const budget = startingWorth(level);
+    const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+    const shuffle = (list) => {
+      const out = [...list];
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    };
+    const eligible = (item) =>
+      item &&
+      item.id &&
+      itemUnlock(item.id) <= level &&
+      Number.isFinite(itemWorth(item.id)) &&
+      itemWorth(item.id) >= 0 &&
+      itemWorth(item.id) <= budget;
+    const pools = {
+      melee: Object.values(WEAPONS).filter(
+        (w) => !w.isVariant && w.class === 'melee' && w.id !== 'fists' && (w.worth > 0 || w.price !== null) && eligible(w)
+      ),
+      gun: Object.values(WEAPONS).filter((w) => !w.isVariant && w.class === 'gun' && eligible(w)),
+      tool: Object.values(TOOLS).filter((t) => t.id !== 'tool_none' && eligible(t)),
+      trinket: Object.values(TRINKETS).filter((t) => eligible(t)),
+    };
+    const chosen = [];
+    let used = 0;
+    const tryAdd = (kind) => {
+      if (chosen.some((id) => loadoutKind(id) === kind)) return false;
+      const pool = (pools[kind] || []).filter((it) => used + itemWorth(it.id) <= budget);
+      if (!pool.length) return false;
+      const item = pickOne(pool);
+      chosen.push(item.id);
+      used += itemWorth(item.id);
+      return true;
+    };
+    const weaponKinds = shuffle(['melee', 'gun'].filter((kind) => (pools[kind] || []).length));
+    if (weaponKinds.length) tryAdd(weaponKinds[0]);
+    const otherKinds = shuffle(['melee', 'gun', 'tool', 'trinket']);
+    for (const kind of otherKinds) {
+      if (Math.random() > 0.68) continue;
+      tryAdd(kind);
+    }
+    if (!chosen.length) {
+      for (const kind of shuffle(['melee', 'gun', 'tool', 'trinket'])) {
+        if (tryAdd(kind)) break;
+      }
+    }
+    return chosen;
+  }
+
+  surpriseMe() {
+    const mapDef = MAP_LIST[Math.floor(Math.random() * MAP_LIST.length)] || MAP_LIST[0];
+    const difficulties = Object.keys(DIFFICULTIES).filter((id) => DIFFICULTIES[id]);
+    const difficultyId = difficulties[Math.floor(Math.random() * difficulties.length)] || 'standard';
+    const modes = ['survivor', 'endless', 'bossrush', 'zombie'];
+    const mode = modes[Math.floor(Math.random() * modes.length)] || 'survivor';
+    const weatherIds = WEATHER_ORDER.filter((id) => WEATHERS[id]);
+    const weather = weatherIds[Math.floor(Math.random() * weatherIds.length)] || 'clear';
+    const coop = mode !== 'zombie' && mode !== 'bossrush' && !!this.deploy.coop;
+    const allowsRole = mode !== 'zombie' && !coop;
+    const rolePool = ROLE_ORDER.filter((id) => ROLES[id]);
+    const role = allowsRole && rolePool.length ? rolePool[Math.floor(Math.random() * rolePool.length)] : DEFAULT_ROLE;
+    let mutators = [];
+    if (allowsRole) {
+      const pool = [...MUTATOR_ORDER];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const count = Math.min(pool.length, 1 + Math.floor(Math.random() * 2));
+      mutators = MUTATOR_ORDER.filter((id) => pool.slice(0, count).includes(id));
+    }
+    const items = this.randomLoadoutForProfile();
+    this.clearDeployPreset();
+    this.deploy.mapId = mapDef.id;
+    this.deploy.difficultyId = difficultyId;
+    this.deploy.mode = mode;
+    this.deploy.coop = coop;
+    this.deploy.weather = weather;
+    this.deploy.role = role;
+    this.deploy.mutators = mutators;
+    this.deploy.items = items;
+    this.profile.mapWeather = { ...(this.profile.mapWeather || {}) };
+    this.profile.mapWeather[mapDef.id] = weather;
+    saveProfile(this.profile);
+    this.app.audio.ensure?.();
+    this.app.audio.setWeather?.(weather);
+    this.app.audio.uiClick();
+    this.persistDeploy(items);
+    this.renderDeploy();
+    const modeName = { survivor: 'Survivor', endless: 'Endless', bossrush: 'Boss Rush', zombie: 'Zombie' }[mode] || mode;
+    const diffName = DIFFICULTIES[difficultyId]?.name || difficultyId;
+    const weatherName = WEATHERS[weather]?.name || weather;
+    const roleName = this.rolesAllowed() ? ROLES[this.deploy.role]?.name : '';
+    const mutNames = this.activeMutators().map((id) => MUTATORS[id]?.name || id);
+    const itemNames = items.map((id) => WEAPONS[id]?.name || TOOLS[id]?.name || TRINKETS[id]?.name || id);
+    const parts = [`Surprise roll: ${mapDef.name}`, diffName, modeName, weatherName];
+    if (roleName) parts.push(roleName);
+    if (mutNames.length) parts.push(mutNames.join(', '));
+    parts.push(itemNames.length ? itemNames.join(', ') : 'No loadout');
+    this.toast(parts.join(' · '));
   }
 
   renderDeploy() {
@@ -1330,20 +1437,15 @@ export class UI {
     const activePresetDef = this.activePreset();
     const presetTag = activePresetDef ? ` · <b style="color:var(--teal)">Preset: ${esc(activePresetDef.name)}</b>` : '';
     const btn = $id('btn-deploy');
-    if (isZombie) {
-      const mapName = MAP_LIST.find((m) => m.id === this.deploy.mapId)?.name || this.deploy.mapId;
-      const diff = DIFFICULTIES[this.deploy.difficultyId];
-      $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> as the <b>Horde</b> · ${NUMBER_OF_WAVES} waves · Turn all 3 survivors before the final timer${presetTag}`;
-      btn.innerHTML = 'DEPLOY AS ZOMBIE <span class="arrow">→</span>';
-      return;
-    }
     const isEndless = this.deploy.mode === 'endless';
     const isBossRush = this.deploy.mode === 'bossrush';
-    btn.innerHTML = isBossRush
-      ? 'DEPLOY BOSS RUSH <span class="arrow">→</span>'
-      : isEndless
-        ? 'DEPLOY ENDLESS <span class="arrow">→</span>'
-        : 'DEPLOY <span class="arrow">→</span>';
+    btn.innerHTML = isZombie
+      ? 'DEPLOY AS ZOMBIE <span class="arrow">→</span>'
+      : isBossRush
+        ? 'DEPLOY BOSS RUSH <span class="arrow">→</span>'
+        : isEndless
+          ? 'DEPLOY ENDLESS <span class="arrow">→</span>'
+          : 'DEPLOY <span class="arrow">→</span>';
     const items = this.deploy.items;
     const budget = startingWorth(this.profile.level);
     const used = items.reduce((sum, id) => sum + itemWorth(id), 0);
@@ -1409,6 +1511,11 @@ export class UI {
     // footer summary
     const mapName = MAP_LIST.find((m) => m.id === this.deploy.mapId)?.name || this.deploy.mapId;
     const diff = DIFFICULTIES[this.deploy.difficultyId];
+    if (isZombie) {
+      $id('deploy-summary').innerHTML = `Deploying to <b>${esc(mapName)}</b> on <b>${esc(diff.name)}</b> as the <b>Horde</b> · ${NUMBER_OF_WAVES} waves · Turn all 3 survivors before the final timer${presetTag}`;
+      btn.disabled = false;
+      return;
+    }
     const modeLine = isEndless
       ? `Endless Horde · no wave cap · perk draft every ${ENDLESS_PERK_INTERVAL} waves · weather fronts shift every ${ENDLESS_WEATHER_INTERVAL} waves`
       : isBossRush

@@ -328,7 +328,10 @@
       </div>
       <div class="deploy-footer">
         <div id="deploy-summary" class="deploy-summary"></div>
-        <button id="btn-deploy" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
+        <div class="deploy-actions">
+          <button id="btn-surprise" class="btn ghost" type="button" title="Roll a random valid deployment setup">SURPRISE ME</button>
+          <button id="btn-deploy" class="btn primary big" type="button">DEPLOY <span class="arrow">→</span></button>
+        </div>
       </div>
     </section>
 
@@ -490,7 +493,7 @@
           <ul>
             <li><b>Weapons:</b> melee, pistols, shotguns, SMGs, rifles and crossbows. Only one gun and one melee weapon are carried at a time.</li>
             <li><b>Trinkets:</b> permanent run upgrades. You can install up to three.</li>
-            <li><b>Custom presets:</b> save the current deployment setup — map, difficulty, mode, weather, loadout items, role and mutators — as up to three named presets on the deployment screen; load or delete them with one click. Loading rechecks item unlocks and the Worth budget for your current profile level.</li>
+            <li><b>Custom presets:</b> save the current deployment setup — map, difficulty, mode, weather, loadout items, role and mutators — as up to three named presets on the deployment screen; load or delete them with one click. Loading rechecks item unlocks and the Worth budget for your current profile level. The SURPRISE ME button rolls a random valid setup for the current profile — an unlocked map and difficulty, a playable mode and weather, an allowed role and mutators, and a loadout of unlocked items within the Worth budget — updating every picker, the weather rotation preview, brief and summary and showing a toast naming the roll.</li>
             <li><b>Supplies:</b> board packs, medical charges, rations, frag grenades, Molotov cocktails, bear traps and deployable gun turrets.</li>
             <li><b>Molotov cocktails:</b> buy Molotov Cocktails at the crate and press <kbd>M</kbd> (or the MOLOTOV touch button / gamepad RB) to lob one toward your aim — co-op Player 2 uses <kbd>'</kbd> or their MOLOTOV button. The bottle shatters on the first wall, barricade or landing point without passing through solid walls or exploding at your feet, leaving a burning fire patch for several seconds that damages zombies stepping through it. Charges appear in the inventory chips and shop kit summary, and each co-op player carries their own Molotovs.</li>
             <li><b>Bear traps:</b> buy Bear Traps at the crate and press <kbd>T</kbd> (or the TRAP button / gamepad LB) to set one at your feet on open floor — away from solid walls, the crate, supply caches and exits. After a short arming delay the first zombie to step on it takes heavy damage and is rooted in place briefly; the trap is spent.</li>
