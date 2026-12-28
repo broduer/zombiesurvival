@@ -171,7 +171,7 @@ const RUN_HISTORY_MODE_NAMES = {
 };
 
 const TRAINING_TABS = ['weapon', 'role', 'trinket', 'target', 'weather', 'drills'];
-const TRAINING_WEATHER_ICONS = {
+const WEATHER_ICON_NAMES = {
   clear: 'weather-clear',
   rain: 'weather-rain',
   fog: 'weather-fog',
@@ -3975,6 +3975,14 @@ export class UI {
     return null;
   }
 
+  weatherBadgeHtml(weatherInfo, title, className) {
+    const info = weatherInfo || { id: 'clear', name: 'Clear', effectDesc: '' };
+    const id = WEATHERS[info.id] ? info.id : 'clear';
+    const def = WEATHERS[id] || WEATHERS.clear;
+    const tooltip = title || `Weather: ${def.name} — ${def.effectDesc}`;
+    return `<span class="${esc(className)} weather-${esc(id)}" data-weather="${esc(id)}" data-marker="weather" title="${esc(tooltip)}">${iconSvg(WEATHER_ICON_NAMES[id] || 'weather-clear')}</span>`;
+  }
+
   renderDaily() {
     const today = todayKey();
     const challenge = getDailyChallenge(today);
@@ -4002,6 +4010,8 @@ export class UI {
       .map((key) => {
         const p = dailyDateParts(key);
         const rec = records[key];
+        const dayChallenge = getDailyChallenge(key);
+        const dayWeather = dailyWeatherForChallenge(dayChallenge, rec || null);
         const done = !!rec?.completed;
         const failed = !done && !!rec?.attempted;
         const isToday = key === today;
@@ -4016,10 +4026,11 @@ export class UI {
           .filter(Boolean)
           .join(' ');
         const title = done ? 'Completed' : failed ? 'Attempted' : isToday ? 'Today' : 'Missed';
-        return `<div class="${cls}" data-date="${key}" title="${esc(`${formatDailyShortDate(key)} — ${title}`)}">
+        return `<div class="${cls}" data-date="${key}" data-weather="${esc(dayWeather.id)}" title="${esc(`${formatDailyShortDate(key)} — ${title} · Weather: ${dayWeather.name} — ${dayWeather.effectDesc}`)}">
           <span class="dd-week">${esc(p.weekdayShort)}</span>
           <span class="dd-num">${p.day}</span>
           <span class="dd-month">${esc(p.monthShort)}</span>
+          ${this.weatherBadgeHtml(dayWeather, `Weather: ${dayWeather.name} — ${dayWeather.effectDesc}`, 'dd-weather')}
           <span class="dd-stamp">${done ? '✓' : failed ? '✕' : isToday ? 'TODAY' : ''}</span>
         </div>`;
       })
@@ -4488,6 +4499,8 @@ export class UI {
         stamp = rec?.completed ? '✓' : rec?.attempted ? '✕' : 'TODAY';
         stampLabel = rec?.completed ? 'Today — Completed' : rec?.attempted ? 'Today — Attempted' : 'Today';
       }
+      const cellWeatherChallenge = getDailyChallenge(key);
+      const cellWeather = dailyWeatherForChallenge(cellWeatherChallenge, rec || null);
       const cellMarkerList = isFuture ? [] : markers[key] || [];
       const markersHtml = cellMarkerList
         .map((m) =>
@@ -4508,10 +4521,11 @@ export class UI {
       ]
         .filter(Boolean)
         .join(' ');
-      const title = `${formatDailyShortDate(key)} — ${stampLabel}${cellMarkerList.length ? ` · ${cellMarkerList.map((m) => m.name).join(', ')}` : ''}`;
-      cells.push(`<button type="button" class="${cls}" data-date="${key}" data-state="${state}" data-locked="${isFuture ? 'true' : 'false'}" ${key === this.dailyCalendarSelected ? 'aria-selected="true"' : ''} aria-label="${esc(title)}" title="${esc(title)}">
+      const title = `${formatDailyShortDate(key)} — ${stampLabel} · Weather: ${cellWeather.name} — ${cellWeather.effectDesc}${cellMarkerList.length ? ` · ${cellMarkerList.map((m) => m.name).join(', ')}` : ''}`;
+      cells.push(`<button type="button" class="${cls}" data-date="${key}" data-state="${state}" data-weather="${esc(cellWeather.id)}" data-locked="${isFuture ? 'true' : 'false'}" ${key === this.dailyCalendarSelected ? 'aria-selected="true"' : ''} aria-label="${esc(title)}" title="${esc(title)}">
         <span class="cal-day-num">${day}</span>
         <span class="cal-day-stamp" aria-hidden="true">${stamp}</span>
+        ${this.weatherBadgeHtml(cellWeather, `Weather: ${cellWeather.name} — ${cellWeather.effectDesc}`, 'cal-weather')}
         <span class="cal-day-markers">${markersHtml}</span>
       </button>`);
     }
@@ -4579,7 +4593,7 @@ export class UI {
         <div><small>Condition</small><b>${esc(challenge.conditionLabel)}</b></div>
       </div>
       <div class="cal-detail-line"><span>Objective</span><b>${esc(challenge.objective)}</b></div>
-      <div class="cal-detail-line"><span>Weather</span><b>${esc(`${selectedWeather.name} — ${selectedWeather.effectDesc}`)}</b></div>
+      <div class="cal-detail-line"><span>Weather</span><b>${esc(`${selectedWeather.name} — ${selectedWeather.desc} ${selectedWeather.effectDesc}`)}</b></div>
       <div class="cal-detail-line"><span>${challenge.mode === 'zombie' ? 'Starting condition' : 'Run condition'}</span><b>${esc(challenge.conditionDesc)}</b></div>
       ${bonusDef ? `<div class="cal-detail-line"><span>Bonus objective</span><b>${esc(bonusDef.name)} — ${esc(bonusDef.desc)}${bonusRec ? ` · ${bonusRec.completed ? '✓ Completed' : '✕ Missed'}` : ''}</b></div>` : ''}
       ${resultHtml}`;
@@ -7008,7 +7022,7 @@ export class UI {
           id,
           name: wx.name,
           meta: wx.effect,
-          iconHtml: iconSvg(TRAINING_WEATHER_ICONS[id] || 'weather-clear'),
+          iconHtml: iconSvg(WEATHER_ICON_NAMES[id] || 'weather-clear'),
           selected: state.weatherId === id,
           badge: state.weatherId === id ? 'PREVIEW' : '',
         });
