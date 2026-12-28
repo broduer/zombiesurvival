@@ -1120,6 +1120,35 @@ export class UI {
     const activeWeatherDef = WEATHERS[activeWeather] || WEATHERS.clear;
     const weatherNote = $id('weather-note');
     if (weatherNote) weatherNote.innerHTML = `<b>${esc(activeWeatherDef.name)}</b> — ${esc(activeWeatherDef.desc)} <b>Effect:</b> ${esc(activeWeatherDef.effectDesc)}`;
+    const weatherPreview = $id('endless-weather-preview');
+    if (weatherPreview) {
+      if (this.deploy.mode === 'endless') {
+        const interval = Math.max(1, ENDLESS_WEATHER_INTERVAL);
+        const startIdx = Math.max(0, WEATHER_ORDER.indexOf(activeWeather));
+        const wavesLabel = `${interval} wave${interval === 1 ? '' : 's'}`;
+        const items = WEATHER_ORDER.map((_, offset) => {
+          const id = WEATHER_ORDER[(startIdx + offset) % WEATHER_ORDER.length];
+          const def = WEATHERS[id] || WEATHERS.clear;
+          const startWave = offset * interval + 1;
+          const endWave = (offset + 1) * interval;
+          const waveRange = startWave === endWave ? `Wave ${startWave}` : `Waves ${startWave}–${endWave}`;
+          return `<div class="ewp-item${offset === 0 ? ' active' : ''}" data-weather="${esc(id)}" data-front-index="${offset}" role="listitem"${offset === 0 ? ' aria-current="true"' : ''} title="${esc(`${def.name} — ${wavesLabel} (${waveRange}) · ${def.effectDesc}`)}">
+              <span class="ewp-icon" data-weather="${esc(id)}">${iconSvg(WEATHER_ICON_NAMES[id] || 'weather-clear')}</span>
+              <b class="ewp-name">${esc(def.name)}</b>
+              <small class="ewp-waves">${esc(wavesLabel)}</small>
+            </div>`;
+        }).join('');
+        weatherPreview.innerHTML = `<div class="ewp-head">
+            <span class="ewp-title">Endless weather rotation</span>
+            <span class="ewp-note">Starts on ${esc(activeWeatherDef.name)} · ${esc(wavesLabel)} per front</span>
+          </div>
+          <div class="ewp-track" role="list" aria-label="Endless weather front order">${items}</div>`;
+        weatherPreview.classList.remove('hidden');
+      } else {
+        weatherPreview.classList.add('hidden');
+        weatherPreview.innerHTML = '';
+      }
+    }
     // side / mode picker
     const modePicker = $id('mode-picker');
     const modes = [

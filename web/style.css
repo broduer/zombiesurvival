@@ -3176,6 +3176,43 @@ body.touch-mode .hud-blizzard-chip .hb-tag { display: none; }
 .weather-picker .seg-btn small { font-size: 9px; letter-spacing: 0.02em; }
 .weather-note { font-size: 10px; color: var(--muted); line-height: 1.45; margin: 0 0 4px; min-height: 14px; }
 .weather-note b { color: var(--gold-soft); }
+.endless-weather-preview {
+  margin: 6px 0 10px;
+  padding: 7px 8px 8px;
+  border: 1px solid rgba(240, 181, 65, 0.3);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(240, 181, 65, 0.08), rgba(255, 255, 255, 0.02));
+}
+.ewp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+.ewp-title { font-size: 8.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold-soft); }
+.ewp-note { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+.ewp-track { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ewp-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.22);
+  text-align: center;
+}
+.ewp-item.active { border-color: var(--gold); background: rgba(240, 181, 65, 0.11); box-shadow: 0 0 0 1px rgba(240, 181, 65, 0.22); }
+.ewp-icon { width: 15px; height: 15px; display: grid; place-items: center; color: #c6ccd2; }
+.ewp-icon svg { width: 100%; height: 100%; display: block; fill: currentColor; }
+.ewp-name { font-size: 8px; line-height: 1.15; letter-spacing: 0.03em; text-transform: uppercase; color: #cfc8b9; overflow-wrap: anywhere; }
+.ewp-item.active .ewp-name { color: #ffe1a0; }
+.ewp-waves { font-family: var(--mono); font-size: 7.5px; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.ewp-item.active .ewp-waves { color: var(--gold-soft); }
+.ewp-icon[data-weather="rain"] { color: #bfe6f7; }
+.ewp-icon[data-weather="fog"] { color: #e2eaee; }
+.ewp-icon[data-weather="ash"] { color: #ffd0ac; }
+.ewp-icon[data-weather="storm"] { color: #dce1ff; }
+.ewp-icon[data-weather="snow"] { color: #e6f3ff; }
+.ewp-icon[data-weather="bloodmoon"] { color: #ffc9c0; }
+.ewp-icon[data-weather="clear"] { color: #c6ccd2; }
 .map-card .map-weather {
   display: flex;
   align-items: center;
