@@ -4004,6 +4004,7 @@ body.touch-mode .kill-feed-row {
 .guide-detail-notes ul { margin: 0; padding-left: 16px; font-size: 11px; line-height: 1.5; color: #cfc9bc; }
 .guide-detail-notes li { margin-bottom: 4px; }
 .guide-detail-tip p { color: #ffe1a0; }
+.guide-practice-btn { width: 100%; padding: 8px 10px; font-size: 9.5px; letter-spacing: 0.1em; }
 .guide-detail-placeholder { text-align: center; padding: 26px 12px; color: var(--muted); }
 .guide-detail-placeholder .guide-detail-icon { margin: 0 auto 10px; width: 48px; height: 48px; }
 .guide-detail-placeholder h3 { font-family: var(--display); font-size: 22px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.04em; color: #d8d0bf; margin: 0 0 6px; }

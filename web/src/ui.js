@@ -5300,6 +5300,12 @@ export class UI {
       this.selectGuideEntry(btn.dataset.guideEntry);
     });
     $id('guide-detail')?.addEventListener('click', (e) => {
+      const practiceBtn = e.target.closest('[data-guide-practice]');
+      if (practiceBtn) {
+        this.app.audio.uiClick();
+        this.practiceFromFieldGuide(practiceBtn.dataset.guidePractice);
+        return;
+      }
       if (!e.target.closest('[data-guide-detail-back]')) return;
       this.app.audio.uiClick();
       this.closeGuideDetail();
@@ -5335,6 +5341,16 @@ export class UI {
     this.guideDetailOpen = false;
     this.guideSelected = null;
     this.showScreen(this.guideReturn === 'help' ? 'help' : 'title');
+  }
+
+  practiceFromFieldGuide(enemyId) {
+    if (!ZOMBIES[enemyId] && !BOSSES[enemyId]) return false;
+    this.trainingState.targetId = enemyId;
+    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
+    this.trainingTab = 'target';
+    this.openTraining();
+    return true;
   }
 
   setGuideTab(tab) {
@@ -5724,6 +5740,13 @@ export class UI {
     const notesHtml = entry.hazards
       ? `<ul>${entry.hazards.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`
       : `<p>${esc(entry.special)}</p>`;
+    const practiceHtml =
+      entry.category === 'enemies'
+        ? `<div class="guide-detail-section guide-practice">
+      <div class="guide-detail-label">Training Range</div>
+      <button id="guide-practice-btn" class="btn primary guide-practice-btn" data-guide-practice="${esc(entry.id)}" type="button" title="${esc(`Practice ${entry.name} in the Training Range`)}">PRACTICE IN TRAINING RANGE</button>
+    </div>`
+        : '';
     el.innerHTML = `${backBtn}
       <div class="guide-detail-head">
         <span class="guide-detail-icon">${entry.icon}</span>
@@ -5734,6 +5757,7 @@ export class UI {
         </div>
       </div>
       <p class="guide-detail-desc">${esc(entry.desc)}</p>
+      ${practiceHtml}
       <div class="guide-detail-section">
         <div class="guide-detail-label">Stats</div>
         <div class="guide-detail-stats">${statsHtml}</div>
