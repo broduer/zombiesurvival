@@ -7647,6 +7647,7 @@ export class UI {
         return left > 0 ? `Reloads left: ${left} / ${def.reloadLimit}` : 'No reloads left — make every shot count.';
       }
       if (def.mode === 'boss') return `Defeat ${BOSSES[def.targetId]?.name || 'the boss'} before time runs out.`;
+      if (def.patrolTarget) return `Destroy ${def.targetCount} patrolling ${ZOMBIES[def.targetId]?.name || 'Fresh Dead'} as fast as possible.`;
       return `Destroy ${def.targetCount} targets as fast as possible.`;
     }
     const res = snap.result || {};

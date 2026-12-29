@@ -2304,6 +2304,21 @@ export const TRAINING_DRILLS = [
     medalId: 'drill_boss',
     medalThreshold: 15,
   },
+  {
+    id: 'moving_target',
+    name: 'Moving Target',
+    icon: 'target',
+    mode: 'rush',
+    metric: 'time',
+    description: 'Destroy 10 patrolling Fresh Dead targets as fast as possible. The target moves only while the drill is running.',
+    targetId: 'fresh',
+    targetCount: 10,
+    timeLimit: 0,
+    reloadLimit: null,
+    timerLabel: 'Time',
+    counterLabel: 'Targets',
+    patrolTarget: true,
+  },
 ];
 
 export const TRAINING_DRILL_BY_ID = Object.fromEntries(TRAINING_DRILLS.map((drill) => [drill.id, drill]));

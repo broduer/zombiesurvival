@@ -863,8 +863,16 @@ export class TrainingRange {
   };
 
   _updateTargetMotion(dt) {
-    if (this.drill || this.targetMotion !== 'patrol') return;
     const t = this.target;
+    if (this.drill) {
+      const patrol = !!(this.drill.def && this.drill.def.patrolTarget) && this.drill.status === 'running';
+      if (!patrol || !t || t.dead) {
+        if (t) t.moving = false;
+        return;
+      }
+    } else if (this.targetMotion !== 'patrol') {
+      return;
+    }
     if (!t || t.dead) return;
     const dir = t.patrolDir === -1 ? -1 : 1;
     let x = t.x + dir * TARGET_PATROL_SPEED * dt;
