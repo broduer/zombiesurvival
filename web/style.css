@@ -3098,6 +3098,30 @@ body.touch-mode .hud-mutator-chip { font-size: 7px; padding: 2px 4px; letter-spa
   flex: 0 0 auto;
   pointer-events: none;
 }
+.hud-milestone {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+.hud-milestone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--body);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1px solid rgba(240, 181, 65, 0.55);
+  border-radius: 3px;
+  background: rgba(30, 21, 8, 0.88);
+  color: #ffe0a8;
+  white-space: nowrap;
+}
+.hud-milestone-chip .hm-tag { font-size: 7px; letter-spacing: 0.12em; color: var(--gold-soft); font-weight: 700; }
+.hud-milestone-chip .hm-reward { color: #ffd678; }
 .hud-weather-chip .hw-waves { font-size: 7px; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
 .hud-weather-chip.hud-forecast-chip { border-style: dashed; }
 .hud-weather-chip.hud-forecast-chip .hw-tag { color: var(--gold-soft); display: inline; }
@@ -3189,12 +3213,16 @@ body.touch-mode .hud-airdrop-chip .ad-tag { display: none; }
   .hud-weather-chip .hw-effect { display: none; }
   .hud-blizzard-chip { font-size: 7.5px; padding: 2px 4px; letter-spacing: 0.04em; }
   .hud-blizzard-chip .hb-tag { display: none; }
+  .hud-milestone-chip { font-size: 7.5px; padding: 2px 4px; letter-spacing: 0.04em; }
+  .hud-milestone-chip .hm-tag { display: none; }
 }
 body.touch-mode .hud-weather-chip { font-size: 7px; padding: 1px 4px; }
 body.touch-mode .hud-weather-chip .hw-tag,
 body.touch-mode .hud-weather-chip .hw-effect { display: none; }
 body.touch-mode .hud-blizzard-chip { font-size: 7px; padding: 1px 4px; }
 body.touch-mode .hud-blizzard-chip .hb-tag { display: none; }
+body.touch-mode .hud-milestone-chip { font-size: 7px; padding: 1px 4px; }
+body.touch-mode .hud-milestone-chip .hm-tag { display: none; }
 
 .weather-picker { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)) !important; }
 .weather-picker .seg-btn { padding: 8px 4px; font-size: 10px; letter-spacing: 0.04em; }

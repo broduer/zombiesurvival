@@ -2313,6 +2313,7 @@ export class Game {
       this.hooks.banner?.(`WAVE ${entry.wave} MILESTONE`, rewardText, 'clear');
       awarded.push(entry);
     }
+    if (awarded.length) this.hooks.updateHud?.(this);
     return awarded;
   }
 

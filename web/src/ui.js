@@ -28,6 +28,7 @@ import {
   ENDLESS_PERK_ORDER,
   ENDLESS_PERK_INTERVAL,
   ENDLESS_WEATHER_INTERVAL,
+  ENDLESS_WAVE_MILESTONES,
   COMPONENTS,
   COMPONENT_ORDER,
   WEAPON_VARIANTS,
@@ -2016,6 +2017,7 @@ export class UI {
     this._orderSig = null;
     this._bountySig = null;
     this._weatherSig = null;
+    this._milestoneSig = null;
     this._blizzardSig = null;
     this._airdropSig = null;
     this._extractionSig = null;
@@ -2026,6 +2028,12 @@ export class UI {
     if ($id('hud-weather-next')) {
       $id('hud-weather-next').className = 'hud-weather-next hidden';
       $id('hud-weather-next').innerHTML = '';
+    }
+    const milestoneEl = $id('hud-milestone');
+    if (milestoneEl) {
+      milestoneEl.className = 'hud-milestone hidden';
+      milestoneEl.innerHTML = '';
+      delete milestoneEl.dataset.milestoneWave;
     }
     $id('extract-btn').classList.add('hidden');
     $id('squad-order-chip').classList.toggle('hidden', isZombie);
@@ -2218,6 +2226,7 @@ export class UI {
     this.updateMutatorHud(game);
     this.updateRoleHud(game);
     this.updateWeatherHud(game);
+    this.updateMilestoneHud(game);
     this.updateBlizzardHud(game);
     this.updateAirdropHud(game);
     this.updateExtractionHud(game);
@@ -2768,6 +2777,43 @@ export class UI {
     const waveLabel = `${waves} wave${waves === 1 ? '' : 's'}`;
     nextEl.className = `hud-weather-next weather-next-${forecast.id}`;
     nextEl.innerHTML = `<span class="hud-weather-chip hud-forecast-chip weather-${forecast.id}" title="${esc(`Next front: ${fdef.name} in ${waveLabel} — ${fdef.desc} ${fdef.effectDesc}`)}"><span class="hw-tag">Next</span> ${esc(fdef.name)}<span class="hw-waves"> · in ${waveLabel}</span></span>`;
+  }
+
+  updateMilestoneHud(game) {
+    const el = $id('hud-milestone');
+    if (!el) return;
+    const active = !!game.endless && !game.roundOver;
+    const reached = new Set(
+      (Array.isArray(game.waveMilestones) ? game.waveMilestones : [])
+        .map((entry) => Math.max(0, Math.round(Number(entry?.wave) || 0)))
+        .filter((wave) => wave > 0)
+    );
+    const next = active
+      ? ENDLESS_WAVE_MILESTONES.filter((def) => def && Number(def.wave) > 0 && !reached.has(Math.round(Number(def.wave))))
+          .slice()
+          .sort((a, b) => Number(a.wave) - Number(b.wave))[0]
+      : null;
+    if (!next) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      if (el.innerHTML) el.innerHTML = '';
+      delete el.dataset.milestoneWave;
+      this._milestoneSig = null;
+      return;
+    }
+    const wave = Math.round(Number(next.wave) || 0);
+    const points = Math.max(0, Math.round(Number(next.points) || 0));
+    const scrap = Math.max(0, Math.round(Number(next.scrap) || 0));
+    const sig = `${wave}|${points}|${scrap}`;
+    if (this._milestoneSig === sig && !el.classList.contains('hidden')) return;
+    this._milestoneSig = sig;
+    const bits = [];
+    if (points > 0) bits.push(`+${fmtNum(points)} points`);
+    if (scrap > 0) bits.push(`+${fmtNum(scrap)} banked scrap`);
+    const rewardText = bits.join(' · ');
+    const rewardHtml = rewardText ? `<span class="hm-reward"> · ${esc(rewardText)}</span>` : '';
+    el.classList.remove('hidden');
+    el.dataset.milestoneWave = String(wave);
+    el.innerHTML = `<span class="hud-milestone-chip" title="${esc(`Next wave milestone: Wave ${wave}${rewardText ? ` — ${rewardText}` : ''}`)}"><span class="hm-tag">Next milestone</span> Wave ${wave}${rewardHtml}</span>`;
   }
 
   updateBlizzardHud(game) {
