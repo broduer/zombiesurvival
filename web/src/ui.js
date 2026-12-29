@@ -6798,6 +6798,29 @@ export class UI {
     return `<div class="stats-card-head"><span class="stats-card-title">${esc(title)}</span><span class="stats-card-note">${esc(note)}</span></div>${rowHtml}`;
   }
 
+  statsMapBreakdownCard(title, note, rows) {
+    const total = rows.reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+    const rowHtml = rows
+      .map((row) => {
+        const count = Number(row.count) || 0;
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+        const wins = Math.max(0, Math.min(count, Number(row.wins) || 0));
+        const winRate = count > 0 ? Math.round((wins / count) * 100) : 0;
+        return `<div class="stats-breakdown-row stats-map-row" data-map="${esc(row.id)}" data-runs="${count}" data-wins="${wins}" data-win-rate="${winRate}" title="${esc(`${row.name} — ${fmtNum(count)} run${count === 1 ? '' : 's'}, ${fmtNum(wins)} win${wins === 1 ? '' : 's'}, ${winRate}% win rate`)}">
+          <div class="stats-breakdown-top">
+            <span class="stats-breakdown-name">${esc(row.name)}</span>
+            <span class="stats-breakdown-val">${fmtNum(count)} <small>${pct}%</small></span>
+          </div>
+          <div class="stats-breakdown-bar-row">
+            <div class="stats-bar-track"><div class="stats-bar-fill" style="width:${pct}%"></div></div>
+            <b class="stats-map-win-rate">${winRate}% win rate</b>
+          </div>
+        </div>`;
+      })
+      .join('');
+    return `<div class="stats-card-head"><span class="stats-card-title">${esc(title)}</span><span class="stats-card-note">${esc(note)}</span></div>${rowHtml}`;
+  }
+
   renderStats() {
     const p = this.profile;
     const c = normalizeCareer(p.career);
@@ -6971,14 +6994,18 @@ export class UI {
         )
         .join('')}</div>`;
 
-    const mapRows = MAP_LIST.map((m) => ({ id: m.id, name: m.name, count: Number(c.runsByMap[m.id]) || 0 }));
+    const mapRows = MAP_LIST.map((m) => {
+      const count = Number(c.runsByMap[m.id]) || 0;
+      const wins = count > 0 ? Math.min(count, Number(c.winsByMap?.[m.id]) || 0) : 0;
+      return { id: m.id, name: m.name, count, wins };
+    });
     const diffRows = Object.values(DIFFICULTIES).map((d) => ({
       id: d.id,
       name: d.name,
       count: Number(c.runsByDifficulty[d.id]) || 0,
     }));
     const mapRunsTotal = mapRows.reduce((sum, row) => sum + row.count, 0);
-    $id('stats-map-breakdown').innerHTML = this.statsBreakdownCard('map', 'Maps', `${fmtNum(mapRunsTotal)} run${mapRunsTotal === 1 ? '' : 's'}`, mapRows);
+    $id('stats-map-breakdown').innerHTML = this.statsMapBreakdownCard('Maps', `${fmtNum(mapRunsTotal)} run${mapRunsTotal === 1 ? '' : 's'}`, mapRows);
     $id('stats-diff-breakdown').innerHTML = this.statsBreakdownCard('difficulty', 'Difficulty', 'By runs', diffRows);
 
     const weatherBreakdownRows = WEATHER_ORDER.map((id) => {

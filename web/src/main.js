@@ -332,7 +332,10 @@ class App {
       result.mode === 'bossrush' || result.mode === 'endless' || result.mode === 'zombie' ? result.mode : 'survivor';
     career.runsByMode[modeKey] = (career.runsByMode[modeKey] || 0) + 1;
     if (result.victory) career.winsByMode[modeKey] = (career.winsByMode[modeKey] || 0) + 1;
-    if (result.mapId) career.runsByMap[result.mapId] = (career.runsByMap[result.mapId] || 0) + 1;
+    if (result.mapId) {
+      career.runsByMap[result.mapId] = (career.runsByMap[result.mapId] || 0) + 1;
+      if (result.victory) career.winsByMap[result.mapId] = (career.winsByMap[result.mapId] || 0) + 1;
+    }
     if (result.difficulty) {
       career.runsByDifficulty[result.difficulty] = (career.runsByDifficulty[result.difficulty] || 0) + 1;
     }

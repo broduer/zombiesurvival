@@ -3487,6 +3487,9 @@ body.touch-mode .hud-blizzard-chip .hb-tag { display: none; }
 .stats-breakdown-name { font-size: 10px; font-weight: 600; color: #e6dfd0; overflow-wrap: anywhere; }
 .stats-breakdown-val { font-family: var(--mono); font-size: 9.5px; color: var(--gold-soft); white-space: nowrap; }
 .stats-breakdown-val small { color: var(--dim); font-size: 8.5px; }
+.stats-breakdown-bar-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.stats-breakdown-bar-row .stats-bar-track { flex: 1 1 80px; min-width: 0; }
+.stats-map-win-rate { flex: 0 0 auto; margin-left: auto; font-family: var(--mono); font-size: 8.5px; font-weight: 400; color: var(--gold-soft); white-space: nowrap; }
 .stats-col-favs { padding: 12px 13px; gap: 0; }
 .stats-fav-card { padding: 8px 0; border-top: 1px dashed rgba(255, 255, 255, 0.08); }
 .stats-col-favs .stats-card-head + .stats-fav-card { border-top: none; padding-top: 2px; }
