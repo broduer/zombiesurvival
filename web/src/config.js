@@ -1390,6 +1390,8 @@ export const ENDLESS_WAVE_MILESTONES = [
   { wave: 10, points: 100, scrap: 10 },
   { wave: 20, points: 200, scrap: 20 },
   { wave: 30, points: 300, scrap: 30 },
+  { wave: 40, points: 400, scrap: 40 },
+  { wave: 50, points: 500, scrap: 50 },
 ];
 export const ENDLESS_PERKS = {
   fury: {
