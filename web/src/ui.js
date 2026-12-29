@@ -577,7 +577,7 @@ export class UI {
     this.activeMilestoneTab = 'combat';
     this.training = null;
     this.trainingTab = 'weapon';
-    this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic', weatherId: 'clear' };
+    this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic', targetMotion: 'stationary', weatherId: 'clear' };
     this.trainingStatsCache = null;
     this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.perksFocus = null;
@@ -7147,6 +7147,11 @@ export class UI {
       if (!card) return;
       this.selectTrainingItem(card.dataset.trainingKind, card.dataset.trainingId);
     });
+    $id('training-motion').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-training-motion]');
+      if (!btn) return;
+      this.selectTrainingItem('motion', btn.dataset.trainingMotion);
+    });
     $id('training-reset-target').addEventListener('click', () => {
       if (!this.training) return;
       this.app.audio.uiClick();
@@ -7199,6 +7204,8 @@ export class UI {
     this.training.setLoadout(this.trainingState, { reset: true });
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.training.setDrillMode(this.trainingTab === 'drills' ? this.trainingDrillId : null);
+    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.training.setTargetMotion(this.trainingState.targetMotion);
     this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
     this.training.setWeather(this.trainingState.weatherId, { transition: false });
     this._trainingWeatherSig = null;
@@ -7276,6 +7283,13 @@ export class UI {
       if (!(ZOMBIES[id] || BOSSES[id]) || state.targetId === id) return;
       this.app.audio.uiClick();
       state.targetId = id;
+    } else if (kind === 'motion') {
+      if ((id !== 'stationary' && id !== 'patrol') || state.targetMotion === id) return;
+      this.app.audio.uiClick();
+      state.targetMotion = id;
+      if (this.training) this.training.setTargetMotion(id);
+      this.renderTraining();
+      return;
     } else if (kind === 'weather') {
       if (!WEATHERS[id] || state.weatherId === id) return;
       this.app.audio.ensure();
@@ -7636,6 +7650,7 @@ export class UI {
       .slice(0, MAX_TRINKETS_IN_RUN);
     if (!ZOMBIES[state.targetId] && !BOSSES[state.targetId]) state.targetId = 'classic';
     if (!WEATHERS[state.weatherId]) state.weatherId = 'clear';
+    state.targetMotion = state.targetMotion === 'patrol' ? 'patrol' : 'stationary';
     if (!TRAINING_TABS.includes(this.trainingTab)) this.trainingTab = 'weapon';
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
 
@@ -7648,6 +7663,14 @@ export class UI {
       });
     const replayBtn = $id('training-replay-transition');
     if (replayBtn) replayBtn.classList.toggle('hidden', this.trainingTab !== 'weather');
+    const motionWrap = $id('training-motion');
+    if (motionWrap) {
+      motionWrap.querySelectorAll('[data-training-motion]').forEach((btn) => {
+        const active = btn.dataset.trainingMotion === state.targetMotion;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
     const railLabel = $id('training-rail-label');
     if (railLabel) railLabel.textContent = this.trainingTab === 'drills' ? 'TIMED DRILLS' : 'RANGE LOADOUT';
     const screen = $id('screen-training');

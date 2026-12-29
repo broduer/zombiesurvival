@@ -4185,10 +4185,26 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-stat { padding: 7px 8px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.035); min-width: 0; }
 .training-stat small { display: block; font-size: 7.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
 .training-stat b { display: block; font-family: var(--display); font-size: 22px; line-height: 1; color: #ffe1a0; font-weight: 400; overflow-wrap: anywhere; }
+.training-motion { display: flex; flex-direction: column; gap: 5px; }
+.training-motion-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.training-motion-btn {
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.training-motion-btn:hover { border-color: var(--line-strong); color: var(--text); }
+.training-motion-btn.active { color: #17120a; background: linear-gradient(180deg, #ffd578, #dfa136); border-color: #ffe3a3; }
 .training-actions { display: flex; flex-direction: column; gap: 6px; }
 .training-actions .btn { width: 100%; padding: 8px 10px; font-size: 10px; letter-spacing: 0.1em; }
 .training-note { font-size: 8.5px; line-height: 1.4; color: var(--dim); text-align: center; }
-#screen-training.drill-tab .training-actions { display: none; }
+#screen-training.drill-tab .training-actions,
+#screen-training.drill-tab .training-motion { display: none; }
 .training-drill-panel { padding: 11px 13px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .training-drill-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .training-drill-title-wrap { flex: 1 1 220px; min-width: 0; }

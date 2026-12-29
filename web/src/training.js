@@ -21,6 +21,9 @@ const RANGE_BLIZZARD_INTERVAL_MAX = 13;
 const RANGE_BLIZZARD_WARN_TIME = 2.5;
 const RANGE_BLIZZARD_GUST_TIME = 5.5;
 const RANGE_WEATHER_TRANSITION_TIME = 1;
+const TARGET_PATROL_MIN_X = TARGET_START.x - 100;
+const TARGET_PATROL_MAX_X = TARGET_START.x + 100;
+const TARGET_PATROL_SPEED = 90;
 
 export function trainingDrillMedalEarned(def, rec) {
   if (!def || !def.medalId || !MEDALS[def.medalId] || !rec || typeof rec !== 'object') return false;
@@ -132,6 +135,7 @@ export class TrainingRange {
 
     this.drill = null;
     this.target = null;
+    this.targetMotion = 'stationary';
     this.human = null;
     this._initHuman();
     this._bindEvents();
@@ -308,6 +312,17 @@ export class TrainingRange {
     this.state = { weaponId, roleId, trinketIds, targetId };
     this._applyLoadout();
     if (reset || changed) this.resetSession();
+  }
+
+  setTargetMotion(mode) {
+    const next = mode === 'patrol' ? 'patrol' : 'stationary';
+    this.targetMotion = next;
+    const t = this.target;
+    if (t && !this.drill) {
+      t.moving = next === 'patrol' && !t.dead;
+      if (next === 'patrol' && !Number.isFinite(t.patrolDir)) t.patrolDir = 1;
+    }
+    return this.targetMotion;
   }
 
   // ---------- Weather preview ----------
@@ -569,6 +584,7 @@ export class TrainingRange {
       hp: hpMax,
       hpMax,
       angle: Math.PI,
+      patrolDir: 1,
       seed: Math.random() * 10,
       hitFlash: 0,
       moving: false,
@@ -846,6 +862,26 @@ export class TrainingRange {
     this._emitStats();
   };
 
+  _updateTargetMotion(dt) {
+    if (this.drill || this.targetMotion !== 'patrol') return;
+    const t = this.target;
+    if (!t || t.dead) return;
+    const dir = t.patrolDir === -1 ? -1 : 1;
+    let x = t.x + dir * TARGET_PATROL_SPEED * dt;
+    let nextDir = dir;
+    if (x >= TARGET_PATROL_MAX_X) {
+      x = TARGET_PATROL_MAX_X;
+      nextDir = -1;
+    } else if (x <= TARGET_PATROL_MIN_X) {
+      x = TARGET_PATROL_MIN_X;
+      nextDir = 1;
+    }
+    t.x = x;
+    t.patrolDir = nextDir;
+    t.moving = true;
+    t.walkPhase = (Number(t.walkPhase) || 0) + dt * 8;
+  }
+
   _update(dt) {
     const h = this.human;
     this._updateDrill(dt);
@@ -873,6 +909,7 @@ export class TrainingRange {
         }
       }
     }
+    this._updateTargetMotion(dt);
 
     // Movement
     const moveX =
