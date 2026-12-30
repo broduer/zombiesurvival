@@ -1,7 +1,7 @@
 // Small shared helpers: math, RNG, storage, profile progression.
 
 import { defaultScrapExchange, normalizeScrapExchange } from './scrapExchange.js';
-import { TRAINING_DRILL_ORDER } from './config.js';
+import { TRAINING_DRILL_ORDER, WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, WEATHERS, ELITE_AFFIXES, MAX_TRINKETS_IN_RUN } from './config.js';
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -404,6 +404,31 @@ export function normalizeTrainingDrills(raw) {
   return out;
 }
 
+export function normalizeTrainingPresets(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const p of raw) {
+    if (!p || typeof p !== 'object') continue;
+    const name = typeof p.name === 'string' ? p.name.trim().slice(0, 24) : '';
+    if (!name) continue;
+    const weaponId = WEAPONS[p.weaponId] ? p.weaponId : null;
+    const roleId = ROLES[p.roleId] ? p.roleId : null;
+    const targetId = BOSSES[p.targetId] || ZOMBIES[p.targetId] ? p.targetId : null;
+    const weatherId = WEATHERS[p.weatherId] ? p.weatherId : 'clear';
+    if (!weaponId || !roleId || !targetId) continue;
+    const targetAffix = ZOMBIES[targetId] && ELITE_AFFIXES[p.targetAffix] ? p.targetAffix : 'none';
+    const trinketIds = [...new Set((Array.isArray(p.trinketIds) ? p.trinketIds : []).filter((id) => TRINKETS[id]))].slice(
+      0,
+      MAX_TRINKETS_IN_RUN
+    );
+    const targetMotion = p.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    const id = typeof p.id === 'string' && p.id ? p.id : `training_preset_${out.length}_${Date.now()}`;
+    out.push({ id, name, weaponId, roleId, trinketIds, targetId, targetAffix, targetMotion, weatherId });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
 export function defaultProfile() {
   return {
     level: 1,
@@ -430,6 +455,7 @@ export function defaultProfile() {
     loadoutPresets: [],
     scrapExchange: defaultScrapExchange(),
     trainingDrills: {},
+    trainingPresets: [],
     daily: {
       days: {},
       streak: 0,
@@ -507,6 +533,7 @@ export function loadProfile() {
         : [],
       scrapExchange: normalizeScrapExchange(data.scrapExchange),
       trainingDrills: normalizeTrainingDrills(data.trainingDrills),
+      trainingPresets: normalizeTrainingPresets(data.trainingPresets),
       daily: {
         ...base.daily,
         ...dailyData,

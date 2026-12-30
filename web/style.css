@@ -4166,6 +4166,20 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-list { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; min-height: 0; padding-right: 3px; }
 .training-replay-btn,
 .training-random-btn { width: 100%; flex: 0 0 auto; padding: 8px 10px; font-size: 10px; letter-spacing: 0.1em; }
+.training-presets { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; padding: 5px 0 4px; border-top: 1px dashed rgba(255, 255, 255, 0.08); border-bottom: 1px dashed rgba(255, 255, 255, 0.08); }
+.training-presets-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.training-presets-head .section-label { margin: 0; }
+.training-presets-head small { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+.training-presets-save { display: flex; gap: 4px; align-items: stretch; }
+.training-presets-save .training-preset-input { flex: 1 1 auto; min-width: 0; padding: 4px 6px; font-size: 9px; border-radius: 3px; }
+.training-presets-save .btn { flex: 0 0 auto; padding: 5px 8px; font-size: 8px; letter-spacing: 0.06em; }
+.training-presets-save .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.training-preset-list { display: flex; flex-direction: column; gap: 3px; }
+.training-preset-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 255, 255, 0.03); min-width: 0; }
+.training-preset-name { flex: 1 1 auto; min-width: 0; font-size: 8.5px; font-weight: 700; color: #efe9db; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.training-preset-row .btn { flex: 0 0 auto; padding: 3px 5px; font-size: 7px; letter-spacing: 0.04em; }
+.training-preset-row .training-preset-del { color: #ffb3a6; border-color: rgba(226, 67, 56, 0.45); }
+.training-preset-empty { font-size: 8px; color: var(--dim); line-height: 1.35; padding: 2px 1px; }
 .training-affix-picker { flex: 0 0 auto; display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px dashed rgba(255, 255, 255, 0.08); }
 .training-affix-picker.hidden { display: none; }
 .training-affix-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }

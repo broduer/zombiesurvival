@@ -581,6 +581,7 @@ export class UI {
     this.training = null;
     this.trainingTab = 'weapon';
     this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic', targetMotion: 'stationary', weatherId: 'clear', targetAffix: 'none' };
+    this._trainingPresetDraft = '';
     this.trainingStatsCache = null;
     this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.perksFocus = null;
@@ -7341,6 +7342,26 @@ export class UI {
       this.app.audio.uiClick();
       this.randomTrainingSetup();
     });
+    const trainingPresetInput = $id('training-preset-name');
+    if (trainingPresetInput) {
+      trainingPresetInput.addEventListener('input', () => {
+        this._trainingPresetDraft = trainingPresetInput.value;
+      });
+      trainingPresetInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.saveTrainingPreset();
+        }
+      });
+    }
+    $id('training-preset-save').addEventListener('click', () => this.saveTrainingPreset());
+    $id('training-preset-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-training-preset-action]');
+      if (!btn) return;
+      const id = btn.dataset.trainingPresetId || '';
+      if (btn.dataset.trainingPresetAction === 'load') this.loadTrainingPreset(id);
+      else if (btn.dataset.trainingPresetAction === 'delete') this.deleteTrainingPreset(id);
+    });
     $id('training-heatmap-toggle').addEventListener('click', () => {
       if (!this.training) return;
       this.app.audio.ensure?.();
@@ -7450,6 +7471,125 @@ export class UI {
     state.weatherId = WEATHERS[roll.weatherId] ? roll.weatherId : 'clear';
     state.targetAffix = 'none';
     this.renderTraining();
+  }
+
+  trainingPresets() {
+    return Array.isArray(this.profile.trainingPresets) ? this.profile.trainingPresets.slice(0, 3) : [];
+  }
+
+  trainingPresetMeta(p) {
+    const weapon = WEAPONS[p.weaponId]?.name || '—';
+    const role = ROLES[p.roleId]?.name || '—';
+    const target = (BOSSES[p.targetId] || ZOMBIES[p.targetId])?.name || '—';
+    const affix = ZOMBIES[p.targetId] && ELITE_AFFIXES[p.targetAffix] ? ELITE_AFFIXES[p.targetAffix].name : '';
+    const trinkets = (Array.isArray(p.trinketIds) ? p.trinketIds : []).map((id) => TRINKETS[id]?.name).filter(Boolean);
+    const motion = p.targetMotion === 'patrol' ? 'Patrol' : 'Stationary';
+    const weather = WEATHERS[p.weatherId]?.name || 'Clear';
+    return `${weapon} · ${role} · ${trinkets.length ? trinkets.join(', ') : 'No trinkets'} · ${affix ? `${affix} ` : ''}${target} · ${motion} · ${weather}`;
+  }
+
+  renderTrainingPresets() {
+    const presets = this.trainingPresets();
+    const full = presets.length >= 3;
+    const countEl = $id('training-preset-count');
+    if (countEl) countEl.textContent = `${presets.length} / 3`;
+    const input = $id('training-preset-name');
+    if (input && this._trainingPresetDraft != null && input.value !== this._trainingPresetDraft) input.value = this._trainingPresetDraft;
+    const saveBtn = $id('training-preset-save');
+    if (saveBtn) saveBtn.disabled = full;
+    const listEl = $id('training-preset-list');
+    if (!listEl) return;
+    if (!presets.length) {
+      listEl.innerHTML = '<div class="training-preset-empty">Save up to 3 range loadouts.</div>';
+      return;
+    }
+    listEl.innerHTML = presets
+      .map(
+        (p) => `<div class="training-preset-row" data-training-preset="${esc(p.id)}">
+          <span class="training-preset-name" title="${esc(this.trainingPresetMeta(p))}">${esc(p.name)}</span>
+          <button class="btn tiny training-preset-load" data-training-preset-action="load" data-training-preset-id="${esc(p.id)}" type="button" title="${esc(`Load ${p.name}`)}">LOAD</button>
+          <button class="btn tiny training-preset-del" data-training-preset-action="delete" data-training-preset-id="${esc(p.id)}" type="button" title="${esc(`Delete ${p.name}`)}" aria-label="${esc(`Delete training preset ${p.name}`)}">DELETE</button>
+        </div>`
+      )
+      .join('');
+  }
+
+  saveTrainingPreset() {
+    const input = $id('training-preset-name');
+    const raw = input ? input.value : this._trainingPresetDraft || '';
+    const name = String(raw || '').trim().slice(0, 24);
+    if (!name) {
+      this.app.audio.deny?.();
+      this.toast('Name the preset first', 'bad');
+      return;
+    }
+    const presets = this.trainingPresets();
+    if (presets.length >= 3) {
+      this.app.audio.deny?.();
+      this.toast('Preset slots full — delete one first', 'bad');
+      return;
+    }
+    const state = this.trainingState;
+    const targetId = BOSSES[state.targetId] || ZOMBIES[state.targetId] ? state.targetId : 'classic';
+    const preset = {
+      id: `training_preset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      weaponId: WEAPONS[state.weaponId] ? state.weaponId : 'battleaxe_pistol',
+      roleId: ROLES[state.roleId] ? state.roleId : 'assault',
+      trinketIds: (Array.isArray(state.trinketIds) ? state.trinketIds : [])
+        .filter((id) => TRINKETS[id])
+        .slice(0, MAX_TRINKETS_IN_RUN),
+      targetId,
+      targetAffix: ZOMBIES[targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none',
+      targetMotion: state.targetMotion === 'patrol' ? 'patrol' : 'stationary',
+      weatherId: WEATHERS[state.weatherId] ? state.weatherId : 'clear',
+    };
+    this.profile.trainingPresets = [...presets, preset];
+    saveProfile(this.profile);
+    this._trainingPresetDraft = '';
+    if (input) input.value = '';
+    this.app.audio.uiClick();
+    this.renderTrainingPresets();
+    this.toast(`Range preset saved: ${name}`);
+  }
+
+  loadTrainingPreset(id) {
+    const preset = this.trainingPresets().find((p) => p && p.id === id);
+    if (!preset) return;
+    const state = this.trainingState;
+    const targetId = BOSSES[preset.targetId] || ZOMBIES[preset.targetId] ? preset.targetId : state.targetId;
+    const next = {
+      weaponId: WEAPONS[preset.weaponId] ? preset.weaponId : state.weaponId,
+      roleId: ROLES[preset.roleId] ? preset.roleId : state.roleId,
+      trinketIds: (Array.isArray(preset.trinketIds) ? preset.trinketIds : [])
+        .filter((id) => TRINKETS[id])
+        .slice(0, MAX_TRINKETS_IN_RUN),
+      targetId,
+      targetAffix: ZOMBIES[targetId] && ELITE_AFFIXES[preset.targetAffix] ? preset.targetAffix : 'none',
+      targetMotion: preset.targetMotion === 'patrol' ? 'patrol' : 'stationary',
+      weatherId: WEATHERS[preset.weatherId] ? preset.weatherId : 'clear',
+    };
+    Object.assign(state, next);
+    this.app.audio.ensure?.();
+    this.app.audio.uiClick();
+    if (this.training) {
+      this.training.setLoadout(state, { reset: true });
+      this.training.setWeather(state.weatherId);
+      this.training.setTargetMotion(state.targetMotion);
+    }
+    this.renderTraining();
+    this.toast(`Range preset loaded: ${preset.name}`);
+  }
+
+  deleteTrainingPreset(id) {
+    const presets = this.trainingPresets();
+    const preset = presets.find((p) => p && p.id === id);
+    if (!preset) return;
+    this.profile.trainingPresets = presets.filter((p) => p && p.id !== id);
+    saveProfile(this.profile);
+    this.app.audio.uiClick();
+    this.renderTrainingPresets();
+    this.toast(`Range preset deleted: ${preset.name}`);
   }
 
   setTrainingTab(tab) {
@@ -8063,6 +8203,7 @@ export class UI {
       affixPicker.innerHTML = showAffix ? this.trainingAffixPickerHtml() : '';
     }
     $id('training-loadout').innerHTML = this.trainingLoadoutHtml();
+    this.renderTrainingPresets();
     this.updateTrainingHeatmapButton();
     const hudAffix =
       this.trainingTab !== 'drills' && ZOMBIES[state.targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none';
