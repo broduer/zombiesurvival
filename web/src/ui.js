@@ -7628,6 +7628,9 @@ export class UI {
       this.profile.trainingDrills[def.id] = next;
     }
     const newMedals = awardTrainingDrillMedals(this.profile);
+    if (newMedals.length) {
+      result.medals = newMedals.map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
+    }
     if (improved || newMedals.length) {
       saveProfile(this.profile);
       this.renderTraining();
@@ -7661,6 +7664,9 @@ export class UI {
         msg = `${res.reason === 'cleared' ? 'Wave cleared' : 'Wave survived'} — score ${score} / ${def.targetCount}.`;
       }
       if (res.newBest) msg += ' New best!';
+      if (Array.isArray(res.medals) && res.medals.length) {
+        msg += ` ${res.medals.map((m) => `${m.name} medal earned!`).join(' ')}`;
+      }
       return msg;
     }
     if (status === 'failed') {
