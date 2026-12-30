@@ -149,6 +149,7 @@ export class TrainingRange {
     this.triggerQueued = false;
 
     this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
+    this.damageBreakdown = { melee: 0, firearm: 0, explosive: 0, affix: 0 };
     this.floating = [];
     this.particles = [];
     this.bullets = [];
@@ -557,6 +558,7 @@ export class TrainingRange {
     this._lastShotAt = null;
     this._shotSeq = 0;
     this.hitHeatmap = [];
+    this.damageBreakdown = { melee: 0, firearm: 0, explosive: 0, affix: 0 };
   }
 
   setHeatmapEnabled(enabled) {
@@ -942,6 +944,12 @@ export class TrainingRange {
     const dps = this.stats.timeOnTarget > 0 ? this.stats.totalDamage / Math.max(0.1, this.stats.timeOnTarget) : 0;
     this.onStats({
       totalDamage: Math.round(this.stats.totalDamage),
+      damageBreakdown: {
+        melee: Math.round(this.damageBreakdown?.melee || 0),
+        firearm: Math.round(this.damageBreakdown?.firearm || 0),
+        explosive: Math.round(this.damageBreakdown?.explosive || 0),
+        affix: Math.round(this.damageBreakdown?.affix || 0),
+      },
       dps: Math.round(dps),
       kills: this.stats.kills,
       timeOnTarget: this.stats.timeOnTarget,
@@ -1300,9 +1308,38 @@ export class TrainingRange {
   _applyDamage(dmg, source = {}) {
     const t = this.target;
     if (!t || t.dead) return;
-    let amount = Math.max(0, Number(dmg) || 0);
-    if (amount <= 0) return;
+    const rawAmount = Math.max(0, Number(dmg) || 0);
+    if (rawAmount <= 0) return;
+    let amount = rawAmount;
+    const parts = {};
+    const kind = source?.kind === 'affixBurst' ? 'affix' : source?.kind;
+    if (source?.melee) {
+      parts.melee = rawAmount;
+    } else if (source?.affixBurst || source?.affix || kind === 'affix' || source?.source === 'affix') {
+      parts.affix = rawAmount;
+    } else if (kind && ['melee', 'firearm', 'explosive', 'affix'].includes(kind)) {
+      parts[kind] = rawAmount;
+    } else if (source?.source && ['melee', 'firearm', 'explosive', 'affix'].includes(source.source)) {
+      parts[source.source] = rawAmount;
+    } else if (source?.explosive) {
+      const expDmg = typeof source.explosive === 'object' ? Math.max(0, Number(source.explosive.dmg) || 0) : 0;
+      const baseDmg = Math.max(0, Number(source.dmg) || 0);
+      const splitTotal = baseDmg + expDmg;
+      if (splitTotal > 0) {
+        if (baseDmg > 0) parts.firearm = rawAmount * (baseDmg / splitTotal);
+        if (expDmg > 0) parts.explosive = rawAmount * (expDmg / splitTotal);
+      } else {
+        parts.explosive = rawAmount;
+      }
+    } else {
+      parts.firearm = rawAmount;
+    }
     if (t.eliteDamageTakenMul && t.eliteDamageTakenMul !== 1) amount *= t.eliteDamageTakenMul;
+    const scale = rawAmount > 0 ? amount / rawAmount : 0;
+    if (!this.damageBreakdown) this.damageBreakdown = { melee: 0, firearm: 0, explosive: 0, affix: 0 };
+    for (const [key, value] of Object.entries(parts)) {
+      if (this.damageBreakdown[key] !== undefined) this.damageBreakdown[key] += value * scale;
+    }
     t.hp -= amount;
     t.hitFlash = 0.12;
     this.stats.totalDamage += amount;

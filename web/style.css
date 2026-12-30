@@ -4311,6 +4311,22 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-drill-status.failed { color: #ffb3a6; border-color: rgba(226, 67, 56, 0.5); background: rgba(226, 67, 56, 0.1); font-weight: 700; }
 .training-drill-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .training-drill-actions .btn { flex: 1 1 140px; padding: 9px 12px; font-size: 10px; letter-spacing: 0.1em; }
+.training-damage-card { display: flex; flex-direction: column; gap: 4px; }
+.training-damage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.training-damage-total { font-size: 7.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.training-damage-total b { font-family: var(--mono); font-size: 8.5px; letter-spacing: 0; color: #ffe1a0; margin-left: 2px; }
+.training-damage-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 42px 32px; gap: 4px; align-items: center; font-size: 8px; color: var(--muted); }
+.training-damage-row .tdb-label { font-size: 7px; letter-spacing: 0.02em; text-transform: uppercase; font-weight: 700; white-space: nowrap; }
+.training-damage-row .tdb-bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.training-damage-row .tdb-fill { display: block; height: 100%; width: 0%; border-radius: 3px; transition: width 0.18s ease; background: linear-gradient(90deg, #b8742a, #ffcf78); }
+.training-damage-row[data-damage-row="melee"] .tdb-fill { background: linear-gradient(90deg, #a9652a, #ffbe68); }
+.training-damage-row[data-damage-row="firearm"] .tdb-fill { background: linear-gradient(90deg, #c78f2f, #ffe08a); }
+.training-damage-row[data-damage-row="explosive"] .tdb-fill { background: linear-gradient(90deg, #b8502a, #ff9a55); }
+.training-damage-row[data-damage-row="affix"] .tdb-fill { background: linear-gradient(90deg, #9a862f, #ffe36e); }
+.training-damage-row b { font-family: var(--mono); font-size: 8px; text-align: right; color: var(--muted); }
+.training-damage-row.has-damage b { color: #ffe1a0; }
+.training-damage-row small { font-family: var(--mono); font-size: 7.5px; text-align: right; color: var(--dim); }
+.training-damage-row.has-damage small { color: var(--muted); }
 .training-shot-log { display: flex; flex-direction: column; gap: 4px; }
 .training-shot-head,
 .training-shot-row {

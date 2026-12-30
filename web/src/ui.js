@@ -7415,6 +7415,7 @@ export class UI {
     this.trainingState.weatherId = 'clear';
     this._trainingWeatherSig = null;
     this.renderTrainingShotLog([]);
+    this.renderTrainingDamageBreakdown(null);
     this.updateTrainingHeatmapButton();
     this.showScreen('title');
   }
@@ -7832,6 +7833,33 @@ export class UI {
     return '';
   }
 
+  renderTrainingDamageBreakdown(breakdown = null) {
+    const source = breakdown || {};
+    const keys = ['melee', 'firearm', 'explosive', 'affix'];
+    const values = Object.fromEntries(keys.map((k) => [k, Math.max(0, Math.round(Number(source[k]) || 0))]));
+    const total = keys.reduce((sum, k) => sum + values[k], 0);
+    const sig = `${total}|${keys.map((k) => values[k]).join('|')}`;
+    if (this._trainingDamageSig === sig) return;
+    this._trainingDamageSig = sig;
+    const totalEl = $id('training-damage-total');
+    if (totalEl) totalEl.textContent = fmtNum(total);
+    for (const key of keys) {
+      const value = values[key];
+      const share = total > 0 ? Math.round((value / total) * 100) : 0;
+      const valueEl = $id(`training-damage-${key}`);
+      const shareEl = $id(`training-damage-share-${key}`);
+      const barEl = $id(`training-damage-bar-${key}`);
+      const rowEl = document.querySelector(`[data-damage-row="${key}"]`);
+      if (valueEl) valueEl.textContent = fmtNum(value);
+      if (shareEl) shareEl.textContent = `${share}%`;
+      if (barEl) barEl.style.width = `${share}%`;
+      if (rowEl) {
+        rowEl.classList.toggle('has-damage', value > 0);
+        rowEl.title = `${value} damage · ${share}% of range damage`;
+      }
+    }
+  }
+
   renderTrainingShotLog(entries = []) {
     const el = $id('training-shot-log');
     if (!el) return;
@@ -8039,6 +8067,7 @@ export class UI {
     const hudAffix =
       this.trainingTab !== 'drills' && ZOMBIES[state.targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none';
     this.updateTrainingWeatherHud(state.weatherId, this.training?.blizzardSnapshot?.() || null, hudAffix);
+    this.renderTrainingDamageBreakdown(this.trainingStatsCache?.damageBreakdown || null);
     this.renderTrainingShotLog(this.trainingStatsCache?.shotLog || []);
     this.updateTrainingDrillPanel(this.training?._drillSnapshot?.() || this.trainingStatsCache?.drill || null);
   }
@@ -8062,6 +8091,7 @@ export class UI {
       s.shotsFired > 0 ? `${Math.round(clamp(s.accuracy || 0, 0, 1) * 100)}%` : '—';
     const statsAffix = ELITE_AFFIXES[s.targetAffix] ? s.targetAffix : 'none';
     this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null, statsAffix);
+    this.renderTrainingDamageBreakdown(s.damageBreakdown || null);
     this.renderTrainingShotLog(s.shotLog || []);
     this.updateTrainingHeatmapButton();
     if (s.drill !== undefined) this.updateTrainingDrillPanel(s.drill);
