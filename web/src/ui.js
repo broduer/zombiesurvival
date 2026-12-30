@@ -7196,6 +7196,7 @@ export class UI {
     const roleFav = this.statsFavourite(c.rolePlays, ROLE_ORDER, ROLES);
     const mutFav = this.statsFavourite(c.mutatorRuns, MUTATOR_ORDER, MUTATORS);
     const wxFav = this.statsFavourite(c.weatherRuns, WEATHER_ORDER, WEATHERS);
+    const weaponFav = this.statsFavourite(c.killsByWeapon, Object.keys(WEAPONS), WEAPONS);
     const enemyDefs = [];
     const seenEnemy = new Set();
     for (const id of BESTIARY_ORDER) {
@@ -7253,6 +7254,7 @@ export class UI {
       ${this.statsFavCard('role', 'Favourite role', roleFav, 'No role runs yet', 'run', 'of role runs')}
       ${this.statsFavCard('mutator', 'Favourite mutator', mutFav, 'No mutator runs yet', 'pick', 'of mutator picks')}
       ${this.statsFavCard('weather', 'Favourite weather', wxFav, 'No weather runs yet', 'run', 'of all runs')}
+      ${this.statsFavCard('weapon', 'Favourite weapon', weaponFav, 'No weapon kills yet', 'kill', 'of all weapon kills')}
       <div class="stats-card-head stats-enemy-head"><span class="stats-card-title">Enemy breakdown</span><span class="stats-card-note">${fmtNum(enemyTotal)} kill${enemyTotal === 1 ? '' : 's'}</span></div>
       ${enemyHtml}
       ${eliteHtml}`;
