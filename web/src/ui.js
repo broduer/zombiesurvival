@@ -7328,6 +7328,11 @@ export class UI {
       this.app.audio.uiClick();
       this.training.resetStats();
     });
+    $id('training-random-setup').addEventListener('click', () => {
+      this.app.audio.ensure?.();
+      this.app.audio.uiClick();
+      this.randomTrainingSetup();
+    });
     $id('training-replay-transition').addEventListener('click', () => {
       if (!this.training || this.trainingTab !== 'weather') return;
       this.app.audio.ensure();
@@ -7388,6 +7393,47 @@ export class UI {
     this.trainingState.weatherId = 'clear';
     this._trainingWeatherSig = null;
     this.showScreen('title');
+  }
+
+  randomTrainingSetup() {
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const shuffle = (list) => {
+      const out = [...list];
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    };
+    const weaponPool = Object.keys(WEAPONS).filter((id) => WEAPONS[id]);
+    const rolePool = ROLE_ORDER.filter((id) => ROLES[id]);
+    const trinketPool = shuffle(Object.keys(TRINKETS).filter((id) => TRINKETS[id]));
+    const targetPool = [
+      ...BESTIARY_ORDER.filter((id) => ZOMBIES[id]),
+      ...Object.keys(BOSSES).filter((id) => BOSSES[id] && !BESTIARY_ORDER.includes(id)),
+    ];
+    const weatherPool = WEATHER_ORDER.filter((id) => WEATHERS[id]);
+    const weaponId = pick(weaponPool);
+    const roleId = pick(rolePool);
+    const trinketCount = Math.floor(Math.random() * (Math.min(MAX_TRINKETS_IN_RUN, trinketPool.length) + 1));
+    const trinketIds = trinketPool.slice(0, trinketCount);
+    const targetId = pick(targetPool);
+    const targetMotion = Math.random() < 0.5 ? 'stationary' : 'patrol';
+    const weatherId = pick(weatherPool);
+    const state = this.trainingState;
+    state.weaponId = weaponId;
+    state.roleId = roleId;
+    state.trinketIds = trinketIds;
+    state.targetId = targetId;
+    state.targetMotion = targetMotion;
+    state.weatherId = weatherId;
+    if (this.training) {
+      this.training.setLoadout(state, { reset: true });
+      this.training.setWeather(weatherId);
+      this.training.setTargetMotion(targetMotion);
+    }
+    this.renderTraining();
+    return { weaponId, roleId, trinketIds, targetId, targetMotion, weatherId };
   }
 
   setTrainingTab(tab) {
