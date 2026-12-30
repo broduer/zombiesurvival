@@ -4487,7 +4487,6 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
   .training-hints { font-size: 8.5px; gap: 4px 10px; }
   .training-stats { padding: 11px 12px; }
   .training-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .training-actions #training-reset-stats { grid-column: 1 / -1; }
 }
 
 /* ============ Run History Archive ============ */

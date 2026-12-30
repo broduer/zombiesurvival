@@ -7379,6 +7379,11 @@ export class UI {
       this.app.audio.uiClick();
       this.training.resetStats();
     });
+    $id('training-reset-range').addEventListener('click', () => {
+      this.app.audio.ensure?.();
+      this.app.audio.uiClick();
+      this.resetTrainingRange();
+    });
     $id('training-random-setup').addEventListener('click', () => {
       this.app.audio.ensure?.();
       this.app.audio.uiClick();
@@ -7494,6 +7499,33 @@ export class UI {
     this.updateTrainingHeatmapButton();
     this.updateTrainingBossPreviewButton();
     this.showScreen('title');
+  }
+
+  resetTrainingRange() {
+    const state = this.trainingState;
+    state.weaponId = 'battleaxe_pistol';
+    state.roleId = 'assault';
+    state.trinketIds = [];
+    state.targetId = 'classic';
+    state.targetAffix = 'none';
+    state.targetResilience = 'normal';
+    state.targetMotion = 'stationary';
+    state.weatherId = 'clear';
+    if (this.trainingTab === 'drills') {
+      this.trainingTab = 'weapon';
+      if (this.training) this.training.setDrillMode(null);
+    }
+    if (this.training) {
+      this.training.setWeather('clear', { transition: false });
+      this.training.setLoadout(state, { reset: true });
+      this.training.setTargetMotion('stationary');
+      this.training.setHeatmapEnabled(false);
+      this.training.setBossPreviewEnabled(false);
+      this.training.clearPracticeTracking();
+    }
+    this._trainingWeatherSig = null;
+    this.renderTraining();
+    this.toast('Range reset to defaults');
   }
 
   randomTrainingSetup() {
