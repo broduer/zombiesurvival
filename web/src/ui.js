@@ -120,7 +120,7 @@ import {
   normalizeCareer,
   prefersTouch,
 } from './utils.js';
-import { TrainingRange, awardTrainingDrillMedals } from './training.js';
+import { TrainingRange, awardTrainingDrillMedals, rollTrainingSetup } from './training.js';
 
 function esc(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -288,6 +288,8 @@ function iconSvg(name) {
       return base + '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM11 0h2v5h-2zm0 19h2v5h-2zM0 11h5v2H0zm19 0h5v2h-5zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
     case 'reload':
       return base + '<path d="M12 4a8 8 0 1 0 7.5 5.2h-2.4A5.8 5.8 0 1 1 12 6.2V9l4.5-3.6L12 1.8z"/></svg>';
+    case 'dice':
+      return base + '<path fill-rule="evenodd" d="M4 4h16v16H4zm3 3a1.4 1.4 0 1 0 0 2.8A1.4 1.4 0 0 0 7 7zm10 0a1.4 1.4 0 1 0 0 2.8A1.4 1.4 0 0 0 17 7zM12 10.2a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zM7 14.2a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm10 0a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z"/></svg>';
     case 'coins':
       return base + '<path d="M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zm-8 5.5C4 10.2 7.6 11.5 12 11.5s8-1.3 8-3V11c0 1.7-3.6 3-8 3s-8-1.3-8-3zm0 4C4 14.2 7.6 15.5 12 15.5s8-1.3 8-3V15c0 1.7-3.6 3-8 3s-8-1.3-8-3z"/></svg>';
     case 'spark':
@@ -7339,6 +7341,13 @@ export class UI {
       this.app.audio.uiClick();
       this.randomTrainingSetup();
     });
+    $id('training-heatmap-toggle').addEventListener('click', () => {
+      if (!this.training) return;
+      this.app.audio.ensure?.();
+      this.app.audio.uiClick();
+      this.training.toggleHeatmap();
+      this.renderTraining();
+    });
     $id('training-replay-transition').addEventListener('click', () => {
       if (!this.training || this.trainingTab !== 'weather') return;
       this.app.audio.ensure();
@@ -7350,6 +7359,7 @@ export class UI {
       this.app.audio.ensure();
       this.app.audio.uiClick();
       this.training.startDrill();
+      this.renderTraining();
     });
     $id('training-drill-reset').addEventListener('click', () => {
       if (!this.training || !this.training.drill) return;
@@ -7371,6 +7381,7 @@ export class UI {
         audio: this.app.audio,
         onStats: (stats) => this.updateTrainingStats(stats),
         onDrillComplete: (result) => this.recordTrainingDrillResult(result),
+        onRandomDrillRoll: (roll) => this.applyRandomDrillRoll(roll),
       });
     }
     if (BOSSES[this.trainingState.targetId] || !ZOMBIES[this.trainingState.targetId] || !ELITE_AFFIXES[this.trainingState.targetAffix]) {
@@ -7397,38 +7408,20 @@ export class UI {
     this.app.audio.uiClick();
     if (this.training) {
       this.training.stop();
+      this.training.clearPracticeTracking();
+      this.training.setHeatmapEnabled(false);
       this.training.setWeather('clear', { transition: false });
     }
     this.trainingState.weatherId = 'clear';
     this._trainingWeatherSig = null;
+    this.renderTrainingShotLog([]);
+    this.updateTrainingHeatmapButton();
     this.showScreen('title');
   }
 
   randomTrainingSetup() {
-    const pick = (list) => list[Math.floor(Math.random() * list.length)];
-    const shuffle = (list) => {
-      const out = [...list];
-      for (let i = out.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [out[i], out[j]] = [out[j], out[i]];
-      }
-      return out;
-    };
-    const weaponPool = Object.keys(WEAPONS).filter((id) => WEAPONS[id]);
-    const rolePool = ROLE_ORDER.filter((id) => ROLES[id]);
-    const trinketPool = shuffle(Object.keys(TRINKETS).filter((id) => TRINKETS[id]));
-    const targetPool = [
-      ...BESTIARY_ORDER.filter((id) => ZOMBIES[id]),
-      ...Object.keys(BOSSES).filter((id) => BOSSES[id] && !BESTIARY_ORDER.includes(id)),
-    ];
-    const weatherPool = WEATHER_ORDER.filter((id) => WEATHERS[id]);
-    const weaponId = pick(weaponPool);
-    const roleId = pick(rolePool);
-    const trinketCount = Math.floor(Math.random() * (Math.min(MAX_TRINKETS_IN_RUN, trinketPool.length) + 1));
-    const trinketIds = trinketPool.slice(0, trinketCount);
-    const targetId = pick(targetPool);
-    const targetMotion = Math.random() < 0.5 ? 'stationary' : 'patrol';
-    const weatherId = pick(weatherPool);
+    const roll = rollTrainingSetup();
+    const { weaponId, roleId, trinketIds, targetId, targetMotion, weatherId } = roll;
     const state = this.trainingState;
     state.weaponId = weaponId;
     state.roleId = roleId;
@@ -7443,7 +7436,19 @@ export class UI {
       this.training.setTargetMotion(targetMotion);
     }
     this.renderTraining();
-    return { weaponId, roleId, trinketIds, targetId, targetMotion, weatherId };
+    return roll;
+  }
+
+  applyRandomDrillRoll(roll) {
+    if (!roll) return;
+    const state = this.trainingState;
+    state.weaponId = WEAPONS[roll.weaponId] ? roll.weaponId : state.weaponId;
+    state.roleId = ROLES[roll.roleId] ? roll.roleId : state.roleId;
+    state.trinketIds = Array.isArray(roll.trinketIds) ? roll.trinketIds.filter((id) => TRINKETS[id]).slice(0, MAX_TRINKETS_IN_RUN) : [];
+    state.targetMotion = roll.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    state.weatherId = WEATHERS[roll.weatherId] ? roll.weatherId : 'clear';
+    state.targetAffix = 'none';
+    this.renderTraining();
   }
 
   setTrainingTab(tab) {
@@ -7801,6 +7806,7 @@ export class UI {
         return left > 0 ? `Reloads left: ${left} / ${def.reloadLimit}` : 'No reloads left — make every shot count.';
       }
       if (def.mode === 'boss') return `Defeat ${BOSSES[def.targetId]?.name || 'the boss'} before time runs out.`;
+      if (def.randomLoadout) return `Destroy ${def.targetCount} Fresh Dead targets with the rolled loadout as fast as possible.`;
       if (def.patrolTarget) return `Destroy ${def.targetCount} patrolling ${ZOMBIES[def.targetId]?.name || 'Fresh Dead'} as fast as possible.`;
       return `Destroy ${def.targetCount} targets as fast as possible.`;
     }
@@ -7824,6 +7830,66 @@ export class UI {
       return res.reason === 'timeout' ? `Time expired — ${BOSSES[def.targetId]?.name || 'the boss'} survived.` : 'Drill failed — press Reset Drill to try again.';
     }
     return '';
+  }
+
+  renderTrainingShotLog(entries = []) {
+    const el = $id('training-shot-log');
+    if (!el) return;
+    const list = Array.isArray(entries) ? entries.slice(0, 5) : [];
+    const sig = JSON.stringify(list);
+    if (this._trainingShotLogSig === sig) return;
+    this._trainingShotLogSig = sig;
+    if (!list.length) {
+      el.innerHTML = '<div class="training-shot-empty">No shots yet.</div>';
+      return;
+    }
+    el.innerHTML = list
+      .map((e) => {
+        const hit = !!e.hit;
+        const gap = e.gap == null || !Number.isFinite(Number(e.gap)) ? '—' : `${Number(e.gap).toFixed(2)}s`;
+        const dmg = Math.max(0, Math.round(Number(e.damage) || 0));
+        const result = hit ? `HIT ${dmg}` : 'MISS 0';
+        const kill = e.killed ? 'KILL' : 'NO KILL';
+        return `<div class="training-shot-row ${hit ? 'hit' : 'miss'}${e.killed ? ' killed' : ''}">
+          <span class="tsl-weapon" title="${esc(e.weaponName || '')}">${esc(e.weaponName || '—')}</span>
+          <span class="tsl-result">${esc(result)}</span>
+          <span class="tsl-kill">${esc(kill)}</span>
+          <span class="tsl-gap">${esc(gap)}</span>
+        </div>`;
+      })
+      .join('');
+  }
+
+  updateTrainingHeatmapButton() {
+    const wrap = $id('training-heatmap-wrap');
+    const btn = $id('training-heatmap-toggle');
+    if (!wrap || !btn) return;
+    const hidden = this.trainingTab === 'drills';
+    wrap.classList.toggle('hidden', hidden);
+    const enabled = !!this.training?.heatmapEnabled;
+    btn.disabled = hidden;
+    btn.classList.toggle('active', enabled && !hidden);
+    btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    const label = enabled ? 'HIT HEATMAP ON' : 'HIT HEATMAP';
+    if (btn.textContent !== label) btn.textContent = label;
+    btn.title = enabled ? 'Hide hit and miss markers on the range' : 'Show where shots land and miss on the range';
+  }
+
+  trainingDrillRollHtml(roll) {
+    if (!roll) return '<span class="training-drill-roll-empty">Starts with a fresh random weapon, role, trinkets, target motion and weather.</span>';
+    const weapon = WEAPONS[roll.weaponId]?.name || '—';
+    const role = ROLES[roll.roleId]?.name || '—';
+    const trinkets = (roll.trinketIds || []).map((id) => TRINKETS[id]?.name).filter(Boolean);
+    const trinketText = trinkets.length ? trinkets.join(', ') : 'None';
+    const motion = roll.targetMotion === 'patrol' ? 'Patrol' : 'Stationary';
+    const weather = WEATHERS[roll.weatherId]?.name || 'Clear';
+    return `<div class="training-drill-roll-grid">
+      <span class="training-drill-roll-chip"><small>Weapon</small><b>${esc(weapon)}</b></span>
+      <span class="training-drill-roll-chip"><small>Role</small><b>${esc(role)}</b></span>
+      <span class="training-drill-roll-chip"><small>Trinkets</small><b>${esc(trinketText)}</b></span>
+      <span class="training-drill-roll-chip"><small>Motion</small><b>${esc(motion)}</b></span>
+      <span class="training-drill-roll-chip"><small>Weather</small><b>${esc(weather)}</b></span>
+    </div>`;
   }
 
   updateTrainingDrillPanel(snapshot = null) {
@@ -7850,6 +7916,7 @@ export class UI {
       reloadsLeft: def.reloadLimit ?? null,
       reloadLimit: def.reloadLimit ?? null,
       result: null,
+      roll: this.training?.drill?.roll ? { ...this.training.drill.roll, trinketIds: [...(this.training.drill.roll.trinketIds || [])] } : null,
     };
     panel.classList.remove('hidden');
     const titleEl = $id('training-drill-title');
@@ -7867,6 +7934,21 @@ export class UI {
     if (statusEl.className !== statusCls) statusEl.className = statusCls;
     const statusText = this.trainingDrillStatusText(def, snap, status);
     if (statusEl.textContent !== statusText) statusEl.textContent = statusText;
+    const rollEl = $id('training-drill-roll');
+    if (rollEl) {
+      if (!def.randomLoadout) {
+        rollEl.classList.add('hidden');
+        if (rollEl.innerHTML) rollEl.innerHTML = '';
+      } else {
+        rollEl.classList.remove('hidden');
+        const roll = snap.roll || this.training?.drill?.roll || null;
+        const html = this.trainingDrillRollHtml(roll);
+        if (rollEl.dataset.rollSig !== (roll ? JSON.stringify(roll) : '')) {
+          rollEl.dataset.rollSig = roll ? JSON.stringify(roll) : '';
+          rollEl.innerHTML = html;
+        }
+      }
+    }
     const startBtn = $id('training-drill-start');
     const running = status === 'running';
     startBtn.disabled = running;
@@ -7953,10 +8035,12 @@ export class UI {
       affixPicker.innerHTML = showAffix ? this.trainingAffixPickerHtml() : '';
     }
     $id('training-loadout').innerHTML = this.trainingLoadoutHtml();
+    this.updateTrainingHeatmapButton();
     const hudAffix =
       this.trainingTab !== 'drills' && ZOMBIES[state.targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none';
     this.updateTrainingWeatherHud(state.weatherId, this.training?.blizzardSnapshot?.() || null, hudAffix);
-    this.updateTrainingDrillPanel(this.trainingStatsCache?.drill || null);
+    this.renderTrainingShotLog(this.trainingStatsCache?.shotLog || []);
+    this.updateTrainingDrillPanel(this.training?._drillSnapshot?.() || this.trainingStatsCache?.drill || null);
   }
 
   updateTrainingStats(stats) {
@@ -7978,6 +8062,8 @@ export class UI {
       s.shotsFired > 0 ? `${Math.round(clamp(s.accuracy || 0, 0, 1) * 100)}%` : '—';
     const statsAffix = ELITE_AFFIXES[s.targetAffix] ? s.targetAffix : 'none';
     this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null, statsAffix);
+    this.renderTrainingShotLog(s.shotLog || []);
+    this.updateTrainingHeatmapButton();
     if (s.drill !== undefined) this.updateTrainingDrillPanel(s.drill);
   }
 

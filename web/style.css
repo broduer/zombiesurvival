@@ -4311,6 +4311,37 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-drill-status.failed { color: #ffb3a6; border-color: rgba(226, 67, 56, 0.5); background: rgba(226, 67, 56, 0.1); font-weight: 700; }
 .training-drill-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .training-drill-actions .btn { flex: 1 1 140px; padding: 9px 12px; font-size: 10px; letter-spacing: 0.1em; }
+.training-shot-log { display: flex; flex-direction: column; gap: 4px; }
+.training-shot-head,
+.training-shot-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px 40px 30px;
+  gap: 4px;
+  align-items: center;
+}
+.training-shot-head { font-size: 7px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 0 2px; }
+.training-shot-list { display: flex; flex-direction: column; gap: 3px; }
+.training-shot-row { padding: 3px 4px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 3px; background: rgba(255, 255, 255, 0.025); font-size: 7.5px; line-height: 1.2; color: var(--muted); }
+.training-shot-row.hit { border-color: rgba(240, 181, 65, 0.28); color: #e8dcc4; }
+.training-shot-row.miss { opacity: 0.78; }
+.training-shot-row .tsl-weapon { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: #efe9db; }
+.training-shot-row .tsl-result { font-family: var(--mono); font-size: 7.5px; color: #ffe1a0; white-space: nowrap; }
+.training-shot-row.miss .tsl-result { color: #9fb3c4; }
+.training-shot-row .tsl-kill { font-size: 7px; letter-spacing: 0.04em; font-weight: 800; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.training-shot-row.killed .tsl-kill { color: #ffd678; }
+.training-shot-row .tsl-gap { font-family: var(--mono); font-size: 7.5px; text-align: right; white-space: nowrap; }
+.training-shot-empty { padding: 4px 5px; border: 1px dashed rgba(255, 255, 255, 0.1); border-radius: 3px; font-size: 8.5px; color: var(--dim); }
+.training-heatmap-wrap { display: flex; }
+.training-heatmap-wrap.hidden { display: none; }
+.training-heatmap-btn { width: 100%; padding: 8px 10px; font-size: 10px; letter-spacing: 0.1em; }
+.training-heatmap-btn.active { color: #17120a; background: linear-gradient(180deg, #ffd578, #dfa136); border-color: #ffe3a3; }
+.training-drill-roll { font-size: 9px; color: var(--muted); }
+.training-drill-roll.hidden { display: none; }
+.training-drill-roll-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.training-drill-roll-chip { display: flex; flex-direction: column; gap: 2px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, 0.03); min-width: 0; }
+.training-drill-roll-chip small { font-size: 7px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-soft); font-weight: 700; }
+.training-drill-roll-chip b { font-size: 9px; color: #efe9db; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.training-drill-roll-empty { display: block; padding: 5px 7px; border: 1px dashed rgba(255, 255, 255, 0.1); border-radius: 4px; font-size: 9px; color: var(--muted); }
 .training-drill-card-best { display: flex; align-items: center; gap: 4px; font-size: 8px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-soft); font-weight: 700; margin-top: 2px; }
 .training-drill-card-best b { color: #ffe1a0; font-family: var(--mono); font-size: 9px; letter-spacing: 0; }
 .training-drill-medal-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 2px 5px; border: 1px solid rgba(240, 181, 65, 0.55); border-radius: 3px; background: linear-gradient(180deg, rgba(240, 181, 65, 0.2), rgba(45, 32, 12, 0.45)); color: var(--gold-soft); font-size: 7px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.2; }
@@ -4350,6 +4381,7 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
   .training-drill-metric { min-width: 0; padding: 5px 5px; }
   .training-drill-metric b { font-size: 18px; }
   .training-drill-actions .btn { padding: 9px 8px; font-size: 9px; }
+  .training-drill-roll-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .training-hints { font-size: 8.5px; gap: 4px 10px; }
   .training-stats { padding: 11px 12px; }
   .training-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

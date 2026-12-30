@@ -1,6 +1,6 @@
 // Solo Training Range: standalone live-fire sandbox with practice targets.
 
-import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, WEATHERS, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS, ELITE_AFFIXES } from './config.js';
+import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, WEATHERS, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS, ELITE_AFFIXES, ROLE_ORDER, WEATHER_ORDER, BESTIARY_ORDER } from './config.js';
 import { clamp, angleDiff, rand, dist2 } from './utils.js';
 import { Renderer } from './render.js';
 
@@ -24,6 +24,36 @@ const RANGE_WEATHER_TRANSITION_TIME = 1;
 const TARGET_PATROL_MIN_X = TARGET_START.x - 100;
 const TARGET_PATROL_MAX_X = TARGET_START.x + 100;
 const TARGET_PATROL_SPEED = 90;
+const MAX_SHOT_LOG = 5;
+const MAX_HEATMAP_MARKS = 320;
+
+export function rollTrainingSetup({ fixedTargetId = null } = {}) {
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const shuffle = (list) => {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  const weaponPool = Object.keys(WEAPONS).filter((id) => WEAPONS[id]);
+  const rolePool = ROLE_ORDER.filter((id) => ROLES[id]);
+  const trinketPool = shuffle(Object.keys(TRINKETS).filter((id) => TRINKETS[id]));
+  const targetPool = [
+    ...BESTIARY_ORDER.filter((id) => ZOMBIES[id]),
+    ...Object.keys(BOSSES).filter((id) => BOSSES[id] && !BESTIARY_ORDER.includes(id)),
+  ];
+  const weatherPool = WEATHER_ORDER.filter((id) => WEATHERS[id]);
+  const weaponId = pick(weaponPool);
+  const roleId = pick(rolePool);
+  const trinketCount = Math.floor(Math.random() * (Math.min(MAX_TRINKETS_IN_RUN, trinketPool.length) + 1));
+  const trinketIds = trinketPool.slice(0, trinketCount);
+  const targetId = fixedTargetId && (ZOMBIES[fixedTargetId] || BOSSES[fixedTargetId]) ? fixedTargetId : pick(targetPool);
+  const targetMotion = Math.random() < 0.5 ? 'stationary' : 'patrol';
+  const weatherId = pick(weatherPool);
+  return { weaponId, roleId, trinketIds, targetId, targetMotion, weatherId };
+}
 
 export function trainingDrillMedalEarned(def, rec) {
   if (!def || !def.medalId || !MEDALS[def.medalId] || !rec || typeof rec !== 'object') return false;
@@ -69,6 +99,7 @@ export class TrainingRange {
     this.audio = opts.audio || null;
     this.onStats = opts.onStats || (() => {});
     this.onDrillComplete = opts.onDrillComplete || (() => false);
+    this.onRandomDrillRoll = opts.onRandomDrillRoll || (() => {});
     this.drawTools = Object.create(Renderer.prototype);
     this.drawGame = {
       time: 0,
@@ -128,6 +159,11 @@ export class TrainingRange {
     this.eliteFlash = 0;
     this.eliteFlashPos = null;
     this.eliteBursts = [];
+    this.shotLog = [];
+    this._shotSeq = 0;
+    this._lastShotAt = null;
+    this.heatmapEnabled = false;
+    this.hitHeatmap = [];
     this.recoil = 0;
     this.shake = 0;
     this.reloading = false;
@@ -516,8 +552,27 @@ export class TrainingRange {
     this.attackCd = 0;
   }
 
+  clearPracticeTracking() {
+    this.shotLog = [];
+    this._lastShotAt = null;
+    this._shotSeq = 0;
+    this.hitHeatmap = [];
+  }
+
+  setHeatmapEnabled(enabled) {
+    this.heatmapEnabled = !!enabled;
+    return this.heatmapEnabled;
+  }
+
+  toggleHeatmap() {
+    this.heatmapEnabled = !this.heatmapEnabled;
+    this._emitStats(true);
+    return this.heatmapEnabled;
+  }
+
   resetSession() {
     this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
+    this.clearPracticeTracking();
     this._clearTransient();
     if (this.drill) {
       const d = this.drill;
@@ -660,6 +715,7 @@ export class TrainingRange {
           reloadsLeft: def.reloadLimit ?? null,
           spawnIndex: 0,
           result: null,
+          roll: null,
         }
       : null;
     this.resetSession();
@@ -667,8 +723,28 @@ export class TrainingRange {
 
   startDrill() {
     if (!this.drill || this.drill.status === 'running') return;
-    this.resetSession();
     const d = this.drill;
+    if (d.def?.randomLoadout) {
+      const roll = rollTrainingSetup({ fixedTargetId: d.def.targetId || 'fresh' });
+      d.roll = roll;
+      this.state = {
+        ...this.state,
+        weaponId: roll.weaponId,
+        roleId: roll.roleId,
+        trinketIds: [...roll.trinketIds],
+        targetAffix: 'none',
+      };
+      this._applyLoadout();
+      this.setWeather(roll.weatherId);
+      this.setTargetMotion(roll.targetMotion);
+      try {
+        this.onRandomDrillRoll(roll, { ...this.state });
+      } catch (err) {
+        /* ignore */
+      }
+    }
+    this.resetSession();
+    d.status = 'running';
     d.status = 'running';
     d.elapsed = 0;
     d.remaining = d.def.timeLimit || 0;
@@ -682,6 +758,7 @@ export class TrainingRange {
 
   resetDrill() {
     if (!this.drill) return;
+    if (this.drill.def?.randomLoadout) this.drill.roll = null;
     this.resetSession();
   }
 
@@ -785,6 +862,7 @@ export class TrainingRange {
       reloadsLeft: d.reloadsLeft,
       reloadLimit: d.def.reloadLimit ?? null,
       result: d.result ? { ...d.result } : null,
+      roll: d.roll ? { ...d.roll, trinketIds: [...(d.roll.trinketIds || [])] } : null,
     };
   }
 
@@ -831,6 +909,7 @@ export class TrainingRange {
 
   resetStats() {
     this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
+    this.clearPracticeTracking();
     this.bullets.length = 0;
     this.floating.length = 0;
     this.slashes.length = 0;
@@ -881,6 +960,9 @@ export class TrainingRange {
       weather: this.weatherId,
       blizzard: this.blizzardSnapshot(),
       drill: this._drillSnapshot(),
+      shotLog: this.shotLog.map((e) => ({ ...e })),
+      heatmapEnabled: this.heatmapEnabled,
+      heatmapCount: this.hitHeatmap.length,
     });
   }
 
@@ -904,7 +986,10 @@ export class TrainingRange {
   _updateTargetMotion(dt) {
     const t = this.target;
     if (this.drill) {
-      const patrol = !!(this.drill.def && this.drill.def.patrolTarget) && this.drill.status === 'running';
+      const def = this.drill.def || {};
+      const patrol =
+        this.drill.status === 'running' &&
+        (!!def.patrolTarget || (!!def.randomLoadout && this.drill.roll?.targetMotion === 'patrol'));
       if (!patrol || !t || t.dead) {
         if (t) t.moving = false;
         return;
@@ -1046,6 +1131,7 @@ export class TrainingRange {
       b.y += b.vy * dt;
       b.life -= dt;
       if (b.x < 8 || b.x > ARENA_W - 8 || b.y < 8 || b.y > ARENA_H - 8 || b.life <= 0) {
+        this._recordHeatmap(clamp(b.x, 8, ARENA_W - 8), clamp(b.y, 8, ARENA_H - 8), false);
         this.bullets.splice(i, 1);
         continue;
       }
@@ -1055,7 +1141,9 @@ export class TrainingRange {
           this.stats.hits += 1;
           let dmg = b.dmg;
           if (b.explosive) dmg += b.explosive.dmg || 0;
-          this._applyDamage(dmg, b);
+          const applied = this._applyDamage(dmg, b);
+          this._recordShotHit(b.shotId, applied, this.target?.dead);
+          this._recordHeatmap(b.x, b.y, true);
           if (b.explosive) this._spawnExplosion(b.x, b.y, b.explosive.radius || 60);
           else this._spawnHitParticles(b.x, b.y, Math.atan2(b.vy, b.vx), b.bolt ? '#bfe9ff' : '#ffd58a');
           this.bullets.splice(i, 1);
@@ -1097,29 +1185,44 @@ export class TrainingRange {
     h.swingDur = 0.2;
     h.swingAnim = 0.2;
     this.stats.shotsFired += 1;
+    const shot = this._recordShotStart();
+    const swingRange = def.range || 46;
+    const missX = clamp(h.x + Math.cos(h.aimAngle) * swingRange, 8, ARENA_W - 8);
+    const missY = clamp(h.y + Math.sin(h.aimAngle) * swingRange, 8, ARENA_H - 8);
     this.audio?.melee?.(def.sfx === 'heavy' ? 'heavy' : 'light');
     this.slashes.push({
       x: h.x,
       y: h.y,
       angle: h.aimAngle,
-      range: def.range || 46,
+      range: swingRange,
       arc: def.arc || 1.5,
       life: 0.16,
       maxLife: 0.16,
       heavy: def.sfx === 'heavy',
     });
-    if (!this.target || this.target.dead) return;
+    if (!this.target || this.target.dead) {
+      this._recordHeatmap(missX, missY, false);
+      return;
+    }
     const dx = this.target.x - h.x;
     const dy = this.target.y - h.y;
     const d = Math.hypot(dx, dy);
     const ang = Math.atan2(dy, dx);
-    if (d > (def.range || 46) + this.target.radius) return;
-    if (Math.abs(angleDiff(ang, h.aimAngle)) > (def.arc || 1.5) / 2 + 0.12) return;
+    if (d > swingRange + this.target.radius) {
+      this._recordHeatmap(missX, missY, false);
+      return;
+    }
+    if (Math.abs(angleDiff(ang, h.aimAngle)) > (def.arc || 1.5) / 2 + 0.12) {
+      this._recordHeatmap(missX, missY, false);
+      return;
+    }
     let dmg = (def.dmg || 10) * this.mult.dmgMul;
     if (def.headcrabMul && this.state.targetId === 'headcrab') dmg *= def.headcrabMul;
     if (def.executeBonus && this.target.hp / this.target.hpMax < 0.35) dmg *= def.executeBonus;
     this.stats.hits += 1;
-    this._applyDamage(dmg, { vx: dx, vy: dy, melee: true });
+    const applied = this._applyDamage(dmg, { vx: dx, vy: dy, melee: true });
+    this._recordShotHit(shot?.id, applied, this.target?.dead);
+    this._recordHeatmap(this.target.x, this.target.y, true);
     this._spawnHitParticles(this.target.x - Math.cos(ang) * 6, this.target.y - Math.sin(ang) * 6, ang, '#ffbfa0');
     this.audio?.meleeHit?.();
     this.shake = Math.min(10, this.shake + (def.sfx === 'heavy' ? 3 : 1.2));
@@ -1137,6 +1240,7 @@ export class TrainingRange {
     h.swingDur = Math.max(0.05, h.swingAnim);
     const originX = h.x + Math.cos(h.aimAngle) * 16;
     const originY = h.y + Math.sin(h.aimAngle) * 16;
+    const shot = this._recordShotStart();
     let baseDmg = (def.dmg || 10) * this.mult.dmgMul;
     if (def.eraseBonus) {
       const clipMax = def.clip || 1;
@@ -1158,6 +1262,7 @@ export class TrainingRange {
         radius: def.projectile === 'bolt' ? 4 : 2.2,
         bolt: def.projectile === 'bolt',
         explosive: def.explosive || null,
+        shotId: shot?.id ?? null,
         seed: Math.random() * 10,
       });
     }
@@ -1206,6 +1311,7 @@ export class TrainingRange {
     const oy = source?.melee ? Math.sin(angle) * 10 : rand(-8, 8);
     this._addFloater(t.x + ox, t.y - t.radius - 6 + oy, `${Math.round(amount)}`, source?.melee ? '#ffd08a' : '#fff1c6');
     if (t.hp <= 0) this._killTarget();
+    return amount;
   }
 
   _killTarget() {
@@ -1258,6 +1364,73 @@ export class TrainingRange {
       });
     }
     this.shake = Math.min(14, this.shake + 5);
+  }
+
+  _recordShotStart() {
+    if (!this.weapon) return null;
+    const gap = this._lastShotAt == null ? null : Math.max(0, this.time - this._lastShotAt);
+    this._lastShotAt = this.time;
+    const entry = {
+      id: ++this._shotSeq,
+      weaponId: this.weapon.id,
+      weaponName: this.weapon.name,
+      damage: 0,
+      hit: false,
+      killed: false,
+      gap,
+    };
+    this.shotLog.unshift(entry);
+    if (this.shotLog.length > MAX_SHOT_LOG) this.shotLog.length = MAX_SHOT_LOG;
+    return entry;
+  }
+
+  _recordShotHit(shotId, damage, killed) {
+    if (shotId == null) return;
+    const entry = this.shotLog.find((e) => e.id === shotId);
+    if (!entry) return;
+    if (damage > 0) {
+      entry.hit = true;
+      entry.damage += damage;
+    }
+    if (killed) entry.killed = true;
+  }
+
+  _recordHeatmap(x, y, hit) {
+    if (!this.heatmapEnabled || this.drill) return;
+    this.hitHeatmap.push({ x: clamp(Number(x) || 0, 0, ARENA_W), y: clamp(Number(y) || 0, 0, ARENA_H), hit: !!hit });
+    if (this.hitHeatmap.length > MAX_HEATMAP_MARKS) this.hitHeatmap.splice(0, this.hitHeatmap.length - MAX_HEATMAP_MARKS);
+  }
+
+  _drawHeatmap(ctx) {
+    if (!this.heatmapEnabled || this.drill || !this.hitHeatmap.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const m of this.hitHeatmap) {
+      if (m.hit) {
+        ctx.fillStyle = 'rgba(255, 181, 65, 0.12)';
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 206, 100, 0.3)';
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 240, 180, 0.9)';
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(160, 195, 225, 0.08)';
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(180, 210, 235, 0.36)';
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   _spawnHitParticles(x, y, angle, color = '#ffd58a') {
@@ -1415,6 +1588,7 @@ export class TrainingRange {
     }
     // player
     this.drawTools.drawHuman(ctx, this.human, this.drawGame);
+    this._drawHeatmap(ctx);
 
     // slash arcs
     for (const s of this.slashes) {

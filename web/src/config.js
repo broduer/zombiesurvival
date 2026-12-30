@@ -2329,6 +2329,21 @@ export const TRAINING_DRILLS = [
     medalId: 'drill_moving',
     medalThreshold: 20,
   },
+  {
+    id: 'random_loadout',
+    name: 'Random Loadout',
+    icon: 'dice',
+    mode: 'rush',
+    metric: 'time',
+    description: 'Roll a fresh random weapon, role, trinkets, target motion and weather, then destroy 8 Fresh Dead targets as fast as possible. Your fastest time is saved.',
+    targetId: 'fresh',
+    targetCount: 8,
+    timeLimit: 0,
+    reloadLimit: null,
+    timerLabel: 'Time',
+    counterLabel: 'Targets',
+    randomLoadout: true,
+  },
 ];
 
 export const TRAINING_DRILL_BY_ID = Object.fromEntries(TRAINING_DRILLS.map((drill) => [drill.id, drill]));
