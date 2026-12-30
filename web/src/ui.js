@@ -1932,6 +1932,40 @@ export class UI {
         if (e.code === 'Escape') {
           e.preventDefault();
           this.closeTraining();
+          return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target && e.target.isContentEditable) return;
+        const tabKey = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
+        if (tabKey) {
+          e.preventDefault();
+          if (e.repeat) return;
+          const tab = TRAINING_TABS[Number(tabKey[1]) - 1];
+          if (tab && tab !== this.trainingTab) {
+            this.app.audio.uiClick();
+            this.setTrainingTab(tab);
+          }
+          return;
+        }
+        if (e.code === 'KeyH') {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (this.training && this.trainingTab !== 'drills') {
+            this.app.audio.ensure?.();
+            this.app.audio.uiClick();
+            this.training.toggleHeatmap();
+            this.renderTraining();
+          }
+          return;
+        }
+        if (e.code === 'KeyT') {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (this.training) {
+            this.app.audio.uiClick();
+            this.training.resetTarget();
+          }
+          return;
         }
         return;
       }
