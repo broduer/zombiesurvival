@@ -7066,6 +7066,9 @@ export class Game {
       if (this.map.id === 'rooftopmall' && s.wavesSurvived >= 10) {
         medals.push({ id: 'night_shift', ...MEDALS.night_shift });
       }
+      if (this.map.id === 'harbor' && s.wavesSurvived >= 10) {
+        medals.push({ id: 'night_pier', ...MEDALS.night_pier });
+      }
       const baseXP =
         s.kills * 2 +
         s.wavesSurvived * 26 +
@@ -7184,6 +7187,9 @@ export class Game {
     }
     if (victory && this.map.id === 'rooftopmall' && !s.skylightDamage && !(s.skylightHits > 0)) {
       medals.push({ id: 'glass_ceiling', ...MEDALS.glass_ceiling });
+    }
+    if (victory && this.map.id === 'harbor') {
+      medals.push({ id: 'dockworker', ...MEDALS.dockworker });
     }
     if (victory && this.weatherId === 'fog') medals.push({ id: 'mist_walker', ...MEDALS.mist_walker });
     if (victory && this.weatherId === 'storm') medals.push({ id: 'storm_chaser', ...MEDALS.storm_chaser });
