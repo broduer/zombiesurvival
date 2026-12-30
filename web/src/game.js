@@ -368,6 +368,7 @@ export class Game {
       bulletsHit: 0,
       timesTurned: 0,
       botsTurned: 0,
+      coopRevives: 0,
       wavesSurvived: 0,
       survivorsInfected: 0,
       playerInfections: 0,
@@ -2629,6 +2630,7 @@ export class Game {
     this.hooks.banner?.('REVIVED', `${targetLabel} is back on their feet`, 'clear');
     this.hooks.notify?.(`${this.playerLabel(reviver)} revived ${targetLabel}!`, 'teal');
     this.pushFeedEvent(`${targetLabel} revived by ${this.playerLabel(reviver)}`, 'revived');
+    this.stats.coopRevives = (this.stats.coopRevives || 0) + 1;
     return true;
   }
 
@@ -7059,6 +7061,7 @@ export class Game {
         bossKills: s.bossKills,
         bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
       meleeKills: s.meleeKills || 0,
+      coopRevives: s.coopRevives || 0,
       barricadesLost: s.barricadesLost || 0,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
@@ -7101,6 +7104,9 @@ export class Game {
       if (this.map.id === 'harbor' && s.wavesSurvived >= 10) {
         medals.push({ id: 'night_pier', ...MEDALS.night_pier });
       }
+      if (this.coop && (s.coopRevives || 0) > 0) {
+        medals.push({ id: 'guardian_angel', ...MEDALS.guardian_angel });
+      }
       const baseXP =
         s.kills * 2 +
         s.wavesSurvived * 26 +
@@ -7136,6 +7142,7 @@ export class Game {
         bossKills: s.bossKills,
         bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
       meleeKills: s.meleeKills || 0,
+      coopRevives: s.coopRevives || 0,
       barricadesLost: s.barricadesLost || 0,
         damageDealt: Math.round(s.damageDealt),
         pointsEarned: s.pointsEarned,
@@ -7193,6 +7200,7 @@ export class Game {
         bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
         evolutionsBought: s.evolutionsBought || 0,
         meleeKills: s.meleeKills || 0,
+        coopRevives: s.coopRevives || 0,
         barricadesLost: s.barricadesLost || 0,
         zombieDeaths: s.zombieDeaths || 0,
         time: this.time,
@@ -7216,6 +7224,7 @@ export class Game {
     if (accuracy >= 0.45 && s.bulletsFired >= 30) medals.push({ id: 'sharpshooter', ...MEDALS.sharpshooter });
     if (victory && s.timesTurned === 0) medals.push({ id: 'untouchable', ...MEDALS.untouchable });
     if (victory && s.botsTurned === 0) medals.push({ id: 'party_saver', ...MEDALS.party_saver });
+    if (this.coop && (s.coopRevives || 0) > 0) medals.push({ id: 'guardian_angel', ...MEDALS.guardian_angel });
     if (victory && this.map.id === 'subway' && !this.usedServiceRoom) {
       medals.push({ id: 'service_denied', ...MEDALS.service_denied });
     }
@@ -7254,6 +7263,7 @@ export class Game {
       bossKills: s.bossKills,
       bossKillsByBoss: { ...(s.bossKillsByBoss || {}) },
       meleeKills: s.meleeKills || 0,
+      coopRevives: s.coopRevives || 0,
       barricadesLost: s.barricadesLost || 0,
       damageDealt: Math.round(s.damageDealt),
       pointsEarned: s.pointsEarned,

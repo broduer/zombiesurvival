@@ -1254,6 +1254,7 @@ export const MEDALS = {
   sharpshooter: { name: 'Sharpshooter', desc: 'Landed 45% or more of your shots in a run.' },
   untouchable: { name: 'Untouchable', desc: 'Finished a run without being turned.' },
   party_saver: { name: 'Team Player', desc: 'Kept every squadmate alive through a full run.' },
+  guardian_angel: { name: 'Guardian Angel', desc: 'Revived a downed co-op teammate during a Survivor or Endless run.' },
   outbreak: { name: 'Outbreak', desc: 'Turned every AI survivor before wave six ended.' },
   predator: { name: 'Predator', desc: 'Personally infected all three survivors in a single run.' },
   relentless: { name: 'Relentless', desc: 'Won as the horde without your zombie being destroyed.' },
