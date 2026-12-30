@@ -3503,6 +3503,10 @@ body.touch-mode .hud-milestone-chip .hm-tag { display: none; }
 .stats-card-title { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-soft); font-weight: 700; }
 .stats-card-note { font-family: var(--mono); font-size: 8.5px; color: var(--dim); }
 .stats-totals-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.stats-coop-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.stats-coop-stat { padding: 7px 8px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.035); text-align: center; min-width: 0; }
+.stats-coop-stat b { display: block; font-family: var(--display); font-size: 22px; font-weight: 400; line-height: 1; color: var(--gold-soft); }
+.stats-coop-stat small { display: block; font-size: 8px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-top: 3px; line-height: 1.3; }
 .stats-total { padding: 7px 8px; border: 1px solid var(--line); border-radius: 5px; background: rgba(255, 255, 255, 0.035); text-align: center; min-width: 0; }
 .stats-total b { display: block; font-family: var(--display); font-size: 22px; font-weight: 400; line-height: 1; color: var(--gold-soft); }
 .stats-total small { display: block; font-size: 8px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-top: 3px; line-height: 1.3; }
@@ -3576,6 +3580,7 @@ body.touch-mode .hud-milestone-chip .hm-tag { display: none; }
   .stats-milestones-link { width: 100%; }
   .stats-head-playtime { margin-left: 0; width: 100%; flex-direction: row; justify-content: space-between; align-items: center; }
   .stats-totals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-coop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats-wrap { padding-bottom: 12px; }
   #screen-stats .back-btn { white-space: nowrap; flex: 0 0 auto; }
   .records-stats-tab { margin-left: 0; padding: 8px 12px; font-size: 10px; }

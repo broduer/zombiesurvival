@@ -402,6 +402,12 @@ class App {
       }
     }
     career.playtime += Math.max(0, Number(result.time) || 0);
+    if (result.coop) {
+      career.coopRuns += 1;
+      if (result.victory) career.coopWins += 1;
+      const coopRevives = Math.max(0, Math.floor(Number(result.coopRevives) || 0));
+      if (coopRevives > 0) career.coopRevives += coopRevives;
+    }
     profile.medals = profile.medals || {};
     for (const m of result.medals || []) {
       if (m && m.id) profile.medals[m.id] = (profile.medals[m.id] || 0) + 1;

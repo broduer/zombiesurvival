@@ -7181,6 +7181,18 @@ export class UI {
           .join('')}
       </div>`;
 
+    const coopRuns = Math.max(0, Math.floor(Number(c.coopRuns) || 0));
+    const coopWins = Math.min(coopRuns, Math.max(0, Math.floor(Number(c.coopWins) || 0)));
+    const coopRevives = Math.max(0, Math.floor(Number(c.coopRevives) || 0));
+    const coopWinRate = coopRuns > 0 ? Math.round((coopWins / coopRuns) * 100) : 0;
+    $id('stats-coop').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Co-op</span><span class="stats-card-note">${fmtNum(coopRuns)} run${coopRuns === 1 ? '' : 's'} · ${fmtNum(coopWins)} win${coopWins === 1 ? '' : 's'}</span></div>
+      <div class="stats-coop-grid" data-coop-runs="${coopRuns}" data-coop-wins="${coopWins}" data-coop-win-rate="${coopWinRate}" data-coop-revives="${coopRevives}">
+        <div class="stats-coop-stat" data-coop="runs"><b>${fmtNum(coopRuns)}</b><small>Runs</small></div>
+        <div class="stats-coop-stat" data-coop="wins"><b>${fmtNum(coopWins)}</b><small>Wins</small></div>
+        <div class="stats-coop-stat" data-coop="win-rate"><b>${coopWinRate}%</b><small>Win rate</small></div>
+        <div class="stats-coop-stat" data-coop="revives"><b>${fmtNum(coopRevives)}</b><small>Revives</small></div>
+      </div>`;
+
     const roleFav = this.statsFavourite(c.rolePlays, ROLE_ORDER, ROLES);
     const mutFav = this.statsFavourite(c.mutatorRuns, MUTATOR_ORDER, MUTATORS);
     const wxFav = this.statsFavourite(c.weatherRuns, WEATHER_ORDER, WEATHERS);

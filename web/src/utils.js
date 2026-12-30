@@ -111,6 +111,9 @@ export function defaultCareer() {
     weatherRuns: {},
     weatherWins: {},
     weatherFrontWaves: {},
+    coopRuns: 0,
+    coopWins: 0,
+    coopRevives: 0,
     playtime: 0,
   };
 }
@@ -170,6 +173,9 @@ export function normalizeCareer(raw) {
     weatherRuns: cleanNumberMap(raw.weatherRuns),
     weatherWins: cleanNumberMap(raw.weatherWins),
     weatherFrontWaves: cleanNumberMap(raw.weatherFrontWaves),
+    coopRuns: cleanCount(raw.coopRuns),
+    coopWins: cleanCount(raw.coopWins),
+    coopRevives: cleanCount(raw.coopRevives),
     playtime: cleanCount(raw.playtime),
   };
 }
