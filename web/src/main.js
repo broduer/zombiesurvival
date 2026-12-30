@@ -7,7 +7,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { $id, loadProfile, saveProfile, addXP, loadLoadout, saveLoadout, normalizeCareer, normalizeRunHistory, unlockFieldGuide } from './utils.js';
 import { MAP_LIST } from './maps.js';
-import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, BOSSES, WEATHERS, getPerkEffects } from './config.js';
+import { DIFFICULTIES, MUTATOR_ORDER, ROLES, BOSS_RUSH_ROUNDS, BOSSES, WEAPONS, WEATHERS, getPerkEffects } from './config.js';
 import { isDateKey, getDailyChallenge, dailyWeatherForChallenge, DAILY_LOADOUT, evaluateDailyResult, evaluateDailyBonusObjective, dailyResultSummary, syncDailyStreak, syncDailyRewardTrack, syncDailyWeeklyCrates, applyDailyStreakRewards, dailyStreakRewardLabel, getNewDailyMedals } from './daily.js';
 import { getScrapRunBonuses, consumeScrapPacks } from './scrapExchange.js';
 
@@ -368,6 +368,11 @@ class App {
     for (const [enemyId, count] of Object.entries(result.killsByType || {})) {
       const n = Math.max(0, Number(count) || 0);
       if (n > 0) career.killsByType[enemyId] = (career.killsByType[enemyId] || 0) + n;
+    }
+    for (const [weaponId, count] of Object.entries(result.killsByWeapon || {})) {
+      if (!WEAPONS[weaponId]) continue;
+      const n = Math.max(0, Number(count) || 0);
+      if (n > 0) career.killsByWeapon[weaponId] = (career.killsByWeapon[weaponId] || 0) + n;
     }
     career.eliteKills += Math.max(0, Number(result.eliteKills) || 0);
     for (const [affixId, count] of Object.entries(result.eliteKillsByAffix || {})) {

@@ -7159,6 +7159,28 @@ export class UI {
           .join('')}
       </div>`;
 
+    const weaponRows = Object.values(WEAPONS).filter((def) => def && def.id).map((def) => ({
+      id: def.id,
+      name: def.name || def.id,
+      kills: Math.max(0, Math.floor(Number(c.killsByWeapon?.[def.id]) || 0)),
+    }));
+    const weaponKillsTotal = weaponRows.reduce((sum, row) => sum + row.kills, 0);
+    $id('stats-weapons').innerHTML = `<div class="stats-card-head"><span class="stats-card-title">Weapons</span><span class="stats-card-note">${fmtNum(weaponKillsTotal)} kill${weaponKillsTotal === 1 ? '' : 's'} · All modes</span></div>
+      <div class="stats-weapon-table">
+        <div class="stats-weapon-head"><span>Weapon</span><span>Kills</span><span>Share</span></div>
+        ${weaponRows
+          .map((row) => {
+            const share = weaponKillsTotal > 0 ? Math.round((row.kills / weaponKillsTotal) * 100) : 0;
+            return `<div class="stats-weapon-row" data-weapon="${esc(row.id)}" data-kills="${row.kills}" data-share="${share}" title="${esc(`${row.name} — ${fmtNum(row.kills)} kill${row.kills === 1 ? '' : 's'}, ${share}% of all weapon kills`)}">
+              <span class="stats-weapon-name">${esc(row.name)}</span>
+              <b class="stats-weapon-kills">${fmtNum(row.kills)}</b>
+              <b class="stats-weapon-share">${share}%</b>
+              <div class="stats-bar-track stats-weapon-bar"><div class="stats-bar-fill" style="width:${share}%"></div></div>
+            </div>`;
+          })
+          .join('')}
+      </div>`;
+
     const roleFav = this.statsFavourite(c.rolePlays, ROLE_ORDER, ROLES);
     const mutFav = this.statsFavourite(c.mutatorRuns, MUTATOR_ORDER, MUTATORS);
     const wxFav = this.statsFavourite(c.weatherRuns, WEATHER_ORDER, WEATHERS);

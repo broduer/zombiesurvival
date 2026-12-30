@@ -354,6 +354,7 @@ export class Game {
     this.stats = {
       kills: 0,
       killsByType: {},
+      killsByWeapon: {},
       eliteKills: 0,
       eliteKillsByAffix: {},
       bossKills: 0,
@@ -3561,7 +3562,7 @@ export class Game {
       const a = p.aimAngle + (Math.random() - 0.5) * 2 * spreadRad;
       const speed = def.speed || 900;
       if (def.projectile === 'bolt') {
-        this.spawnBolt(originX, originY, a, def, baseDmg, 'player', p);
+        this.spawnBolt(originX, originY, a, def, baseDmg, 'player', p, def.id);
       } else {
         this.spawnBullet({
           x: originX,
@@ -3572,6 +3573,7 @@ export class Game {
           range: def.range,
           source: 'player',
           owner: p,
+          weaponId: def.id,
           knock: def.knock || 50,
           ricochet: !!def.ricochet,
           color: 'rgba(255,232,170,0.95)',
@@ -3630,6 +3632,7 @@ export class Game {
       this.damageZombie(z, dmg, {
         source: 'player',
         owner: p,
+        weaponId: def.id,
         melee: true,
         knock: (def.knock || 120) * (z.isBoss ? 0.25 : 1),
         angle: ang,
@@ -4703,6 +4706,22 @@ export class Game {
     }
   }
 
+  getWeaponKillId(opts = {}) {
+    if (typeof opts.weaponId === 'string' && WEAPONS[opts.weaponId]) return opts.weaponId;
+    if (opts.source !== 'player') return null;
+    const owner = opts.owner && opts.owner.weapons ? opts.owner : this.player && this.player.weapons ? this.player : null;
+    if (!owner || !owner.weapons) return null;
+    if (opts.melee) {
+      const meleeId = owner.weapons.melee || owner.melee?.id;
+      return WEAPONS[meleeId] ? meleeId : null;
+    }
+    if (owner.activeSlot === 'gun' && owner.gun?.def?.id && WEAPONS[owner.gun.def.id]) return owner.gun.def.id;
+    const meleeId = owner.weapons.melee || owner.melee?.id;
+    if (WEAPONS[meleeId]) return meleeId;
+    const gunId = owner.weapons.gun && WEAPONS[owner.weapons.gun] ? owner.weapons.gun : owner.gun?.def?.id;
+    return gunId && WEAPONS[gunId] ? gunId : null;
+  }
+
   damageZombie(z, dmg, opts = {}) {
     if (!z || z.dead) return;
     if (this.roundOver) return;
@@ -4817,6 +4836,11 @@ export class Game {
       this.stats.kills++;
       const typeId = z.def?.id || 'unknown';
       this.stats.killsByType[typeId] = (this.stats.killsByType[typeId] || 0) + 1;
+      const weaponId = this.getWeaponKillId(opts);
+      if (weaponId) {
+        if (!this.stats.killsByWeapon) this.stats.killsByWeapon = {};
+        this.stats.killsByWeapon[weaponId] = (this.stats.killsByWeapon[weaponId] || 0) + 1;
+      }
       if (z.isElite && z.eliteAffix) {
         this.stats.eliteKills = (this.stats.eliteKills || 0) + 1;
         if (!this.stats.eliteKillsByAffix) this.stats.eliteKillsByAffix = {};
@@ -5821,7 +5845,7 @@ export class Game {
     }
   }
 
-  spawnBullet({ x, y, angle, speed, dmg, range, source, owner = null, knock = 0, ricochet = false, color }) {
+  spawnBullet({ x, y, angle, speed, dmg, range, source, owner = null, weaponId = null, knock = 0, ricochet = false, color }) {
     const vx = Math.cos(angle) * speed;
     const vy = Math.sin(angle) * speed;
     this.bullets.push({
@@ -5835,6 +5859,7 @@ export class Game {
       source,
       owner: source,
       ownerPlayer: owner,
+      weaponId,
       knock,
       ricochet,
       bounces: 0,
@@ -5849,7 +5874,7 @@ export class Game {
     });
   }
 
-  spawnBolt(x, y, angle, def, dmg, source, owner = null) {
+  spawnBolt(x, y, angle, def, dmg, source, owner = null, weaponId = null) {
     const speed = def.speed || 760;
     this.projectiles.push({
       type: 'bolt',
@@ -5861,6 +5886,7 @@ export class Game {
       dmg,
       source,
       ownerPlayer: owner,
+      weaponId,
       pierce: def.pierce || 0,
       explosive: def.explosive || null,
       knock: def.knock || 80,
@@ -5937,6 +5963,7 @@ export class Game {
               this.damageZombie(z, b.dmg, {
                 source: b.source,
                 owner: b.ownerPlayer || null,
+                weaponId: b.weaponId || null,
                 knock: b.knock,
                 angle: hitAngle,
                 showNumber: b.source === 'player',
@@ -6086,6 +6113,7 @@ export class Game {
               this.damageZombie(z, p.dmg, {
                 source: p.source,
                 owner: p.ownerPlayer || null,
+                weaponId: p.weaponId || null,
                 knock: p.knock,
                 angle: ang,
                 showNumber: p.source === 'player',
@@ -6134,6 +6162,7 @@ export class Game {
       dmg: p.explosive.dmg,
       source: p.source,
       owner: p.ownerPlayer || null,
+      weaponId: p.weaponId || null,
       color: '#ffb257',
       shake: 7,
       big: false,
@@ -6150,6 +6179,7 @@ export class Game {
       dmg,
       source = 'player',
       owner = null,
+      weaponId = null,
       color = '#ffb060',
       zombieDmg = null,
       damageHumans = false,
@@ -6178,6 +6208,7 @@ export class Game {
       this.damageZombie(z, dmgZ, {
         source,
         owner,
+        weaponId,
         knock: (zombieKnock ?? (big ? 280 : 180)) * falloff * (z.isBoss ? 0.2 : 1),
         angle: Math.atan2(z.y - y, z.x - x),
         showNumber: source === 'player' || source === 'turret',
@@ -7022,6 +7053,7 @@ export class Game {
         wavesSurvived: s.wavesSurvived || 0,
         kills: s.kills,
         killsByType: { ...s.killsByType },
+        killsByWeapon: { ...(s.killsByWeapon || {}) },
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
@@ -7098,6 +7130,7 @@ export class Game {
         wavesSurvived: s.wavesSurvived,
         kills: s.kills,
         killsByType: { ...s.killsByType },
+        killsByWeapon: { ...(s.killsByWeapon || {}) },
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
@@ -7153,6 +7186,7 @@ export class Game {
         pointsEarned: s.pointsEarned,
         pointsSpent: s.pointsSpent,
         killsByType: { ...s.killsByType },
+        killsByWeapon: { ...(s.killsByWeapon || {}) },
         eliteKills: s.eliteKills || 0,
         eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
         bossKills: s.bossKills,
@@ -7214,6 +7248,7 @@ export class Game {
       wavesSurvived: s.wavesSurvived,
       kills: s.kills,
       killsByType: { ...s.killsByType },
+      killsByWeapon: { ...(s.killsByWeapon || {}) },
       eliteKills: s.eliteKills || 0,
       eliteKillsByAffix: { ...(s.eliteKillsByAffix || {}) },
       bossKills: s.bossKills,
