@@ -1,7 +1,7 @@
 // Solo Training Range: standalone live-fire sandbox with practice targets.
 
 import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, WEATHERS, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS, ELITE_AFFIXES, ROLE_ORDER, WEATHER_ORDER, BESTIARY_ORDER } from './config.js';
-import { clamp, angleDiff, rand, dist2 } from './utils.js';
+import { clamp, angleDiff, rand, dist2, normalizeTargetMotion } from './utils.js';
 import { Renderer } from './render.js';
 
 const ARENA_W = 520;
@@ -24,6 +24,8 @@ const RANGE_WEATHER_TRANSITION_TIME = 1;
 const TARGET_PATROL_MIN_X = TARGET_START.x - 100;
 const TARGET_PATROL_MAX_X = TARGET_START.x + 100;
 const TARGET_PATROL_SPEED = 90;
+const TARGET_SPRINT_SPEED = 240;
+const TARGET_SPRINT_PAUSE = 0.6;
 const MAX_SHOT_LOG = 5;
 const MAX_HEATMAP_MARKS = 320;
 const DPS_SAMPLE_INTERVAL = 0.2;
@@ -383,12 +385,13 @@ export class TrainingRange {
   }
 
   setTargetMotion(mode) {
-    const next = mode === 'patrol' ? 'patrol' : 'stationary';
+    const next = normalizeTargetMotion(mode);
     this.targetMotion = next;
     const t = this.target;
     if (t && !this.drill) {
-      t.moving = next === 'patrol' && !t.dead;
-      if (next === 'patrol' && !Number.isFinite(t.patrolDir)) t.patrolDir = 1;
+      t.moving = (next === 'patrol' || next === 'sprint') && !t.dead;
+      if (next !== 'stationary' && !Number.isFinite(t.patrolDir)) t.patrolDir = 1;
+      t.sprintPause = 0;
     }
     return this.targetMotion;
   }
@@ -677,6 +680,7 @@ export class TrainingRange {
       hpMax,
       angle: Math.PI,
       patrolDir: 1,
+      sprintPause: 0,
       seed: Math.random() * 10,
       hitFlash: 0,
       moving: false,
@@ -1024,6 +1028,7 @@ export class TrainingRange {
 
   _updateTargetMotion(dt) {
     const t = this.target;
+    let sprint = false;
     if (this.drill) {
       const def = this.drill.def || {};
       const patrol =
@@ -1033,25 +1038,40 @@ export class TrainingRange {
         if (t) t.moving = false;
         return;
       }
-    } else if (this.targetMotion !== 'patrol') {
-      return;
+    } else {
+      if (this.targetMotion === 'stationary') return;
+      sprint = this.targetMotion === 'sprint';
     }
     if (!t || t.dead) return;
+    if (sprint && (Number(t.sprintPause) || 0) > 0) {
+      t.sprintPause = Math.max(0, t.sprintPause - dt);
+      t.moving = false;
+      return;
+    }
     const dir = t.patrolDir === -1 ? -1 : 1;
     const speedMul = t.eliteDef?.speedMul || 1;
-    let x = t.x + dir * TARGET_PATROL_SPEED * speedMul * dt;
+    const speed = sprint ? TARGET_SPRINT_SPEED : TARGET_PATROL_SPEED;
+    let x = t.x + dir * speed * speedMul * dt;
     let nextDir = dir;
+    let hitEnd = false;
     if (x >= TARGET_PATROL_MAX_X) {
       x = TARGET_PATROL_MAX_X;
       nextDir = -1;
+      hitEnd = true;
     } else if (x <= TARGET_PATROL_MIN_X) {
       x = TARGET_PATROL_MIN_X;
       nextDir = 1;
+      hitEnd = true;
     }
     t.x = x;
     t.patrolDir = nextDir;
-    t.moving = true;
-    t.walkPhase = (Number(t.walkPhase) || 0) + dt * 8 * speedMul;
+    if (sprint && hitEnd) {
+      t.sprintPause = TARGET_SPRINT_PAUSE;
+      t.moving = false;
+    } else {
+      t.moving = true;
+      t.walkPhase = (Number(t.walkPhase) || 0) + dt * (sprint ? 13 : 8) * speedMul;
+    }
   }
 
   _sampleDps(dt) {

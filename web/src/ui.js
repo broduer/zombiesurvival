@@ -119,6 +119,9 @@ import {
   defaultProfile,
   normalizeCareer,
   prefersTouch,
+  TARGET_MOTION_IDS,
+  normalizeTargetMotion,
+  targetMotionLabel,
 } from './utils.js';
 import { TrainingRange, awardTrainingDrillMedals, rollTrainingSetup, TARGET_RESILIENCE, TARGET_RESILIENCE_ORDER, targetResilienceDef, scaledPracticeHp } from './training.js';
 
@@ -5354,7 +5357,7 @@ export class UI {
     }
     this.trainingState.targetId = enemyId;
     if (BOSSES[enemyId] || !ZOMBIES[enemyId] || !ELITE_AFFIXES[this.trainingState.targetAffix]) this.trainingState.targetAffix = 'none';
-    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.targetMotion = normalizeTargetMotion(this.trainingState.targetMotion);
     this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
     this.trainingTab = 'target';
     this.openTraining();
@@ -5364,7 +5367,7 @@ export class UI {
   practiceWeaponFromFieldGuide(weaponId) {
     if (!WEAPONS[weaponId]) return false;
     this.trainingState.weaponId = weaponId;
-    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.targetMotion = normalizeTargetMotion(this.trainingState.targetMotion);
     this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
     this.trainingTab = 'weapon';
     this.openTraining();
@@ -5374,7 +5377,7 @@ export class UI {
   previewWeatherFromFieldGuide(weatherId) {
     if (!WEATHERS[weatherId]) return false;
     this.trainingState.weatherId = weatherId;
-    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.targetMotion = normalizeTargetMotion(this.trainingState.targetMotion);
     this.trainingTab = 'weather';
     this.openTraining();
     return true;
@@ -7413,12 +7416,12 @@ export class UI {
     if (BOSSES[this.trainingState.targetId] || !ZOMBIES[this.trainingState.targetId] || !ELITE_AFFIXES[this.trainingState.targetAffix]) {
       this.trainingState.targetAffix = 'none';
     }
-    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.targetMotion = normalizeTargetMotion(this.trainingState.targetMotion);
     this.trainingState.targetResilience = TARGET_RESILIENCE[this.trainingState.targetResilience] ? this.trainingState.targetResilience : 'normal';
     this.training.setLoadout(this.trainingState, { reset: true });
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.training.setDrillMode(this.trainingTab === 'drills' ? this.trainingDrillId : null);
-    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.targetMotion = normalizeTargetMotion(this.trainingState.targetMotion);
     this.training.setTargetMotion(this.trainingState.targetMotion);
     this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
     this.training.setWeather(this.trainingState.weatherId, { transition: false });
@@ -7475,7 +7478,7 @@ export class UI {
     state.weaponId = WEAPONS[roll.weaponId] ? roll.weaponId : state.weaponId;
     state.roleId = ROLES[roll.roleId] ? roll.roleId : state.roleId;
     state.trinketIds = Array.isArray(roll.trinketIds) ? roll.trinketIds.filter((id) => TRINKETS[id]).slice(0, MAX_TRINKETS_IN_RUN) : [];
-    state.targetMotion = roll.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    state.targetMotion = normalizeTargetMotion(roll.targetMotion);
     state.weatherId = WEATHERS[roll.weatherId] ? roll.weatherId : 'clear';
     state.targetAffix = 'none';
     this.renderTraining();
@@ -7491,7 +7494,7 @@ export class UI {
     const target = (BOSSES[p.targetId] || ZOMBIES[p.targetId])?.name || '—';
     const affix = ZOMBIES[p.targetId] && ELITE_AFFIXES[p.targetAffix] ? ELITE_AFFIXES[p.targetAffix].name : '';
     const trinkets = (Array.isArray(p.trinketIds) ? p.trinketIds : []).map((id) => TRINKETS[id]?.name).filter(Boolean);
-    const motion = p.targetMotion === 'patrol' ? 'Patrol' : 'Stationary';
+    const motion = targetMotionLabel(p.targetMotion);
     const weather = WEATHERS[p.weatherId]?.name || 'Clear';
     return `${weapon} · ${role} · ${trinkets.length ? trinkets.join(', ') : 'No trinkets'} · ${affix ? `${affix} ` : ''}${target} · ${motion} · ${weather}`;
   }
@@ -7549,7 +7552,7 @@ export class UI {
         .slice(0, MAX_TRINKETS_IN_RUN),
       targetId,
       targetAffix: ZOMBIES[targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none',
-      targetMotion: state.targetMotion === 'patrol' ? 'patrol' : 'stationary',
+      targetMotion: normalizeTargetMotion(state.targetMotion),
       weatherId: WEATHERS[state.weatherId] ? state.weatherId : 'clear',
     };
     this.profile.trainingPresets = [...presets, preset];
@@ -7574,7 +7577,7 @@ export class UI {
         .slice(0, MAX_TRINKETS_IN_RUN),
       targetId,
       targetAffix: ZOMBIES[targetId] && ELITE_AFFIXES[preset.targetAffix] ? preset.targetAffix : 'none',
-      targetMotion: preset.targetMotion === 'patrol' ? 'patrol' : 'stationary',
+      targetMotion: normalizeTargetMotion(preset.targetMotion),
       weatherId: WEATHERS[preset.weatherId] ? preset.weatherId : 'clear',
     };
     Object.assign(state, next);
@@ -7665,7 +7668,7 @@ export class UI {
       state.targetId = id;
       if (BOSSES[id]) state.targetAffix = 'none';
     } else if (kind === 'motion') {
-      if ((id !== 'stationary' && id !== 'patrol') || state.targetMotion === id) return;
+      if (!TARGET_MOTION_IDS.includes(id) || state.targetMotion === id) return;
       this.app.audio.uiClick();
       state.targetMotion = id;
       if (this.training) this.training.setTargetMotion(id);
@@ -8122,7 +8125,7 @@ export class UI {
     const role = ROLES[roll.roleId]?.name || '—';
     const trinkets = (roll.trinketIds || []).map((id) => TRINKETS[id]?.name).filter(Boolean);
     const trinketText = trinkets.length ? trinkets.join(', ') : 'None';
-    const motion = roll.targetMotion === 'patrol' ? 'Patrol' : 'Stationary';
+    const motion = targetMotionLabel(roll.targetMotion);
     const weather = WEATHERS[roll.weatherId]?.name || 'Clear';
     return `<div class="training-drill-roll-grid">
       <span class="training-drill-roll-chip"><small>Weapon</small><b>${esc(weapon)}</b></span>
@@ -8288,7 +8291,7 @@ export class UI {
     if (!ZOMBIES[state.targetId] || !ELITE_AFFIXES[state.targetAffix]) state.targetAffix = 'none';
     if (!TARGET_RESILIENCE[state.targetResilience]) state.targetResilience = 'normal';
     if (!WEATHERS[state.weatherId]) state.weatherId = 'clear';
-    state.targetMotion = state.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    state.targetMotion = normalizeTargetMotion(state.targetMotion);
     if (!TRAINING_TABS.includes(this.trainingTab)) this.trainingTab = 'weapon';
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
 

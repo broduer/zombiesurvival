@@ -15,6 +15,14 @@ export const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Mat
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));
 export const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
+export const TARGET_MOTION_IDS = ['stationary', 'patrol', 'sprint'];
+export function normalizeTargetMotion(mode) {
+  return mode === 'patrol' || mode === 'sprint' ? mode : 'stationary';
+}
+export function targetMotionLabel(mode) {
+  return mode === 'patrol' ? 'Patrol' : mode === 'sprint' ? 'Sprint' : 'Stationary';
+}
+
 export function angleDiff(a, b) {
   let d = a - b;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -454,7 +462,7 @@ export function normalizeTrainingPresets(raw) {
       0,
       MAX_TRINKETS_IN_RUN
     );
-    const targetMotion = p.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    const targetMotion = normalizeTargetMotion(p.targetMotion);
     const id = typeof p.id === 'string' && p.id ? p.id : `training_preset_${out.length}_${Date.now()}`;
     out.push({ id, name, weaponId, roleId, trinketIds, targetId, targetAffix, targetMotion, weatherId });
     if (out.length >= 3) break;
