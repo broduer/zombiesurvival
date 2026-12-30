@@ -4335,6 +4335,16 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-drill-history-row.failed .tdh-value { color: var(--muted); }
 .training-drill-history-row .tdh-date { font-size: 8px; color: var(--muted); white-space: nowrap; text-align: right; }
 .training-drill-history-empty { padding: 4px 6px; border: 1px dashed rgba(255, 255, 255, 0.1); border-radius: 4px; font-size: 8.5px; color: var(--dim); }
+.training-dps-spark { display: flex; flex-direction: column; gap: 4px; }
+.training-dps-spark.hidden { display: none; }
+.training-dps-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.training-dps-head .section-label { margin: 0; }
+.training-dps-head small { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+.training-dps-chart { display: block; width: 100%; height: 34px; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, 0.22); }
+.training-dps-baseline { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
+.training-dps-line { fill: none; stroke: #ffd478; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.training-dps-area { fill: rgba(240, 181, 65, 0.16); stroke: none; }
+#screen-training.drill-tab .training-dps-spark { display: none; }
 .training-damage-card { display: flex; flex-direction: column; gap: 4px; }
 .training-damage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .training-damage-total { font-size: 7.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }

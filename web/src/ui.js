@@ -7435,6 +7435,7 @@ export class UI {
     }
     this.trainingState.weatherId = 'clear';
     this._trainingWeatherSig = null;
+    this.renderTrainingDpsSparkline([]);
     this.renderTrainingShotLog([]);
     this.renderTrainingDamageBreakdown(null);
     this.updateTrainingHeatmapButton();
@@ -8000,6 +8001,33 @@ export class UI {
     return '';
   }
 
+  renderTrainingDpsSparkline(samples = []) {
+    const wrap = $id('training-dps-spark');
+    const lineEl = $id('training-dps-line');
+    const areaEl = $id('training-dps-area');
+    const peakEl = $id('training-dps-peak');
+    if (wrap) wrap.classList.toggle('hidden', this.trainingTab === 'drills');
+    if (!lineEl || !areaEl) return;
+    const raw = Array.isArray(samples)
+      ? samples.map((v) => Math.max(0, Number(v) || 0)).slice(-150)
+      : [];
+    const vals = raw.length >= 150 ? raw : [...new Array(150 - raw.length).fill(0), ...raw];
+    const peak = Math.max(0, ...vals);
+    const max = Math.max(1, peak);
+    const pointList = vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * 100;
+      const y = 28 - (v / max) * 24;
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    });
+    const pointsAttr = pointList.join(' ');
+    if (this._trainingDpsSig !== pointsAttr) {
+      this._trainingDpsSig = pointsAttr;
+      lineEl.setAttribute('points', pointsAttr);
+      areaEl.setAttribute('points', `0,28 ${pointsAttr} 100,28`);
+      if (peakEl) peakEl.textContent = `Peak ${fmtNum(Math.round(peak))}`;
+    }
+  }
+
   renderTrainingDamageBreakdown(breakdown = null) {
     const source = breakdown || {};
     const keys = ['melee', 'firearm', 'explosive', 'affix'];
@@ -8281,6 +8309,7 @@ export class UI {
     const hudAffix =
       this.trainingTab !== 'drills' && ZOMBIES[state.targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none';
     this.updateTrainingWeatherHud(state.weatherId, this.training?.blizzardSnapshot?.() || null, hudAffix);
+    this.renderTrainingDpsSparkline(this.trainingStatsCache?.dpsSamples || []);
     this.renderTrainingDamageBreakdown(this.trainingStatsCache?.damageBreakdown || null);
     this.renderTrainingShotLog(this.trainingStatsCache?.shotLog || []);
     this.updateTrainingDrillPanel(this.training?._drillSnapshot?.() || this.trainingStatsCache?.drill || null);
@@ -8305,6 +8334,7 @@ export class UI {
       s.shotsFired > 0 ? `${Math.round(clamp(s.accuracy || 0, 0, 1) * 100)}%` : '—';
     const statsAffix = ELITE_AFFIXES[s.targetAffix] ? s.targetAffix : 'none';
     this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null, statsAffix);
+    this.renderTrainingDpsSparkline(s.dpsSamples || []);
     this.renderTrainingDamageBreakdown(s.damageBreakdown || null);
     this.renderTrainingShotLog(s.shotLog || []);
     this.updateTrainingHeatmapButton();

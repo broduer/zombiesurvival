@@ -26,6 +26,8 @@ const TARGET_PATROL_MAX_X = TARGET_START.x + 100;
 const TARGET_PATROL_SPEED = 90;
 const MAX_SHOT_LOG = 5;
 const MAX_HEATMAP_MARKS = 320;
+const DPS_SAMPLE_INTERVAL = 0.2;
+const DPS_WINDOW_SAMPLES = 150;
 
 export function rollTrainingSetup({ fixedTargetId = null } = {}) {
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -150,6 +152,9 @@ export class TrainingRange {
 
     this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
     this.damageBreakdown = { melee: 0, firearm: 0, explosive: 0, affix: 0 };
+    this.dpsSamples = [];
+    this._dpsTimer = 0;
+    this._dpsLastTotal = 0;
     this.floating = [];
     this.particles = [];
     this.bullets = [];
@@ -559,6 +564,9 @@ export class TrainingRange {
     this._shotSeq = 0;
     this.hitHeatmap = [];
     this.damageBreakdown = { melee: 0, firearm: 0, explosive: 0, affix: 0 };
+    this.dpsSamples = [];
+    this._dpsTimer = 0;
+    this._dpsLastTotal = 0;
   }
 
   setHeatmapEnabled(enabled) {
@@ -944,6 +952,7 @@ export class TrainingRange {
     const dps = this.stats.timeOnTarget > 0 ? this.stats.totalDamage / Math.max(0.1, this.stats.timeOnTarget) : 0;
     this.onStats({
       totalDamage: Math.round(this.stats.totalDamage),
+      dpsSamples: Array.isArray(this.dpsSamples) ? this.dpsSamples.slice(-DPS_WINDOW_SAMPLES) : [],
       damageBreakdown: {
         melee: Math.round(this.damageBreakdown?.melee || 0),
         firearm: Math.round(this.damageBreakdown?.firearm || 0),
@@ -1021,6 +1030,20 @@ export class TrainingRange {
     t.patrolDir = nextDir;
     t.moving = true;
     t.walkPhase = (Number(t.walkPhase) || 0) + dt * 8 * speedMul;
+  }
+
+  _sampleDps(dt) {
+    if (this.drill) return;
+    this._dpsTimer += dt;
+    if (this._dpsTimer < DPS_SAMPLE_INTERVAL) return;
+    const span = this._dpsTimer;
+    this._dpsTimer = 0;
+    const current = Math.max(0, Number(this.stats.totalDamage) || 0);
+    const delta = Math.max(0, current - (Number(this._dpsLastTotal) || 0));
+    this._dpsLastTotal = current;
+    const dps = span > 0 ? delta / span : 0;
+    this.dpsSamples.push(Math.round(dps));
+    if (this.dpsSamples.length > DPS_WINDOW_SAMPLES) this.dpsSamples.splice(0, this.dpsSamples.length - DPS_WINDOW_SAMPLES);
   }
 
   _update(dt) {
@@ -1183,6 +1206,7 @@ export class TrainingRange {
       s.life -= dt;
       if (s.life <= 0) this.slashes.splice(i, 1);
     }
+    this._sampleDps(dt);
   }
 
   _doMeleeAttack() {
