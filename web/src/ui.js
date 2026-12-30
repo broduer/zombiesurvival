@@ -5346,6 +5346,7 @@ export class UI {
   practiceFromFieldGuide(enemyId) {
     if (!ZOMBIES[enemyId] && !BOSSES[enemyId]) {
       if (WEAPONS[enemyId]) return this.practiceWeaponFromFieldGuide(enemyId);
+      if (WEATHERS[enemyId]) return this.previewWeatherFromFieldGuide(enemyId);
       return false;
     }
     this.trainingState.targetId = enemyId;
@@ -5362,6 +5363,15 @@ export class UI {
     this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
     this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
     this.trainingTab = 'weapon';
+    this.openTraining();
+    return true;
+  }
+
+  previewWeatherFromFieldGuide(weatherId) {
+    if (!WEATHERS[weatherId]) return false;
+    this.trainingState.weatherId = weatherId;
+    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingTab = 'weather';
     this.openTraining();
     return true;
   }
@@ -5759,7 +5769,12 @@ export class UI {
       <div class="guide-detail-label">Training Range</div>
       <button id="guide-practice-btn" class="btn primary guide-practice-btn" data-guide-practice="${esc(entry.id)}" type="button" title="${esc(`Practice ${entry.name} in the Training Range`)}">PRACTICE IN TRAINING RANGE</button>
     </div>`
-        : '';
+        : entry.category === 'weather'
+          ? `<div class="guide-detail-section guide-practice">
+      <div class="guide-detail-label">Training Range</div>
+      <button id="guide-practice-btn" class="btn primary guide-practice-btn guide-weather-preview-btn" data-guide-practice="${esc(entry.id)}" data-guide-weather-preview="${esc(entry.id)}" type="button" title="${esc(`Preview ${entry.name} in the Training Range`)}">PREVIEW IN TRAINING RANGE</button>
+    </div>`
+          : '';
     el.innerHTML = `${backBtn}
       <div class="guide-detail-head">
         <span class="guide-detail-icon">${entry.icon}</span>
