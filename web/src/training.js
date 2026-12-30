@@ -29,6 +29,23 @@ const MAX_HEATMAP_MARKS = 320;
 const DPS_SAMPLE_INTERVAL = 0.2;
 const DPS_WINDOW_SAMPLES = 150;
 
+export const TARGET_RESILIENCE = {
+  normal: { id: 'normal', name: 'Normal', hpMul: 1, desc: 'Standard target health.' },
+  tough: { id: 'tough', name: 'Tough', hpMul: 1.5, desc: '50% more target health.' },
+  fragile: { id: 'fragile', name: 'Fragile', hpMul: 0.5, desc: 'Half target health.' },
+};
+export const TARGET_RESILIENCE_ORDER = ['normal', 'tough', 'fragile'];
+
+export function targetResilienceDef(id) {
+  return TARGET_RESILIENCE[id] || TARGET_RESILIENCE.normal;
+}
+
+export function scaledPracticeHp(baseHp, resilienceId) {
+  const base = Math.max(1, Number(baseHp) || 100);
+  const mul = targetResilienceDef(resilienceId).hpMul;
+  return Math.max(1, Math.round(base * mul));
+}
+
 export function rollTrainingSetup({ fixedTargetId = null } = {}) {
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const shuffle = (list) => {
@@ -133,6 +150,7 @@ export class TrainingRange {
       trinketIds: [],
       targetId: 'classic',
       targetAffix: 'none',
+      targetResilience: 'normal',
     };
     this.weapon = WEAPONS.battleaxe_pistol;
     this.role = ROLES.assault;
@@ -345,6 +363,7 @@ export class TrainingRange {
     const roleId = ROLES[next.roleId] ? next.roleId : this.state.roleId;
     const targetId = BOSSES[next.targetId] || ZOMBIES[next.targetId] ? next.targetId : this.state.targetId;
     const targetAffix = ZOMBIES[targetId] && ELITE_AFFIXES[next.targetAffix] ? next.targetAffix : 'none';
+    const targetResilience = TARGET_RESILIENCE[next.targetResilience] ? next.targetResilience : 'normal';
     const trinketIds = (Array.isArray(next.trinketIds) ? next.trinketIds : this.state.trinketIds)
       .filter((id) => TRINKETS[id])
       .slice(0, MAX_TRINKETS_IN_RUN);
@@ -353,11 +372,12 @@ export class TrainingRange {
       roleId !== this.state.roleId ||
       targetId !== this.state.targetId ||
       targetAffix !== this.state.targetAffix ||
+      targetResilience !== this.state.targetResilience ||
       trinketIds.join('|') !== this.state.trinketIds.join('|')
     ) {
       changed = true;
     }
-    this.state = { weaponId, roleId, trinketIds, targetId, targetAffix };
+    this.state = { weaponId, roleId, trinketIds, targetId, targetAffix, targetResilience };
     this._applyLoadout();
     if (reset || changed) this.resetSession();
   }
@@ -640,7 +660,8 @@ export class TrainingRange {
       this.target = null;
       return;
     }
-    const hpMax = Math.max(1, Number(def.hp) || 100);
+    const baseHpMax = Math.max(1, Number(def.hp) || 100);
+    const hpMax = this.drill ? baseHpMax : scaledPracticeHp(baseHpMax, this.state.targetResilience);
     const px = overridePos ? overridePos.x : TARGET_START.x;
     const py = overridePos ? overridePos.y : TARGET_START.y;
     this.target = {
@@ -969,6 +990,7 @@ export class TrainingRange {
       targetHpMax: this.target ? this.target.hpMax : 0,
       targetName: this.target?.name || '',
       targetAffix: this.target?.eliteAffix || 'none',
+      targetResilience: this.drill ? 'normal' : this.state.targetResilience,
       targetDead: !!(this.target && this.target.dead),
       respawnIn: Math.max(0, this.deadTimer),
       clip: this.clip,

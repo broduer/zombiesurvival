@@ -120,7 +120,7 @@ import {
   normalizeCareer,
   prefersTouch,
 } from './utils.js';
-import { TrainingRange, awardTrainingDrillMedals, rollTrainingSetup } from './training.js';
+import { TrainingRange, awardTrainingDrillMedals, rollTrainingSetup, TARGET_RESILIENCE, TARGET_RESILIENCE_ORDER, targetResilienceDef, scaledPracticeHp } from './training.js';
 
 function esc(str) {
   return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -580,7 +580,7 @@ export class UI {
     this.activeMilestoneTab = 'combat';
     this.training = null;
     this.trainingTab = 'weapon';
-    this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic', targetMotion: 'stationary', weatherId: 'clear', targetAffix: 'none' };
+    this.trainingState = { weaponId: 'battleaxe_pistol', roleId: 'assault', trinketIds: [], targetId: 'classic', targetMotion: 'stationary', weatherId: 'clear', targetAffix: 'none', targetResilience: 'normal' };
     this._trainingPresetDraft = '';
     this.trainingStatsCache = null;
     this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
@@ -7322,6 +7322,11 @@ export class UI {
       if (!btn) return;
       this.selectTrainingItem('motion', btn.dataset.trainingMotion);
     });
+    $id('training-resilience').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-training-resilience]');
+      if (!btn) return;
+      this.selectTrainingItem('resilience', btn.dataset.trainingResilience);
+    });
     $id('training-reset-target').addEventListener('click', () => {
       if (!this.training) return;
       this.app.audio.uiClick();
@@ -7408,6 +7413,8 @@ export class UI {
     if (BOSSES[this.trainingState.targetId] || !ZOMBIES[this.trainingState.targetId] || !ELITE_AFFIXES[this.trainingState.targetAffix]) {
       this.trainingState.targetAffix = 'none';
     }
+    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.targetResilience = TARGET_RESILIENCE[this.trainingState.targetResilience] ? this.trainingState.targetResilience : 'normal';
     this.training.setLoadout(this.trainingState, { reset: true });
     if (!TRAINING_DRILL_BY_ID[this.trainingDrillId]) this.trainingDrillId = TRAINING_DRILL_ORDER[0] || null;
     this.training.setDrillMode(this.trainingTab === 'drills' ? this.trainingDrillId : null);
@@ -7664,6 +7671,13 @@ export class UI {
       if (this.training) this.training.setTargetMotion(id);
       this.renderTraining();
       return;
+    } else if (kind === 'resilience') {
+      if (!TARGET_RESILIENCE[id] || state.targetResilience === id) return;
+      this.app.audio.uiClick();
+      state.targetResilience = id;
+      if (this.training) this.training.setLoadout(state);
+      this.renderTraining();
+      return;
     } else if (kind === 'weather') {
       if (!WEATHERS[id] || state.weatherId === id) return;
       this.app.audio.ensure();
@@ -7844,9 +7858,13 @@ export class UI {
     } else {
       const targetDef = BOSSES[state.targetId] || ZOMBIES[state.targetId] || ZOMBIES.classic;
       const isBoss = !!BOSSES[state.targetId];
+      const resilience = targetResilienceDef(state.targetResilience);
+      const scaledHp = scaledPracticeHp(targetDef.hp, state.targetResilience);
       targetAffix = !isBoss && ZOMBIES[state.targetId] && ELITE_AFFIXES[state.targetAffix] ? ELITE_AFFIXES[state.targetAffix] : null;
       targetName = targetAffix ? `${targetAffix.name} ${targetDef.name}` : targetDef.name;
-      targetMeta = isBoss ? `${targetDef.title || 'Boss'} · HP ${targetDef.hp}` : `Enemy · HP ${targetDef.hp}`;
+      targetMeta = isBoss
+        ? `${targetDef.title || 'Boss'} · HP ${scaledHp} · ${resilience.name} resilience`
+        : `Enemy · HP ${scaledHp} · ${resilience.name} resilience`;
       if (targetAffix) targetMeta += ` · ${targetAffix.desc}`;
     }
     const trinketNames = state.trinketIds.map((id) => TRINKETS[id]?.name).filter(Boolean);
@@ -8225,7 +8243,7 @@ export class UI {
     this.updateTrainingDrillHistory(def);
   }
 
-  updateTrainingWeatherHud(weatherId, blizzard = null, affixId = 'none') {
+  updateTrainingWeatherHud(weatherId, blizzard = null, affixId = 'none', resilience = null) {
     const el = $id('training-weather-hud');
     if (!el) return;
     const id = WEATHERS[weatherId] ? weatherId : 'clear';
@@ -8235,7 +8253,11 @@ export class UI {
     const remaining = b ? Math.max(0, Number(b.timer) || 0) : 0;
     const affix = ELITE_AFFIXES[affixId] || null;
     const affixKey = affix ? affix.id : '';
-    const sig = `${id}|${b ? `${state}|${Math.round(remaining * 10)}` : ''}|${affixKey}`;
+    const resDef = resilience && TARGET_RESILIENCE[resilience.id] ? TARGET_RESILIENCE[resilience.id] : null;
+    const resHp = resDef ? Math.max(0, Math.ceil(Number(resilience.hp) || 0)) : 0;
+    const resHpMax = resDef ? Math.max(1, Math.round(Number(resilience.hpMax) || 0)) : 0;
+    const resKey = resDef ? `${resDef.id}|${resHp}|${resHpMax}` : '';
+    const sig = `${id}|${b ? `${state}|${Math.round(remaining * 10)}` : ''}|${affixKey}|${resKey}`;
     if (this._trainingWeatherSig === sig) return;
     this._trainingWeatherSig = sig;
     const effect = id === 'clear' ? '' : `<span class="hw-effect"> · ${esc(def.effect)}</span>`;
@@ -8249,7 +8271,10 @@ export class UI {
     const affixHtml = affix
       ? `<span class="hud-affix-chip affix-${esc(affix.id)}" title="${esc(affix.desc)}"><span class="ha-tag">Affix</span> ${esc(affix.name)}</span>`
       : '';
-    el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${effect}</span>${affixHtml}${blizzardHtml}`;
+    const resilienceHtml = resDef
+      ? `<span class="hud-resilience-chip resilience-${esc(resDef.id)}" title="${esc(`${resDef.name} target resilience — ${resDef.desc}`)}"><span class="hr-tag">Resilience</span> ${esc(resDef.name)} · HP ${resHp}/${resHpMax}</span>`
+      : '';
+    el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${effect}</span>${affixHtml}${resilienceHtml}${blizzardHtml}`;
   }
 
   renderTraining() {
@@ -8261,6 +8286,7 @@ export class UI {
       .slice(0, MAX_TRINKETS_IN_RUN);
     if (!ZOMBIES[state.targetId] && !BOSSES[state.targetId]) state.targetId = 'classic';
     if (!ZOMBIES[state.targetId] || !ELITE_AFFIXES[state.targetAffix]) state.targetAffix = 'none';
+    if (!TARGET_RESILIENCE[state.targetResilience]) state.targetResilience = 'normal';
     if (!WEATHERS[state.weatherId]) state.weatherId = 'clear';
     state.targetMotion = state.targetMotion === 'patrol' ? 'patrol' : 'stationary';
     if (!TRAINING_TABS.includes(this.trainingTab)) this.trainingTab = 'weapon';
@@ -8283,6 +8309,20 @@ export class UI {
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     }
+    const resilienceWrap = $id('training-resilience');
+    if (resilienceWrap) {
+      resilienceWrap.querySelectorAll('[data-training-resilience]').forEach((btn) => {
+        const active = btn.dataset.trainingResilience === state.targetResilience;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+    const resilienceNote = $id('training-resilience-note');
+    if (resilienceNote) {
+      const targetDef = BOSSES[state.targetId] || ZOMBIES[state.targetId] || ZOMBIES.classic;
+      const resDef = targetResilienceDef(state.targetResilience);
+      resilienceNote.textContent = `${resDef.name} · HP ${scaledPracticeHp(targetDef.hp, state.targetResilience)} · drills unchanged`;
+    }
     const railLabel = $id('training-rail-label');
     if (railLabel) railLabel.textContent = this.trainingTab === 'drills' ? 'TIMED DRILLS' : 'RANGE LOADOUT';
     const screen = $id('screen-training');
@@ -8291,7 +8331,7 @@ export class UI {
       weapon: 'Any weapon is unlocked here, including all crafted variants.',
       role: 'Role passive bonuses apply inside the range.',
       trinket: `Choose up to ${MAX_TRINKETS_IN_RUN} trinkets · ${state.trinketIds.length} / ${MAX_TRINKETS_IN_RUN} selected`,
-      target: 'Pick any enemy or boss as the practice target. Ordinary zombies can use an elite affix.',
+      target: 'Pick any enemy or boss as the practice target. Ordinary zombies can use an elite affix; resilience presets scale free-play target HP.',
       weather: 'Preview lighting, particles, ambient audio and HUD in the range. Damage, rewards and career stats stay unchanged.',
       drills: 'Pick a drill, then press Start Drill above the range. Best results are saved to your profile.',
     };
@@ -8308,7 +8348,18 @@ export class UI {
     this.updateTrainingHeatmapButton();
     const hudAffix =
       this.trainingTab !== 'drills' && ZOMBIES[state.targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none';
-    this.updateTrainingWeatherHud(state.weatherId, this.training?.blizzardSnapshot?.() || null, hudAffix);
+    const hudTargetDef = BOSSES[state.targetId] || ZOMBIES[state.targetId] || ZOMBIES.classic;
+    const hudScaledHp = scaledPracticeHp(hudTargetDef.hp, state.targetResilience);
+    const liveTarget = this.trainingTab !== 'drills' ? this.training?.target : null;
+    const hudResilience =
+      this.trainingTab !== 'drills'
+        ? {
+            id: state.targetResilience,
+            hp: liveTarget ? Math.max(0, Math.ceil(liveTarget.hp)) : hudScaledHp,
+            hpMax: liveTarget ? liveTarget.hpMax : hudScaledHp,
+          }
+        : null;
+    this.updateTrainingWeatherHud(state.weatherId, this.training?.blizzardSnapshot?.() || null, hudAffix, hudResilience);
     this.renderTrainingDpsSparkline(this.trainingStatsCache?.dpsSamples || []);
     this.renderTrainingDamageBreakdown(this.trainingStatsCache?.damageBreakdown || null);
     this.renderTrainingShotLog(this.trainingStatsCache?.shotLog || []);
@@ -8333,7 +8384,14 @@ export class UI {
     $id('training-stat-accuracy').textContent =
       s.shotsFired > 0 ? `${Math.round(clamp(s.accuracy || 0, 0, 1) * 100)}%` : '—';
     const statsAffix = ELITE_AFFIXES[s.targetAffix] ? s.targetAffix : 'none';
-    this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null, statsAffix);
+    const statsResilience = s.drill
+      ? null
+      : {
+          id: TARGET_RESILIENCE[s.targetResilience] ? s.targetResilience : this.trainingState.targetResilience,
+          hp: Math.max(0, Number(s.targetHp) || 0),
+          hpMax: Math.max(1, Number(s.targetHpMax) || 0),
+        };
+    this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null, statsAffix, statsResilience);
     this.renderTrainingDpsSparkline(s.dpsSamples || []);
     this.renderTrainingDamageBreakdown(s.damageBreakdown || null);
     this.renderTrainingShotLog(s.shotLog || []);
