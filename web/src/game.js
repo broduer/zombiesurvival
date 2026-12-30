@@ -7105,6 +7105,12 @@ export class Game {
       if (this.map.id === 'harbor' && s.wavesSurvived >= 10) {
         medals.push({ id: 'night_pier', ...MEDALS.night_pier });
       }
+      if (this.map.id === 'oldhouse' && s.wavesSurvived >= 10) {
+        medals.push({ id: 'porch_light', ...MEDALS.porch_light });
+      }
+      if (this.map.id === 'deadmall' && s.wavesSurvived >= 10) {
+        medals.push({ id: 'after_hours', ...MEDALS.after_hours });
+      }
       if (this.coop && (s.coopRevives || 0) > 0) {
         medals.push({ id: 'guardian_angel', ...MEDALS.guardian_angel });
       }
@@ -7236,6 +7242,12 @@ export class Game {
     }
     if (victory && this.map.id === 'harbor') {
       medals.push({ id: 'dockworker', ...MEDALS.dockworker });
+    }
+    if (victory && this.map.id === 'oldhouse') {
+      medals.push({ id: 'home_guard', ...MEDALS.home_guard });
+    }
+    if (victory && this.map.id === 'deadmall') {
+      medals.push({ id: 'closing_time', ...MEDALS.closing_time });
     }
     if (victory && this.weatherId === 'fog') medals.push({ id: 'mist_walker', ...MEDALS.mist_walker });
     if (victory && this.weatherId === 'storm') medals.push({ id: 'storm_chaser', ...MEDALS.storm_chaser });
