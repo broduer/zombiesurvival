@@ -7899,36 +7899,63 @@ export class UI {
     return Number.isFinite(score) && score >= 0 ? `${Math.floor(score)} / ${def.targetCount}` : '—';
   }
 
+  recordTrainingDrillAttempt(def, result) {
+    if (!def || !result) return null;
+    const history =
+      this.profile.trainingDrillHistory && typeof this.profile.trainingDrillHistory === 'object'
+        ? { ...this.profile.trainingDrillHistory }
+        : {};
+    const prev = Array.isArray(history[def.id]) ? history[def.id] : [];
+    const entry = { success: !!result.success, date: Date.now() };
+    if (def.metric === 'time') {
+      const raw = result.success ? result.time : result.elapsed ?? result.time;
+      const time = Number(raw);
+      entry.time = Math.round(Math.max(0.01, Number.isFinite(time) && time > 0 ? time : 0.01) * 100) / 100;
+    } else {
+      entry.score = Math.max(0, Math.floor(Number(result.score) || 0));
+    }
+    history[def.id] = [entry, ...prev].slice(0, 5);
+    this.profile.trainingDrillHistory = history;
+    return entry;
+  }
+
   recordTrainingDrillResult(result) {
     const def = TRAINING_DRILL_BY_ID[result?.id];
-    if (!def || !result?.success) return false;
-    if (!this.profile.trainingDrills || typeof this.profile.trainingDrills !== 'object') this.profile.trainingDrills = {};
-    const prev = this.profile.trainingDrills[def.id] && typeof this.profile.trainingDrills[def.id] === 'object' ? this.profile.trainingDrills[def.id] : {};
-    const next = { ...prev };
+    if (!def) return false;
+    const success = !!result?.success;
+    const attempt = this.recordTrainingDrillAttempt(def, result);
     let improved = false;
-    if (def.metric === 'time') {
-      const time = Number(result.time);
-      const prevTime = Number(prev.time);
-      if (Number.isFinite(time) && time > 0 && (!Number.isFinite(prevTime) || prevTime <= 0 || time < prevTime)) {
-        next.time = Math.round(time * 100) / 100;
-        improved = true;
+    if (success) {
+      if (!this.profile.trainingDrills || typeof this.profile.trainingDrills !== 'object') this.profile.trainingDrills = {};
+      const prev =
+        this.profile.trainingDrills[def.id] && typeof this.profile.trainingDrills[def.id] === 'object'
+          ? this.profile.trainingDrills[def.id]
+          : {};
+      const next = { ...prev };
+      if (def.metric === 'time') {
+        const time = Number(result.time);
+        const prevTime = Number(prev.time);
+        if (Number.isFinite(time) && time > 0 && (!Number.isFinite(prevTime) || prevTime <= 0 || time < prevTime)) {
+          next.time = Math.round(time * 100) / 100;
+          improved = true;
+        }
+      } else if (def.metric === 'score') {
+        const score = Math.max(0, Math.floor(Number(result.score) || 0));
+        const prevScore = Number(prev.score);
+        if (!Number.isFinite(prevScore) || score > prevScore) {
+          next.score = score;
+          improved = true;
+        }
       }
-    } else if (def.metric === 'score') {
-      const score = Math.max(0, Math.floor(Number(result.score) || 0));
-      const prevScore = Number(prev.score);
-      if (!Number.isFinite(prevScore) || score > prevScore) {
-        next.score = score;
-        improved = true;
+      if (improved) {
+        this.profile.trainingDrills[def.id] = next;
       }
     }
-    if (improved) {
-      this.profile.trainingDrills[def.id] = next;
-    }
-    const newMedals = awardTrainingDrillMedals(this.profile);
+    const newMedals = success ? awardTrainingDrillMedals(this.profile) : [];
     if (newMedals.length) {
       result.medals = newMedals.map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
     }
-    if (improved || newMedals.length) {
+    if (attempt || improved || newMedals.length) {
       saveProfile(this.profile);
       this.renderTraining();
     }
@@ -8060,6 +8087,51 @@ export class UI {
     </div>`;
   }
 
+  trainingDrillHistoryHtml(def) {
+    const raw =
+      this.profile?.trainingDrillHistory && typeof this.profile.trainingDrillHistory === 'object'
+        ? this.profile.trainingDrillHistory[def.id]
+        : null;
+    const list = Array.isArray(raw) ? raw.slice(0, 5) : [];
+    if (!list.length) return '<div class="training-drill-history-empty">No attempts yet.</div>';
+    return list
+      .map((entry) => {
+        const success = !!entry?.success;
+        const time = Number(entry?.time);
+        const score = Number(entry?.score);
+        const valueText =
+          def.metric === 'time'
+            ? Number.isFinite(time) && time > 0
+              ? this.formatDrillTime(time)
+              : '—'
+            : Number.isFinite(score) && score >= 0
+              ? `${Math.floor(score)} / ${def.targetCount}`
+              : '—';
+        const date = Number(entry?.date);
+        const dateText = Number.isFinite(date) && date > 0 ? formatHistoryDate(date) : '—';
+        return `<div class="training-drill-history-row ${success ? 'success' : 'failed'}" data-attempt-success="${success ? 'true' : 'false'}">
+          <span class="tdh-result">${success ? 'SUCCESS' : 'FAILED'}</span>
+          <b class="tdh-value">${esc(valueText)}</b>
+          <small class="tdh-date">${esc(dateText)}</small>
+        </div>`;
+      })
+      .join('');
+  }
+
+  updateTrainingDrillHistory(def) {
+    const el = $id('training-drill-history-list');
+    if (!el) return;
+    const raw =
+      this.profile?.trainingDrillHistory && typeof this.profile.trainingDrillHistory === 'object'
+        ? this.profile.trainingDrillHistory[def.id]
+        : null;
+    const list = Array.isArray(raw) ? raw.slice(0, 5) : [];
+    const sig = `${def.id}|${JSON.stringify(list)}`;
+    if (this._trainingDrillHistorySig === sig) return;
+    this._trainingDrillHistorySig = sig;
+    el.innerHTML = this.trainingDrillHistoryHtml(def);
+  }
+
   updateTrainingDrillPanel(snapshot = null) {
     const panel = $id('training-drill-panel');
     if (!panel) return;
@@ -8122,6 +8194,7 @@ export class UI {
     startBtn.disabled = running;
     const startLabel = running ? 'RUNNING' : status === 'success' || status === 'failed' ? 'START AGAIN' : 'START DRILL';
     if (startBtn.textContent !== startLabel) startBtn.textContent = startLabel;
+    this.updateTrainingDrillHistory(def);
   }
 
   updateTrainingWeatherHud(weatherId, blizzard = null, affixId = 'none') {

@@ -834,16 +834,16 @@ export class TrainingRange {
       success,
       metric: d.def.metric,
       time: success ? Math.round(d.elapsed * 100) / 100 : null,
+      elapsed: Math.round(d.elapsed * 100) / 100,
       score: d.score,
       reason,
       newBest: false,
     };
-    if (success) {
-      try {
-        result.newBest = !!this.onDrillComplete(result);
-      } catch (err) {
-        result.newBest = false;
-      }
+    try {
+      const completed = this.onDrillComplete(result);
+      result.newBest = success ? !!completed : false;
+    } catch (err) {
+      result.newBest = false;
     }
     d.result = result;
     this._emitStats(true);

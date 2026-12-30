@@ -404,6 +404,39 @@ export function normalizeTrainingDrills(raw) {
   return out;
 }
 
+export function normalizeTrainingDrillHistory(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  const out = {};
+  for (const id of TRAINING_DRILL_ORDER) {
+    const list = raw[id];
+    if (!Array.isArray(list)) continue;
+    const cleaned = [];
+    for (const rec of list) {
+      if (!rec || typeof rec !== 'object') continue;
+      const entry = { success: !!rec.success };
+      let hasValue = false;
+      const time = Number(rec.time);
+      if (Number.isFinite(time) && time > 0) {
+        entry.time = Math.round(time * 100) / 100;
+        hasValue = true;
+      }
+      const score = Number(rec.score);
+      if (Number.isFinite(score) && score >= 0) {
+        entry.score = Math.floor(score);
+        hasValue = true;
+      }
+      if (!hasValue) continue;
+      let date = typeof rec.date === 'string' ? Date.parse(rec.date) : Number(rec.date);
+      if (!Number.isFinite(date) || date <= 0) date = Date.now();
+      entry.date = Math.round(date);
+      cleaned.push(entry);
+      if (cleaned.length >= 5) break;
+    }
+    if (cleaned.length) out[id] = cleaned;
+  }
+  return out;
+}
+
 export function normalizeTrainingPresets(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -455,6 +488,7 @@ export function defaultProfile() {
     loadoutPresets: [],
     scrapExchange: defaultScrapExchange(),
     trainingDrills: {},
+    trainingDrillHistory: {},
     trainingPresets: [],
     daily: {
       days: {},
@@ -533,6 +567,7 @@ export function loadProfile() {
         : [],
       scrapExchange: normalizeScrapExchange(data.scrapExchange),
       trainingDrills: normalizeTrainingDrills(data.trainingDrills),
+      trainingDrillHistory: normalizeTrainingDrillHistory(data.trainingDrillHistory),
       trainingPresets: normalizeTrainingPresets(data.trainingPresets),
       daily: {
         ...base.daily,

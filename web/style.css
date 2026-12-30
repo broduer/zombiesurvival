@@ -4325,6 +4325,16 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-drill-status.failed { color: #ffb3a6; border-color: rgba(226, 67, 56, 0.5); background: rgba(226, 67, 56, 0.1); font-weight: 700; }
 .training-drill-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .training-drill-actions .btn { flex: 1 1 140px; padding: 9px 12px; font-size: 10px; letter-spacing: 0.1em; }
+.training-drill-history { display: flex; flex-direction: column; gap: 4px; }
+.training-drill-history .section-label { margin: 0; }
+.training-drill-history-list { display: flex; flex-direction: column; gap: 3px; }
+.training-drill-history-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, 0.03); font-size: 8.5px; }
+.training-drill-history-row .tdh-result { font-size: 7px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #9de8b8; }
+.training-drill-history-row.failed .tdh-result { color: #ffb3a6; }
+.training-drill-history-row .tdh-value { font-family: var(--mono); font-size: 9px; color: #ffe1a0; }
+.training-drill-history-row.failed .tdh-value { color: var(--muted); }
+.training-drill-history-row .tdh-date { font-size: 8px; color: var(--muted); white-space: nowrap; text-align: right; }
+.training-drill-history-empty { padding: 4px 6px; border: 1px dashed rgba(255, 255, 255, 0.1); border-radius: 4px; font-size: 8.5px; color: var(--dim); }
 .training-damage-card { display: flex; flex-direction: column; gap: 4px; }
 .training-damage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .training-damage-total { font-size: 7.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
