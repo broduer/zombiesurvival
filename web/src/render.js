@@ -6556,7 +6556,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
       ctx.fillRect(bx + 1, by + 0.7, Math.max(0, bw * ratio - 2), 1);
     }
-    if (z.eliteDef) {
+    if (z.eliteDef && !z.hideEliteLabel) {
       const col = z.eliteDef.color || '#f0b541';
       const label = (z.eliteDef.name || z.eliteAffix || 'Elite').toUpperCase();
       const ty = z.y - r - 29;

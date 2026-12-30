@@ -1,6 +1,6 @@
 // Solo Training Range: standalone live-fire sandbox with practice targets.
 
-import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, WEATHERS, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS } from './config.js';
+import { WEAPONS, ROLES, TRINKETS, ZOMBIES, BOSSES, WEATHERS, MAX_TRINKETS_IN_RUN, TRAINING_DRILL_BY_ID, TRAINING_DRILL_ORDER, MEDALS, ELITE_AFFIXES } from './config.js';
 import { clamp, angleDiff, rand, dist2 } from './utils.js';
 import { Renderer } from './render.js';
 
@@ -99,6 +99,7 @@ export class TrainingRange {
       roleId: 'assault',
       trinketIds: [],
       targetId: 'classic',
+      targetAffix: 'none',
     };
     this.weapon = WEAPONS.battleaxe_pistol;
     this.role = ROLES.assault;
@@ -124,6 +125,9 @@ export class TrainingRange {
     this.muzzle = null;
     this.deadTimer = 0;
     this.hitFlash = 0;
+    this.eliteFlash = 0;
+    this.eliteFlashPos = null;
+    this.eliteBursts = [];
     this.recoil = 0;
     this.shake = 0;
     this.reloading = false;
@@ -298,6 +302,7 @@ export class TrainingRange {
     const weaponId = WEAPONS[next.weaponId] ? next.weaponId : this.state.weaponId;
     const roleId = ROLES[next.roleId] ? next.roleId : this.state.roleId;
     const targetId = BOSSES[next.targetId] || ZOMBIES[next.targetId] ? next.targetId : this.state.targetId;
+    const targetAffix = ZOMBIES[targetId] && ELITE_AFFIXES[next.targetAffix] ? next.targetAffix : 'none';
     const trinketIds = (Array.isArray(next.trinketIds) ? next.trinketIds : this.state.trinketIds)
       .filter((id) => TRINKETS[id])
       .slice(0, MAX_TRINKETS_IN_RUN);
@@ -305,11 +310,12 @@ export class TrainingRange {
       weaponId !== this.state.weaponId ||
       roleId !== this.state.roleId ||
       targetId !== this.state.targetId ||
+      targetAffix !== this.state.targetAffix ||
       trinketIds.join('|') !== this.state.trinketIds.join('|')
     ) {
       changed = true;
     }
-    this.state = { weaponId, roleId, trinketIds, targetId };
+    this.state = { weaponId, roleId, trinketIds, targetId, targetAffix };
     this._applyLoadout();
     if (reset || changed) this.resetSession();
   }
@@ -603,10 +609,39 @@ export class TrainingRange {
       telegraphR: 0,
       isPlayerZombie: false,
       hideHealthBar: true,
+      hideEliteLabel: true,
       dead: false,
       spawnT: 0,
+      speed: Number(def.speed) || 0,
+      attackDelay: Number(def.attackDelay) || 0.8,
+      attackDelayMul: 1,
+      attackCd: 0,
+      attackCycle: 0,
+      eliteAffix: null,
+      eliteDef: null,
+      eliteDamageTakenMul: 1,
+      eliteSpeedMul: 1,
       killPoints: def.killPoints || 2,
     };
+    const affix = !this.drill && !isBoss && ZOMBIES[targetId] && ELITE_AFFIXES[this.state.targetAffix]
+      ? ELITE_AFFIXES[this.state.targetAffix]
+      : null;
+    if (affix) {
+      const t = this.target;
+      t.isElite = true;
+      t.eliteAffix = affix.id;
+      t.eliteDef = affix;
+      t.name = `${affix.name} ${def.name}`;
+      if (affix.damageResist) t.eliteDamageTakenMul = Math.max(0.05, 1 - affix.damageResist);
+      if (affix.speedMul && affix.speedMul !== 1) {
+        t.eliteSpeedMul = affix.speedMul;
+        t.speed *= affix.speedMul;
+      }
+      if (affix.attackDelayMul && affix.attackDelayMul !== 1) {
+        t.attackDelayMul = affix.attackDelayMul;
+      }
+    }
+    this.target.attackCd = this.target.attackDelay * this.target.attackDelayMul;
     this.deadTimer = 0;
     if (this.human) this.target.angle = Math.atan2(this.human.y - this.target.y, this.human.x - this.target.x);
   }
@@ -813,6 +848,9 @@ export class TrainingRange {
     this.muzzle = null;
     this.deadTimer = 0;
     this.hitFlash = 0;
+    this.eliteFlash = 0;
+    this.eliteFlashPos = null;
+    this.eliteBursts.length = 0;
     this.shake = 0;
     this.recoil = 0;
   }
@@ -834,6 +872,7 @@ export class TrainingRange {
       targetHp: this.target ? Math.max(0, Math.ceil(this.target.hp)) : 0,
       targetHpMax: this.target ? this.target.hpMax : 0,
       targetName: this.target?.name || '',
+      targetAffix: this.target?.eliteAffix || 'none',
       targetDead: !!(this.target && this.target.dead),
       respawnIn: Math.max(0, this.deadTimer),
       clip: this.clip,
@@ -875,7 +914,8 @@ export class TrainingRange {
     }
     if (!t || t.dead) return;
     const dir = t.patrolDir === -1 ? -1 : 1;
-    let x = t.x + dir * TARGET_PATROL_SPEED * dt;
+    const speedMul = t.eliteDef?.speedMul || 1;
+    let x = t.x + dir * TARGET_PATROL_SPEED * speedMul * dt;
     let nextDir = dir;
     if (x >= TARGET_PATROL_MAX_X) {
       x = TARGET_PATROL_MAX_X;
@@ -887,7 +927,7 @@ export class TrainingRange {
     t.x = x;
     t.patrolDir = nextDir;
     t.moving = true;
-    t.walkPhase = (Number(t.walkPhase) || 0) + dt * 8;
+    t.walkPhase = (Number(t.walkPhase) || 0) + dt * 8 * speedMul;
   }
 
   _update(dt) {
@@ -897,7 +937,24 @@ export class TrainingRange {
     this.attackCd = Math.max(0, this.attackCd - dt);
     h.swingAnim = Math.max(0, h.swingAnim - dt);
     if (this.target) this.target.hitFlash = Math.max(0, this.target.hitFlash - dt);
+    if (this.target && !this.target.dead) {
+      const t = this.target;
+      t.attackCd = Math.max(0, (Number(t.attackCd) || 0) - dt);
+      if (t.attackCd <= 0) {
+        t.attackCd = Math.max(0.12, (Number(t.attackDelay) || 0.8) * (t.attackDelayMul || 1));
+        t.attackCycle = (Number(t.attackCycle) || 0) + 1;
+      }
+    }
     this.hitFlash = Math.max(0, this.hitFlash - dt);
+    if (this.eliteFlash > 0) {
+      this.eliteFlash = Math.max(0, this.eliteFlash - dt * 3.4);
+      if (this.eliteFlash <= 0) this.eliteFlashPos = null;
+    }
+    for (let i = this.eliteBursts.length - 1; i >= 0; i--) {
+      const b = this.eliteBursts[i];
+      b.life -= dt;
+      if (b.life <= 0) this.eliteBursts.splice(i, 1);
+    }
     this.recoil = Math.max(0, this.recoil - dt * 7);
     this.shake = Math.max(0, this.shake - dt * 24);
     if (this.muzzle) {
@@ -1138,8 +1195,9 @@ export class TrainingRange {
   _applyDamage(dmg, source = {}) {
     const t = this.target;
     if (!t || t.dead) return;
-    const amount = Math.max(0, Number(dmg) || 0);
+    let amount = Math.max(0, Number(dmg) || 0);
     if (amount <= 0) return;
+    if (t.eliteDamageTakenMul && t.eliteDamageTakenMul !== 1) amount *= t.eliteDamageTakenMul;
     t.hp -= amount;
     t.hitFlash = 0.12;
     this.stats.totalDamage += amount;
@@ -1174,8 +1232,32 @@ export class TrainingRange {
     }
     this.audio?.zombieDie?.(t.def?.id || 'classic');
     this.shake = Math.min(14, this.shake + 4);
+    if (t.eliteAffix === 'volatile') this._spawnVolatileBurst(t.x, t.y, t.eliteDef);
     if (this.drill && this.drill.status === 'running') this._onDrillTargetKilled();
     this._emitStats(true);
+  }
+
+  _spawnVolatileBurst(x, y, affix) {
+    const col = affix?.color || '#ffd35c';
+    const radius = affix?.explosionRadius || 92;
+    this.eliteFlash = 1;
+    this.eliteFlashPos = { x, y };
+    this.eliteBursts.push({ x, y, life: 0.46, maxLife: 0.46, radius, color: col });
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(40, 210);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: rand(0.24, 0.6),
+        maxLife: 0.6,
+        size: rand(1.6, 4),
+        color: i % 3 === 0 ? '#fff2b0' : i % 3 === 1 ? col : '#ff8a45',
+      });
+    }
+    this.shake = Math.min(14, this.shake + 5);
   }
 
   _spawnHitParticles(x, y, angle, color = '#ffd58a') {
@@ -1387,6 +1469,23 @@ export class TrainingRange {
       ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
     ctx.globalAlpha = 1;
+    for (const b of this.eliteBursts) {
+      const k = clamp(b.life / b.maxLife, 0, 1);
+      const rr = b.radius * (0.28 + (1 - k) * 0.72);
+      ctx.save();
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 2 + k * 5;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = k * 0.55;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, rr * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     // gold corners
     ctx.strokeStyle = 'rgba(240, 181, 65, 0.5)';
     ctx.lineWidth = 3;
@@ -1412,6 +1511,18 @@ export class TrainingRange {
     tools.cssW = w;
     tools.cssH = h;
     tools.drawWeather(ctx, this.drawGame, 0.016);
+    if (this.eliteFlash > 0) {
+      const pos = this.eliteFlashPos ? this._toScreen(this.eliteFlashPos.x, this.eliteFlashPos.y) : { x: w * 0.5, y: h * 0.5 };
+      const a = clamp(this.eliteFlash, 0, 1) * 0.55;
+      const g = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, Math.max(w, h) * 0.75);
+      g.addColorStop(0, `rgba(255, 240, 180, ${a})`);
+      g.addColorStop(0.45, `rgba(255, 211, 92, ${a * 0.5})`);
+      g.addColorStop(1, 'rgba(255, 180, 60, 0)');
+      ctx.save();
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
 
     // Screen-space overlays (text, target bar, reticle, floating numbers)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
