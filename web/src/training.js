@@ -26,6 +26,13 @@ const TARGET_PATROL_MAX_X = TARGET_START.x + 100;
 const TARGET_PATROL_SPEED = 90;
 const TARGET_SPRINT_SPEED = 240;
 const TARGET_SPRINT_PAUSE = 0.6;
+const BOSS_PREVIEW_FIRST_DELAY = 1.1;
+const BOSS_PREVIEW_COOLDOWN = 2.7;
+const BOSS_PREVIEW_DEFS = {
+  slam: { type: 'slam', windup: 0.7, effectTime: 0.55, radius: 96, cooldown: 2.7 },
+  blink: { type: 'blink', windup: 0.5, effectTime: 0.45, radius: 54, distance: 72, cooldown: 2.8 },
+  bones: { type: 'bones', windup: 0.45, effectTime: 0.35, radius: 34, shardCount: 5, shardSpeed: 285, shardLife: 0.85, cooldown: 2.9 },
+};
 const MAX_SHOT_LOG = 5;
 const MAX_HEATMAP_MARKS = 320;
 const DPS_SAMPLE_INTERVAL = 0.2;
@@ -190,6 +197,22 @@ export class TrainingRange {
     this._lastShotAt = null;
     this.heatmapEnabled = false;
     this.hitHeatmap = [];
+    this.bossPreviewEnabled = false;
+    this.bossPreview = {
+      phase: 'idle',
+      type: null,
+      timer: BOSS_PREVIEW_FIRST_DELAY,
+      elapsed: 0,
+      duration: 0,
+      x: 0,
+      y: 0,
+      destX: 0,
+      destY: 0,
+      angle: 0,
+      radius: 0,
+      seed: 0,
+    };
+    this.bossPreviewFx = [];
     this.recoil = 0;
     this.shake = 0;
     this.reloading = false;
@@ -366,6 +389,10 @@ export class TrainingRange {
     const targetId = BOSSES[next.targetId] || ZOMBIES[next.targetId] ? next.targetId : this.state.targetId;
     const targetAffix = ZOMBIES[targetId] && ELITE_AFFIXES[next.targetAffix] ? next.targetAffix : 'none';
     const targetResilience = TARGET_RESILIENCE[next.targetResilience] ? next.targetResilience : 'normal';
+    if (!BOSSES[targetId] && this.bossPreviewEnabled) {
+      this.bossPreviewEnabled = false;
+      this._resetBossPreview();
+    }
     const trinketIds = (Array.isArray(next.trinketIds) ? next.trinketIds : this.state.trinketIds)
       .filter((id) => TRINKETS[id])
       .slice(0, MAX_TRINKETS_IN_RUN);
@@ -603,6 +630,37 @@ export class TrainingRange {
     return this.heatmapEnabled;
   }
 
+  setBossPreviewEnabled(enabled) {
+    const next = !!enabled && !this.drill && !!(this.target && this.target.isBoss);
+    this.bossPreviewEnabled = next;
+    this._resetBossPreview();
+    return this.bossPreviewEnabled;
+  }
+
+  toggleBossPreview() {
+    const next = this.setBossPreviewEnabled(!this.bossPreviewEnabled);
+    this._emitStats(true);
+    return next;
+  }
+
+  _resetBossPreview(delay = BOSS_PREVIEW_FIRST_DELAY) {
+    this.bossPreview = {
+      phase: 'idle',
+      type: null,
+      timer: delay,
+      elapsed: 0,
+      duration: 0,
+      x: 0,
+      y: 0,
+      destX: 0,
+      destY: 0,
+      angle: 0,
+      radius: 0,
+      seed: 0,
+    };
+    this.bossPreviewFx = [];
+  }
+
   resetSession() {
     this.stats = { totalDamage: 0, kills: 0, timeOnTarget: 0, shotsFired: 0, hits: 0 };
     this.clearPracticeTracking();
@@ -734,6 +792,7 @@ export class TrainingRange {
     this.target.attackCd = this.target.attackDelay * this.target.attackDelayMul;
     this.deadTimer = 0;
     if (this.human) this.target.angle = Math.atan2(this.human.y - this.target.y, this.human.x - this.target.x);
+    this._resetBossPreview();
   }
 
   // ---------- Timed drills ----------
@@ -1006,6 +1065,9 @@ export class TrainingRange {
       shotLog: this.shotLog.map((e) => ({ ...e })),
       heatmapEnabled: this.heatmapEnabled,
       heatmapCount: this.hitHeatmap.length,
+      bossPreviewEnabled: !!this.bossPreviewEnabled,
+      bossPreviewPhase: this.bossPreview?.phase || 'idle',
+      bossPreviewType: this.bossPreview?.type || null,
     });
   }
 
@@ -1133,6 +1195,7 @@ export class TrainingRange {
       }
     }
     this._updateTargetMotion(dt);
+    this._updateBossPreview(dt);
 
     // Movement
     const moveX =
@@ -1504,6 +1567,340 @@ export class TrainingRange {
     if (this.hitHeatmap.length > MAX_HEATMAP_MARKS) this.hitHeatmap.splice(0, this.hitHeatmap.length - MAX_HEATMAP_MARKS);
   }
 
+  _bossPreviewDef() {
+    const t = this.target;
+    if (!t || !t.isBoss) return null;
+    const key = t.def && t.def.ability ? t.def.ability : t.bossType;
+    return BOSS_PREVIEW_DEFS[key] || BOSS_PREVIEW_DEFS.slam;
+  }
+
+  _triggerBossPreview(def, p) {
+    const fx = this.bossPreviewFx;
+    if (def.type === 'slam') {
+      fx.push({ kind: 'shockwave', x: p.x, y: p.y, radius: p.radius, life: 0.55, maxLife: 0.55, color: '255,130,100' });
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2 + p.seed;
+        const sp = rand(55, 170);
+        fx.push({
+          kind: 'spark',
+          x: p.x + Math.cos(a) * p.radius * 0.25,
+          y: p.y + Math.sin(a) * p.radius * 0.25,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: rand(0.22, 0.5),
+          maxLife: 0.5,
+          size: rand(1.6, 3.2),
+          color: i % 3 === 0 ? '#ffe0b8' : '#ff9d78',
+        });
+      }
+    } else if (def.type === 'blink') {
+      fx.push({ kind: 'blinkOrigin', x: p.x, y: p.y, radius: p.radius, life: 0.4, maxLife: 0.4, seed: p.seed });
+      fx.push({ kind: 'blinkStrike', x: p.destX, y: p.destY, angle: p.angle, radius: p.radius, life: 0.42, maxLife: 0.42, seed: p.seed });
+      for (let i = 0; i < 10; i++) {
+        const a = rand(0, Math.PI * 2);
+        const sp = rand(30, 110);
+        const origin = i % 2 === 0;
+        fx.push({
+          kind: 'spark',
+          x: origin ? p.x : p.destX,
+          y: origin ? p.y : p.destY,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: rand(0.22, 0.45),
+          maxLife: 0.45,
+          size: rand(1.4, 2.8),
+          color: origin ? '#b9a0ff' : '#d9c2ff',
+        });
+      }
+    } else if (def.type === 'bones') {
+      fx.push({ kind: 'boneBurst', x: p.x, y: p.y, radius: p.radius, life: 0.35, maxLife: 0.35, seed: p.seed });
+      const count = def.shardCount || 5;
+      for (let k = 0; k < count; k++) {
+        const a = p.angle + (k - (count - 1) / 2) * 0.2;
+        fx.push({
+          kind: 'bone',
+          x: p.x + Math.cos(a) * 16,
+          y: p.y + Math.sin(a) * 16,
+          vx: Math.cos(a) * (def.shardSpeed || 285),
+          vy: Math.sin(a) * (def.shardSpeed || 285),
+          life: def.shardLife || 0.85,
+          maxLife: def.shardLife || 0.85,
+        });
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = rand(0, Math.PI * 2);
+        const sp = rand(25, 95);
+        fx.push({
+          kind: 'spark',
+          x: p.x,
+          y: p.y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: rand(0.2, 0.4),
+          maxLife: 0.4,
+          size: rand(1.4, 2.6),
+          color: '#d6e8c8',
+        });
+      }
+    }
+  }
+
+  _updateBossPreview(dt) {
+    const fx = this.bossPreviewFx;
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const f = fx[i];
+      f.life -= dt;
+      if (f.vx || f.vy) {
+        f.x += (f.vx || 0) * dt;
+        f.y += (f.vy || 0) * dt;
+      }
+      if (f.kind === 'bone') f.spin = (f.spin || 0) + dt * 16;
+      if (f.life <= 0) fx.splice(i, 1);
+    }
+    const t = this.target;
+    const can = !!(this.bossPreviewEnabled && !this.drill && t && t.isBoss && !t.dead);
+    const p = this.bossPreview;
+    if (!can) {
+      if (p.phase !== 'idle' || p.type || p.radius) {
+        p.phase = 'idle';
+        p.type = null;
+        p.elapsed = 0;
+        p.duration = 0;
+        p.radius = 0;
+        p.timer = BOSS_PREVIEW_FIRST_DELAY;
+      }
+      if (this.drill) fx.length = 0;
+      return;
+    }
+    const def = this._bossPreviewDef();
+    if (!def) return;
+    if (p.phase === 'idle') {
+      p.timer -= dt;
+      if (p.timer > 0) return;
+      p.phase = 'windup';
+      p.type = def.type;
+      p.elapsed = 0;
+      p.duration = def.windup;
+      p.radius = def.radius;
+      p.seed = Math.random() * 10;
+      p.x = t.x;
+      p.y = t.y;
+      p.angle = Math.atan2(this.human.y - t.y, this.human.x - t.x);
+      p.destX = t.x;
+      p.destY = t.y;
+      if (def.type === 'blink') {
+        const dist = def.distance || 72;
+        p.destX = clamp(t.x + Math.cos(p.angle) * dist, 28, ARENA_W - 28);
+        p.destY = clamp(t.y + Math.sin(p.angle) * dist, 28, ARENA_H - 28);
+      }
+      return;
+    }
+    if (p.phase === 'windup') {
+      p.elapsed += dt;
+      p.x = t.x;
+      p.y = t.y;
+      p.angle = Math.atan2(this.human.y - t.y, this.human.x - t.x);
+      if (def.type === 'blink') {
+        const dist = def.distance || 72;
+        p.destX = clamp(t.x + Math.cos(p.angle) * dist, 28, ARENA_W - 28);
+        p.destY = clamp(t.y + Math.sin(p.angle) * dist, 28, ARENA_H - 28);
+      }
+      if (p.elapsed >= p.duration) {
+        p.phase = 'effect';
+        p.elapsed = 0;
+        p.duration = def.effectTime;
+        this._triggerBossPreview(def, p);
+      }
+      return;
+    }
+    if (p.phase === 'effect') {
+      p.elapsed += dt;
+      if (p.elapsed >= p.duration) {
+        p.phase = 'idle';
+        p.type = null;
+        p.elapsed = 0;
+        p.duration = 0;
+        p.timer = def.cooldown || BOSS_PREVIEW_COOLDOWN;
+      }
+    }
+  }
+
+  _drawBossPreviewTelegraph(ctx) {
+    const p = this.bossPreview;
+    if (!p || p.phase !== 'windup' || !p.type) return;
+    const def = BOSS_PREVIEW_DEFS[p.type];
+    if (!def) return;
+    const k = clamp(p.elapsed / Math.max(0.01, p.duration), 0, 1);
+    ctx.save();
+    if (p.type === 'slam') {
+      const r = def.radius * (0.55 + k * 0.45);
+      ctx.strokeStyle = `rgba(255,95,75,${0.35 + k * 0.5})`;
+      ctx.fillStyle = `rgba(255,70,50,${0.06 + k * 0.1})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255,190,140,${0.2 + k * 0.4})`;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 0.7, p.seed + this.time * 1.5, p.seed + this.time * 1.5 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (p.type === 'blink') {
+      const r = def.radius * (1 - k * 0.35);
+      ctx.strokeStyle = `rgba(190,150,255,${0.4 + k * 0.45})`;
+      ctx.fillStyle = `rgba(120,80,200,${0.08 + k * 0.12})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const dr = def.radius * (0.65 + k * 0.35);
+      ctx.strokeStyle = `rgba(214,178,255,${0.45 + k * 0.45})`;
+      ctx.fillStyle = `rgba(150,110,235,${0.06 + k * 0.12})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.destX, p.destY, dr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.arc(p.destX, p.destY, dr * 0.62, p.seed, p.seed + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([3, 7]);
+      ctx.strokeStyle = `rgba(190,150,255,${0.14 + k * 0.22})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.destX, p.destY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (p.type === 'bones') {
+      const r = def.radius * (0.55 + k * 0.45);
+      ctx.strokeStyle = `rgba(214,232,204,${0.35 + k * 0.45})`;
+      ctx.fillStyle = `rgba(170,210,160,${0.05 + k * 0.1})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(220,240,210,${0.12 + k * 0.24})`;
+      ctx.lineWidth = 1.2;
+      const count = def.shardCount || 5;
+      for (let i = 0; i < count; i++) {
+        const a = p.angle + (i - (count - 1) / 2) * 0.2;
+        ctx.beginPath();
+        ctx.moveTo(p.x + Math.cos(a) * (r + 3), p.y + Math.sin(a) * (r + 3));
+        ctx.lineTo(p.x + Math.cos(a) * (r + 36), p.y + Math.sin(a) * (r + 36));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawBossPreviewEffects(ctx) {
+    const fx = this.bossPreviewFx;
+    if (!fx.length) return;
+    ctx.save();
+    for (const f of fx) {
+      const k = clamp(f.life / Math.max(0.01, f.maxLife), 0, 1);
+      if (f.kind === 'shockwave') {
+        const rr = f.radius * (0.55 + (1 - k) * 0.65);
+        ctx.save();
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = `rgba(${f.color || '255,130,100'}, 0.9)`;
+        ctx.lineWidth = 2 + k * 5;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = k * 0.45;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr * 0.68, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (f.kind === 'blinkOrigin') {
+        const rr = Math.max(4, f.radius * (0.3 + k * 0.6));
+        ctx.save();
+        ctx.globalAlpha = k;
+        const g = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, Math.max(8, f.radius));
+        g.addColorStop(0, 'rgba(200,160,255,0.35)');
+        g.addColorStop(1, 'rgba(120,70,200,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(205,170,255,0.8)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (f.kind === 'blinkStrike') {
+        const p = 1 - k;
+        const rr = f.radius * (0.45 + p * 0.55);
+        ctx.save();
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = 'rgba(222,190,255,0.92)';
+        ctx.fillStyle = 'rgba(155,110,235,0.16)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(245,225,255,0.95)';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr * 0.85, f.angle - 0.85 - p * 0.4, f.angle + 0.85 + p * 0.4);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr * 0.55, f.angle + Math.PI - 0.7, f.angle + Math.PI + 0.7);
+        ctx.stroke();
+        ctx.restore();
+      } else if (f.kind === 'boneBurst') {
+        const rr = f.radius * (0.6 + (1 - k) * 0.7);
+        ctx.save();
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = 'rgba(220,240,205,0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, rr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (f.kind === 'bone') {
+        ctx.save();
+        ctx.globalAlpha = clamp(k * 1.4, 0, 1);
+        ctx.translate(f.x, f.y);
+        ctx.rotate(Math.atan2(f.vy, f.vx) + (f.spin || 0) * 0.15);
+        ctx.strokeStyle = '#ece4cd';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(8, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#ece4cd';
+        ctx.beginPath();
+        ctx.arc(-8, 0, 1.8, 0, Math.PI * 2);
+        ctx.arc(8, 0, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (f.kind === 'spark') {
+        ctx.save();
+        ctx.globalAlpha = clamp(k, 0, 1);
+        ctx.fillStyle = f.color || '#ffb38a';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, Math.max(0.8, (f.size || 2) * (0.4 + k * 0.8)), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
   _drawHeatmap(ctx) {
     if (!this.heatmapEnabled || this.drill || !this.hitHeatmap.length) return;
     ctx.save();
@@ -1676,6 +2073,8 @@ export class TrainingRange {
       ctx.stroke();
       ctx.restore();
     }
+    // boss ability preview telegraph rings
+    this._drawBossPreviewTelegraph(ctx);
     // shadows
     const drawShadow = (x, y, rx, ry) => {
       ctx.fillStyle = 'rgba(0,0,0,0.42)';
@@ -1692,6 +2091,7 @@ export class TrainingRange {
     // player
     this.drawTools.drawHuman(ctx, this.human, this.drawGame);
     this._drawHeatmap(ctx);
+    this._drawBossPreviewEffects(ctx);
 
     // slash arcs
     for (const s of this.slashes) {

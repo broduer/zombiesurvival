@@ -7411,6 +7411,14 @@ export class UI {
       this.training.toggleHeatmap();
       this.renderTraining();
     });
+    $id('training-boss-preview-toggle').addEventListener('click', () => {
+      if (!this.training || this.trainingTab === 'drills') return;
+      if (!this.training.target || !this.training.target.isBoss) return;
+      this.app.audio.ensure?.();
+      this.app.audio.uiClick();
+      this.training.toggleBossPreview();
+      this.renderTraining();
+    });
     $id('training-replay-transition').addEventListener('click', () => {
       if (!this.training || this.trainingTab !== 'weather') return;
       this.app.audio.ensure();
@@ -7475,6 +7483,7 @@ export class UI {
       this.training.stop();
       this.training.clearPracticeTracking();
       this.training.setHeatmapEnabled(false);
+      this.training.setBossPreviewEnabled(false);
       this.training.setWeather('clear', { transition: false });
     }
     this.trainingState.weatherId = 'clear';
@@ -7483,6 +7492,7 @@ export class UI {
     this.renderTrainingShotLog([]);
     this.renderTrainingDamageBreakdown(null);
     this.updateTrainingHeatmapButton();
+    this.updateTrainingBossPreviewButton();
     this.showScreen('title');
   }
 
@@ -8153,6 +8163,24 @@ export class UI {
     btn.title = enabled ? 'Hide hit and miss markers on the range' : 'Show where shots land and miss on the range';
   }
 
+  updateTrainingBossPreviewButton() {
+    const wrap = $id('training-boss-preview');
+    const btn = $id('training-boss-preview-toggle');
+    const note = $id('training-boss-preview-note');
+    if (!btn) return;
+    const hidden = this.trainingTab === 'drills';
+    if (wrap) wrap.classList.toggle('hidden', hidden);
+    const isBoss = !!(this.training?.target ? this.training.target.isBoss : BOSSES[this.trainingState.targetId]);
+    const enabled = !!(this.training?.bossPreviewEnabled && isBoss && !hidden);
+    btn.disabled = hidden || !isBoss;
+    btn.classList.toggle('active', enabled);
+    btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    const label = enabled ? 'BOSS ABILITY PREVIEW ON' : 'BOSS ABILITY PREVIEW';
+    if (btn.textContent !== label) btn.textContent = label;
+    btn.title = isBoss ? (enabled ? 'Hide the non-damaging boss ability preview' : 'Preview the boss signature ability without taking damage') : 'Select a boss target to preview its signature ability';
+    if (note) note.textContent = hidden ? '' : isBoss ? 'Non-damaging signature telegraph · free-play only' : 'Boss targets only · free-play';
+  }
+
   trainingDrillRollHtml(roll) {
     if (!roll) return '<span class="training-drill-roll-empty">Starts with a fresh random weapon, role, trinkets, target motion and weather.</span>';
     const weapon = WEAPONS[roll.weaponId]?.name || '—';
@@ -8383,6 +8411,7 @@ export class UI {
     $id('training-loadout').innerHTML = this.trainingLoadoutHtml();
     this.renderTrainingPresets();
     this.updateTrainingHeatmapButton();
+    this.updateTrainingBossPreviewButton();
     const hudAffix =
       this.trainingTab !== 'drills' && ZOMBIES[state.targetId] && ELITE_AFFIXES[state.targetAffix] ? state.targetAffix : 'none';
     const hudTargetDef = BOSSES[state.targetId] || ZOMBIES[state.targetId] || ZOMBIES.classic;

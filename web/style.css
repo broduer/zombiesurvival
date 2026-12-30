@@ -4354,7 +4354,8 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-note { font-size: 8.5px; line-height: 1.4; color: var(--dim); text-align: center; }
 #screen-training.drill-tab .training-actions,
 #screen-training.drill-tab .training-motion,
-#screen-training.drill-tab .training-resilience { display: none; }
+#screen-training.drill-tab .training-resilience,
+#screen-training.drill-tab .training-boss-preview { display: none; }
 .training-drill-panel { padding: 11px 13px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .training-drill-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .training-drill-title-wrap { flex: 1 1 220px; min-width: 0; }
@@ -4430,6 +4431,12 @@ body.touch-mode .combo-mult, body.touch-mode .combo-time { font-size: 8px; }
 .training-heatmap-wrap.hidden { display: none; }
 .training-heatmap-btn { width: 100%; padding: 8px 10px; font-size: 10px; letter-spacing: 0.1em; }
 .training-heatmap-btn.active { color: #17120a; background: linear-gradient(180deg, #ffd578, #dfa136); border-color: #ffe3a3; }
+.training-boss-preview { display: flex; flex-direction: column; gap: 4px; }
+.training-boss-preview.hidden { display: none; }
+.training-boss-preview-btn { width: 100%; padding: 8px 10px; font-size: 10px; letter-spacing: 0.1em; }
+.training-boss-preview-btn.active { color: #17120a; background: linear-gradient(180deg, #ffd578, #dfa136); border-color: #ffe3a3; }
+.training-boss-preview-btn:disabled { opacity: 0.42; cursor: default; }
+.training-boss-preview-note { font-size: 8px; line-height: 1.35; color: var(--muted); }
 .training-drill-roll { font-size: 9px; color: var(--muted); }
 .training-drill-roll.hidden { display: none; }
 .training-drill-roll-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
