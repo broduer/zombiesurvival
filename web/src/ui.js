@@ -5344,11 +5344,24 @@ export class UI {
   }
 
   practiceFromFieldGuide(enemyId) {
-    if (!ZOMBIES[enemyId] && !BOSSES[enemyId]) return false;
+    if (!ZOMBIES[enemyId] && !BOSSES[enemyId]) {
+      if (WEAPONS[enemyId]) return this.practiceWeaponFromFieldGuide(enemyId);
+      return false;
+    }
     this.trainingState.targetId = enemyId;
     this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
     this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
     this.trainingTab = 'target';
+    this.openTraining();
+    return true;
+  }
+
+  practiceWeaponFromFieldGuide(weaponId) {
+    if (!WEAPONS[weaponId]) return false;
+    this.trainingState.weaponId = weaponId;
+    this.trainingState.targetMotion = this.trainingState.targetMotion === 'patrol' ? 'patrol' : 'stationary';
+    this.trainingState.weatherId = WEATHERS[this.trainingState.weatherId] ? this.trainingState.weatherId : 'clear';
+    this.trainingTab = 'weapon';
     this.openTraining();
     return true;
   }
@@ -5741,7 +5754,7 @@ export class UI {
       ? `<ul>${entry.hazards.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`
       : `<p>${esc(entry.special)}</p>`;
     const practiceHtml =
-      entry.category === 'enemies'
+      entry.category === 'enemies' || entry.category === 'weapons'
         ? `<div class="guide-detail-section guide-practice">
       <div class="guide-detail-label">Training Range</div>
       <button id="guide-practice-btn" class="btn primary guide-practice-btn" data-guide-practice="${esc(entry.id)}" type="button" title="${esc(`Practice ${entry.name} in the Training Range`)}">PRACTICE IN TRAINING RANGE</button>
