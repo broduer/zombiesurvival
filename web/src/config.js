@@ -1259,7 +1259,7 @@ export const MEDALS = {
   predator: { name: 'Predator', desc: 'Personally infected all three survivors in a single run.' },
   relentless: { name: 'Relentless', desc: 'Won as the horde without your zombie being destroyed.' },
   outlast: { name: 'Outlast', desc: 'Survived ten or more waves in Endless Horde.' },
-  all_fronts: { name: 'All Fronts', desc: 'Encountered all eight weather fronts in a single Endless Horde run.' },
+  all_fronts: { name: 'All Fronts', desc: 'Encountered all nine weather fronts in a single Endless Horde run.' },
   service_denied: { name: 'Service Denied', desc: 'Won on Subway Station without entering the central service room.' },
   night_line: { name: 'Night Line', desc: 'Reached wave 10 of Endless Horde on Subway Station without entering the central service room.' },
   glass_ceiling: { name: 'Glass Ceiling', desc: 'Won a Survivor run on Rooftop Mall without any survivor taking skylight glass damage.' },
@@ -1975,9 +1975,28 @@ export const WEATHERS = {
     maskedFootsteps: 0,
     sand: 1,
   },
+  hailstorm: {
+    id: 'hailstorm',
+    name: 'Hailstorm',
+    desc: 'Icy skies drop rattling hail across the map. Periodic hail bursts cut visibility and slow anyone caught in the open.',
+    effect: 'Hail bursts',
+    effectDesc: 'Hail batters the map — periodic warned hail bursts briefly cut visibility and slow survivors caught outdoors until they pass.',
+    darknessMul: 1.05,
+    fogDensity: 0.2,
+    lampMul: 1,
+    rain: 0,
+    ash: 0,
+    wet: 0,
+    snow: 0,
+    frost: 0,
+    lightning: 0,
+    reloadMul: 1,
+    maskedFootsteps: 0,
+    hail: 1,
+  },
 };
 
-export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm', 'snow', 'bloodmoon', 'sandstorm'];
+export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm', 'snow', 'bloodmoon', 'sandstorm', 'hailstorm'];
 
 // ---------- Career milestone goals ----------
 export const MILESTONE_CATEGORIES = [

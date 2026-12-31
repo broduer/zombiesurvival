@@ -2780,6 +2780,8 @@ export class Renderer {
     if (gust > 0) alpha = clamp(alpha + gust * 0.07, 0.12, 0.96);
     const dustWall = this.dustWallIntensity(game);
     if (dustWall > 0) alpha = clamp(alpha + dustWall * 0.16, 0.12, 0.96);
+    const hailBurst = this.hailBurstIntensity(game);
+    if (hailBurst > 0) alpha = clamp(alpha + hailBurst * 0.18, 0.12, 0.96);
     if (theme.flicker) {
       alpha *= 0.94 + 0.06 * (0.5 + 0.5 * Math.sin(game.time * 6.3 + Math.sin(game.time * 1.7) * 2));
     }
@@ -3551,6 +3553,7 @@ export class Renderer {
     const frost = clamp(weather.frost || 0, 0, 1);
     const bloodMoon = clamp(weather.bloodMoon || 0, 0, 1);
     const sand = clamp(weather.sand || 0, 0, 1);
+    const hail = clamp(weather.hail || 0, 0, 1);
     const flash = clamp(game.lightningFlash || 0, 0, 1);
     const gust = this.blizzardIntensity(game);
     const blizzard = game.blizzard || null;
@@ -3562,9 +3565,14 @@ export class Renderer {
     const dTime = wallState && wallState.visualTime != null ? wallState.visualTime : t;
     const dDir = wallState && wallState.dir ? wallState.dir : 1;
     const dSeed = wallState && wallState.seed != null ? wallState.seed : 0;
+    const hailBurst = this.hailBurstIntensity(game);
+    const hailState = game.hailBurst || null;
+    const hTime = hailState && hailState.visualTime != null ? hailState.visualTime : t;
+    const hDir = hailState && hailState.dir ? hailState.dir : 1;
+    const hSeed = hailState && hailState.seed != null ? hailState.seed : 0;
     const trRaw = game.weatherTransition;
     const transition = trRaw && (trRaw.time == null || Number(trRaw.time) > 0) ? trRaw : null;
-    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !bloodMoon && !sand && !dustWall && !gust && !(kind === 'storm' && flash > 0) && !transition) return;
+    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !bloodMoon && !sand && !dustWall && !hail && !hailBurst && !gust && !(kind === 'storm' && flash > 0) && !transition) return;
     ctx.save();
 
     // Blood moon: crimson sky wash and drifting red embers
@@ -3836,6 +3844,142 @@ export class Renderer {
           ctx.beginPath();
           ctx.arc(x, y, 1.3 + (i % 3) * 0.8, 0, Math.PI * 2);
           ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Hailstorm: icy skies, icy glint bands and rattling hail pellets
+    if (hail > 0) {
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, `rgba(150, 202, 242, ${0.18 * hail})`);
+      sky.addColorStop(0.45, `rgba(108, 156, 196, ${0.09 * hail})`);
+      sky.addColorStop(1, `rgba(52, 88, 122, ${0.16 * hail})`);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+      const icyEdge = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.74);
+      icyEdge.addColorStop(0, 'rgba(190, 228, 255, 0)');
+      icyEdge.addColorStop(1, `rgba(164, 210, 246, ${0.2 * hail})`);
+      ctx.fillStyle = icyEdge;
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 5; i++) {
+        const cy = ((i + 0.5) / 5) * h + Math.sin(t * 0.27 + i * 1.4) * 24;
+        const g = ctx.createLinearGradient(0, cy - 48, 0, cy + 48);
+        g.addColorStop(0, 'rgba(196, 228, 255, 0)');
+        g.addColorStop(0.5, `rgba(196, 228, 255, ${0.025 + hail * 0.035})`);
+        g.addColorStop(1, 'rgba(196, 228, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, cy - 48, w, 96);
+      }
+      // fast rattling hail pellets with bouncing ticks and rebounds
+      const count = Math.round(112 * hail);
+      for (let i = 0; i < count; i++) {
+        const speed = 380 + (i % 5) * 78;
+        const xBase = ((i * 89.7 + t * speed * 0.32 + Math.sin(t * 2.3 + i * 0.9) * 18) % (w + 100) + (w + 100)) % (w + 100) - 50;
+        const fallRaw = (i * 53.3 + t * speed) % (h + 90);
+        const bounce = Math.abs(Math.sin(t * (7.2 + (i % 4) * 1.5) + i * 1.7)) * 7;
+        const y = fallRaw - 45 - bounce;
+        const x = xBase - (h + 90 - fallRaw) * 0.08;
+        if (i % 3 === 0) {
+          ctx.strokeStyle = i % 6 === 0 ? 'rgba(232, 246, 255, 0.36)' : 'rgba(190, 222, 248, 0.24)';
+          ctx.lineWidth = 1.1 + (i % 2) * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 4, y + 12 + (i % 3) * 4);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = i % 4 === 0 ? 'rgba(244, 252, 255, 0.78)' : 'rgba(206, 232, 252, 0.52)';
+          ctx.beginPath();
+          ctx.arc(x, y, 1.1 + (i % 4) * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (i % 7 === 0) {
+          ctx.strokeStyle = 'rgba(214, 238, 255, 0.34)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(x + 2, y + 4, 2.2 + (i % 2), -Math.PI * 0.15, Math.PI * 1.05);
+          ctx.stroke();
+        }
+      }
+      const rattleCount = Math.round(38 * hail);
+      for (let i = 0; i < rattleCount; i++) {
+        const rx = (((i * 127.3 + Math.sin(t * 1.2 + i) * 34 + t * 18) % (w + 60)) + (w + 60)) % (w + 60) - 30;
+        const ry = (((i * 74.1 + Math.cos(t * 0.9 + i * 1.3) * 28) % (h + 60)) + (h + 60)) % (h + 60) - 30;
+        const tick = Math.abs(Math.sin(t * (9 + (i % 4) * 2.2) + i * 2.3));
+        if (tick > 0.52) {
+          ctx.strokeStyle = `rgba(226, 244, 255, ${0.16 + 0.34 * (tick - 0.52)})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(rx - 3, ry - 2);
+          ctx.lineTo(rx, ry + 2);
+          ctx.lineTo(rx + 3, ry - 2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Hailstorm burst: dense icy veil, hail curtains and fast rattling pellets
+    if (hail > 0 && hailBurst > 0) {
+      ctx.save();
+      const veil = ctx.createLinearGradient(0, 0, w, h);
+      veil.addColorStop(0, `rgba(170, 210, 244, ${0.34 * hailBurst})`);
+      veil.addColorStop(0.45, `rgba(134, 178, 214, ${0.5 * hailBurst})`);
+      veil.addColorStop(1, `rgba(90, 132, 170, ${0.38 * hailBurst})`);
+      ctx.fillStyle = veil;
+      ctx.fillRect(0, 0, w, h);
+      const whiteout = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.08, w / 2, h / 2, Math.max(w, h) * 0.72);
+      whiteout.addColorStop(0, `rgba(206, 232, 255, ${0.44 * hailBurst})`);
+      whiteout.addColorStop(0.6, `rgba(176, 212, 244, ${0.34 * hailBurst})`);
+      whiteout.addColorStop(1, `rgba(130, 170, 206, ${0.42 * hailBurst})`);
+      ctx.fillStyle = whiteout;
+      ctx.fillRect(0, 0, w, h);
+      // broad hail curtains sweeping with the wind
+      for (let i = 0; i < 8; i++) {
+        const phase = i * 1.6 + hSeed;
+        const cx = ((i + 0.5) / 8) * w + Math.sin(hTime * 0.8 + phase) * w * 0.14 * hDir;
+        const cy = ((i * 0.36 + 0.14) % 1) * h + Math.sin(hTime * 1.1 + phase * 1.2) * h * 0.16;
+        const rx = 165 + (i % 4) * 58;
+        const ry = 58 + (i % 3) * 24;
+        const rot = (hDir > 0 ? 0.22 : -0.22) + Math.sin(hTime * 0.7 + phase) * 0.3;
+        const shimmer = 0.72 + 0.28 * Math.sin(hTime * 2.0 + phase);
+        ctx.fillStyle = `rgba(186, 220, 250, ${(0.15 + hailBurst * 0.16) * shimmer})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(226, 244, 255, ${(0.16 + hailBurst * 0.14) * shimmer})`;
+        ctx.lineWidth = 15 + (i % 3) * 9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 1.5);
+        ctx.stroke();
+      }
+      // dense rattling hail streaks and pellets tearing across the screen
+      const burstCount = Math.round(190 * hailBurst);
+      for (let i = 0; i < burstCount; i++) {
+        const lane = ((i * 43.7 + hSeed * 3.1) % (h + 140)) - 70;
+        const speed = 520 + (i % 5) * 80;
+        const x = ((i * 91.3 + hTime * speed * hDir + Math.sin(hTime * 3.1 + i * 0.7) * 26) % (w + 180) + (w + 180)) % (w + 180) - 90;
+        const bounce = Math.abs(Math.sin(hTime * (8 + (i % 3) * 1.7) + i * 1.4)) * 8;
+        const y = lane + bounce - 4;
+        const len = 14 + (i % 5) * 8 + hailBurst * 20;
+        if (i % 4 === 0) {
+          ctx.strokeStyle = i % 8 === 0 ? `rgba(246, 253, 255, ${0.42 + 0.24 * hailBurst})` : `rgba(206, 236, 255, ${0.26 + 0.24 * hailBurst})`;
+          ctx.lineWidth = i % 9 === 0 ? 2.3 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - hDir * len, y + 18 + (i % 4) * 6);
+          ctx.stroke();
+        }
+        ctx.fillStyle = i % 3 === 0 ? `rgba(248, 253, 255, ${0.55 + 0.35 * hailBurst})` : `rgba(214, 238, 255, ${0.42 + 0.32 * hailBurst})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.4 + (i % 4) * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+        if (i % 6 === 0) {
+          ctx.strokeStyle = `rgba(230, 246, 255, ${0.36 + 0.3 * hailBurst})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(x + 2, y + 5, 2.8 + (i % 2), -Math.PI * 0.2, Math.PI * 1.05);
+          ctx.stroke();
         }
       }
       ctx.restore();
@@ -4147,6 +4291,38 @@ export class Renderer {
         ctx.fillStyle = `rgba(244, 210, 148, ${(0.32 + (i % 3) * 0.14) * fade})`;
         ctx.beginPath();
         ctx.arc(gx, gy, 1.1 + (i % 3) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (id === 'hailstorm') {
+      const wash = ctx.createLinearGradient(0, 0, 0, h);
+      wash.addColorStop(0, `rgba(168, 208, 244, ${0.18 * fade})`);
+      wash.addColorStop(0.5, `rgba(132, 176, 212, ${0.13 * fade})`);
+      wash.addColorStop(1, `rgba(74, 112, 148, ${0.2 * fade})`);
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 34; i++) {
+        const lane = ((i * 51.7 + seed * 13.1) % (h + 160)) - 80;
+        const speed = 0.8 + (i % 5) * 0.12;
+        const x = ((i * 0.177 + seed * 0.015 + p * speed) % 1) * (w + 260) - 130;
+        const len = 95 + (i % 5) * 44;
+        const y = lane + Math.sin(t * 2.6 + i * 1.7 + p * 5) * 16;
+        ctx.strokeStyle = i % 3 === 0 ? `rgba(240, 252, 255, ${0.4 * fade})` : `rgba(200, 232, 255, ${0.28 * fade})`;
+        ctx.lineWidth = 1.4 + (i % 3) * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * 0.35, y + 26);
+        ctx.lineTo(x - len * 0.7, y + 42);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 46; i++) {
+        const gx = ((i * 0.241 + seed * 0.013 + p * (0.6 + (i % 4) * 0.12)) % 1) * (w + 140) - 70;
+        const gy = ((i * 67.7 + seed * 6.1 + p * 90) % (h + 90)) - 45;
+        ctx.fillStyle = `rgba(244, 252, 255, ${(0.36 + (i % 3) * 0.14) * fade})`;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 1.2 + (i % 3) * 0.8, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -4478,6 +4654,17 @@ export class Renderer {
     if (game.weatherId && game.weatherId !== 'sandstorm') return 0;
     if (game.weather && game.weather.sand != null && !(game.weather.sand > 0)) return 0;
     return clamp(w.intensity || 0, 0, 1);
+  }
+
+  hailBurstIntensity(game) {
+    if (!game) return 0;
+    if (game.phase === 'intermission' || game.roundOver) return 0;
+    const hb = game.hailBurst;
+    if (!hb) return 0;
+    if (hb.state && hb.state !== 'active') return 0;
+    if (game.weatherId && game.weatherId !== 'hailstorm') return 0;
+    if (game.weather && game.weather.hail != null && !(game.weather.hail > 0)) return 0;
+    return clamp(hb.intensity || 0, 0, 1);
   }
 
   weatherLampRadius(lamp, game) {

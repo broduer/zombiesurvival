@@ -140,6 +140,13 @@ const SANDSTORM_INTERVAL_MIN = 24;
 const SANDSTORM_INTERVAL_MAX = 38;
 const SANDSTORM_WARN_TIME = 4.2;
 const SANDSTORM_WALL_TIME = 5.5;
+const HAILBURST_FIRST_DELAY_MIN = 8;
+const HAILBURST_FIRST_DELAY_MAX = 14;
+const HAILBURST_INTERVAL_MIN = 24;
+const HAILBURST_INTERVAL_MAX = 38;
+const HAILBURST_WARN_TIME = 4.2;
+const HAILBURST_TIME = 5.5;
+const HAIL_SLOW_MULT = 0.7;
 const WEATHER_FRONT_TRANSITION_TIME = 1.0;
 const COMBO_WINDOW = 3.5;
 const COMBO_MAX_TIER = 5;
@@ -391,6 +398,8 @@ export class Game {
     this.resetBlizzard(true);
     this.dustWall = null;
     this.resetDustWall(true);
+    this.hailBurst = null;
+    this.resetHailBurst(true);
     this.audio.setWeather?.(this.weatherId);
     this.hudAccum = 0;
     this.paused = false;
@@ -1601,6 +1610,7 @@ export class Game {
     }
     this.updateBlizzard(dt);
     this.updateDustWall(dt);
+    this.updateHailBurst(dt);
   }
 
   updateWeatherTransition(dt) {
@@ -1770,6 +1780,109 @@ export class Game {
         this.hooks.updateHud?.(this);
       }
     }
+  }
+
+  resetHailBurst(first = false) {
+    if (this.weatherId === 'hailstorm' && this.weather?.hail) {
+      this.hailBurst = {
+        state: 'idle',
+        timer: first ? rand(HAILBURST_FIRST_DELAY_MIN, HAILBURST_FIRST_DELAY_MAX) : rand(HAILBURST_INTERVAL_MIN, HAILBURST_INTERVAL_MAX),
+        warnMax: HAILBURST_WARN_TIME,
+        burstMax: HAILBURST_TIME,
+        intensity: 0,
+        visualTime: 0,
+        seed: rand(0, 100),
+        dir: Math.random() < 0.5 ? -1 : 1,
+      };
+    } else {
+      this.hailBurst = null;
+    }
+  }
+
+  updateHailBurst(dt) {
+    if (!this.hailBurst) {
+      if (this.weatherId === 'hailstorm' && this.weather?.hail) this.resetHailBurst(true);
+      else return;
+    }
+    const hb = this.hailBurst;
+    if (!hb) return;
+    if (this.weatherId !== 'hailstorm' || !this.weather?.hail) {
+      this.hailBurst = null;
+      return;
+    }
+    if (this.roundOver) {
+      hb.intensity = 0;
+      return;
+    }
+    // Hail bursts pause during intermissions, matching the other weather hazards.
+    if (this.phase === 'intermission') return;
+    hb.visualTime = (hb.visualTime || 0) + dt;
+    const warnTime = hb.warnMax || HAILBURST_WARN_TIME;
+    const burstTime = hb.burstMax || HAILBURST_TIME;
+    hb.timer -= dt;
+    if (hb.state === 'idle') {
+      hb.intensity = 0;
+      if (hb.timer <= 0) {
+        hb.state = 'warn';
+        hb.timer = warnTime;
+        hb.warnMax = warnTime;
+        this.hooks.banner?.('HAIL BURST INCOMING', 'A hail burst is building — visibility will drop', 'wave');
+        this.hooks.notify?.('Hail burst incoming — brace for rattling hail!', 'teal');
+        this.hooks.updateHud?.(this);
+      }
+      return;
+    }
+    if (hb.state === 'warn') {
+      if (hb.timer <= 0) {
+        hb.state = 'active';
+        hb.timer = burstTime;
+        hb.burstMax = burstTime;
+        hb.intensity = 0.6;
+        hb.seed = rand(0, 100);
+        hb.dir = Math.random() < 0.5 ? -1 : 1;
+        this.hooks.notify?.('Hail burst — hail rattles down and slows anyone in the open!', 'teal');
+        this.hooks.updateHud?.(this);
+      }
+      return;
+    }
+    if (hb.state === 'active') {
+      const elapsed = burstTime - Math.max(0, hb.timer);
+      const rampIn = clamp((elapsed + 0.35) / 0.6, 0, 1);
+      const rampOut = clamp(Math.max(0, hb.timer) / 1.15, 0, 1);
+      hb.intensity = Math.min(rampIn, rampOut);
+      if (hb.timer <= 0) {
+        hb.state = 'idle';
+        hb.intensity = 0;
+        hb.timer = rand(HAILBURST_INTERVAL_MIN, HAILBURST_INTERVAL_MAX);
+        hb.seed = rand(0, 100);
+        hb.dir = Math.random() < 0.5 ? -1 : 1;
+        this.hooks.updateHud?.(this);
+      }
+    }
+  }
+
+  hailBurstActive() {
+    const hb = this.hailBurst;
+    if (!hb || hb.state !== 'active') return false;
+    if (this.weatherId !== 'hailstorm' || !this.weather?.hail) return false;
+    if (this.phase === 'intermission' || this.roundOver) return false;
+    return true;
+  }
+
+  isSurvivorInOpen(human) {
+    if (!human) return false;
+    const cols = this.map.cols;
+    const gx = Math.floor(human.x / TILE);
+    const gy = Math.floor(human.y / TILE);
+    if (gx < 0 || gy < 0 || gx >= cols || gy >= this.map.rows) return true;
+    return this.map.floorKind[gy * cols + gx] === ',';
+  }
+
+  hailSlowFactor(human) {
+    if (!human || !human.alive) return 1;
+    if (!this.hailBurstActive()) return 1;
+    if (!this.isSurvivorInOpen(human)) return 1;
+    return HAIL_SLOW_MULT;
   }
 
   // ---------- Storm lightning strikes ----------
@@ -2384,7 +2497,7 @@ export class Game {
     if (!this.endless || this.roundOver) return false;
     const forecast = this.endlessWeatherForecast(waveNum);
     if (!forecast || forecast.wavesRemaining !== 1) return false;
-    if (!['storm', 'snow', 'bloodmoon', 'sandstorm'].includes(forecast.id)) return false;
+    if (!['storm', 'snow', 'bloodmoon', 'sandstorm', 'hailstorm'].includes(forecast.id)) return false;
     const key = `${waveNum}:${forecast.id}`;
     if (this._endlessWeatherWarnKey === key) return false;
     this._endlessWeatherWarnKey = key;
@@ -2393,6 +2506,7 @@ export class Game {
       snow: 'Snow front in 1 wave — blizzard gusts incoming!',
       bloodmoon: 'Blood Moon front in 1 wave — the horde will frenzy!',
       sandstorm: 'Sandstorm front in 1 wave — dust walls incoming!',
+      hailstorm: 'Hailstorm front in 1 wave — hail bursts incoming!',
     };
     this.hooks.notify?.(messages[forecast.id], 'teal');
     return true;
@@ -2422,6 +2536,7 @@ export class Game {
     this.resetStormStrikes();
     this.resetBlizzard(true);
     this.resetDustWall(true);
+    this.resetHailBurst(true);
     const def = this.weather;
     this.hooks.banner?.(`WEATHER FRONT: ${def.name.toUpperCase()}`, `${def.desc} — ${def.effectDesc}`, 'wave');
     this.hooks.notify?.(`Weather front: ${def.name} — ${def.effectDesc}`, 'teal');
@@ -3446,6 +3561,7 @@ export class Game {
     p.moving = move.len > 0.08;
     let speed = HUMAN_SPEED * p.mult.speedMul * (this.endless ? this.getEndlessSpeedMul() : 1);
     if (p.slowTimer > 0) speed *= 0.7;
+    speed *= this.hailSlowFactor(p);
     if (p.healChannel) speed *= 0.55;
     if (p.boardChannel) speed *= 0.4;
     if (p.reviveChannel) speed *= 0.55;
@@ -4608,6 +4724,7 @@ export class Game {
       }
       return;
     }
+    const hailMul = this.hailSlowFactor(bot);
     bot.attackCd -= dt;
     bot.slowTimer = Math.max(0, bot.slowTimer - dt);
     if (bot.swingAnim > 0) bot.swingAnim = Math.max(0, bot.swingAnim - dt);
@@ -4652,7 +4769,7 @@ export class Game {
         } else if (d > 44 && d < 150) {
           const homeDist = Math.hypot(bot.x - bot.homeX, bot.y - bot.homeY);
           if (homeDist < 95) {
-            const speed = 138 * endlessSpd;
+            const speed = 138 * endlessSpd * hailMul;
             const dx = Math.cos(bot.aimAngle) * speed * dt;
             const dy = Math.sin(bot.aimAngle) * speed * dt;
             this.moveCircle(bot, dx, dy, bot.radius);
@@ -4661,7 +4778,7 @@ export class Game {
             const hx = bot.homeX - bot.x;
             const hy = bot.homeY - bot.y;
             const hd = Math.hypot(hx, hy) || 1;
-            this.moveCircle(bot, (hx / hd) * 130 * endlessSpd * dt, (hy / hd) * 130 * endlessSpd * dt, bot.radius);
+            this.moveCircle(bot, (hx / hd) * 130 * endlessSpd * hailMul * dt, (hy / hd) * 130 * endlessSpd * hailMul * dt, bot.radius);
             moving = true;
           }
         }
@@ -4677,7 +4794,7 @@ export class Game {
           const dy = py - bot.y;
           const distP = Math.hypot(dx, dy);
           if (distP > 4) {
-            const speed = 128 * endlessSpd;
+            const speed = 128 * endlessSpd * hailMul;
             this.moveCircle(bot, (dx / distP) * speed * dt, (dy / distP) * speed * dt, bot.radius);
             moving = true;
           }
@@ -4722,7 +4839,7 @@ export class Game {
       const d = Math.hypot(dx, dy);
       if (d > 18) {
         const ang = Math.atan2(dy, dx);
-        const speed = (this.mode === 'survivor' && this.squadOrder === 'follow' ? 204 : 118) * endlessSpd;
+        const speed = (this.mode === 'survivor' && this.squadOrder === 'follow' ? 204 : 118) * endlessSpd * hailMul;
         this.moveCircle(bot, Math.cos(ang) * speed * dt, Math.sin(ang) * speed * dt, bot.radius);
         bot.aimAngle = approachAngle(bot.aimAngle, ang, dt * 8);
         moving = true;

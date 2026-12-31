@@ -26,6 +26,12 @@ const RANGE_DUSTWALL_INTERVAL_MIN = 9;
 const RANGE_DUSTWALL_INTERVAL_MAX = 13;
 const RANGE_DUSTWALL_WARN_TIME = 2.5;
 const RANGE_DUSTWALL_TIME = 5.5;
+const RANGE_HAILBURST_FIRST_MIN = 2.5;
+const RANGE_HAILBURST_FIRST_MAX = 4.5;
+const RANGE_HAILBURST_INTERVAL_MIN = 9;
+const RANGE_HAILBURST_INTERVAL_MAX = 13;
+const RANGE_HAILBURST_WARN_TIME = 2.5;
+const RANGE_HAILBURST_TIME = 5.5;
 const RANGE_WEATHER_TRANSITION_TIME = 1;
 const TARGET_PATROL_MIN_X = TARGET_START.x - 100;
 const TARGET_PATROL_MAX_X = TARGET_START.x + 100;
@@ -146,6 +152,7 @@ export class TrainingRange {
       lightningBolt: null,
       blizzard: null,
       dustWall: null,
+      hailBurst: null,
       weatherTransition: null,
     };
 
@@ -179,6 +186,7 @@ export class TrainingRange {
     this.lightningBolt = null;
     this.blizzard = null;
     this.dustWall = null;
+    this.hailBurst = null;
     this.weatherTransition = null;
 
     this.keys = new Set();
@@ -447,6 +455,7 @@ export class TrainingRange {
     }
     this._resetRangeBlizzard();
     this._resetRangeDustWall();
+    this._resetRangeHailBurst();
     this.audio?.setWeather?.(next);
     this._syncWeatherDrawState();
   }
@@ -601,6 +610,72 @@ export class TrainingRange {
     }
   }
 
+  _resetRangeHailBurst() {
+    if (this.weatherId === 'hailstorm' && this.weather?.hail) {
+      this.hailBurst = {
+        state: 'idle',
+        timer: rand(RANGE_HAILBURST_FIRST_MIN, RANGE_HAILBURST_FIRST_MAX),
+        warnMax: RANGE_HAILBURST_WARN_TIME,
+        burstMax: RANGE_HAILBURST_TIME,
+        intensity: 0,
+        visualTime: 0,
+        seed: rand(0, 100),
+        dir: Math.random() < 0.5 ? -1 : 1,
+      };
+    } else {
+      this.hailBurst = null;
+    }
+    this._syncWeatherDrawState();
+  }
+
+  _updateRangeHailBurst(dt) {
+    if (!this.hailBurst) {
+      if (this.weatherId === 'hailstorm' && this.weather?.hail) this._resetRangeHailBurst();
+      else return;
+    }
+    const hb = this.hailBurst;
+    if (!hb) return;
+    if (this.weatherId !== 'hailstorm' || !this.weather?.hail) {
+      this.hailBurst = null;
+      return;
+    }
+    hb.visualTime = (hb.visualTime || 0) + dt;
+    const warnTime = hb.warnMax || RANGE_HAILBURST_WARN_TIME;
+    const burstTime = hb.burstMax || RANGE_HAILBURST_TIME;
+    hb.timer -= dt;
+    if (hb.state === 'idle') {
+      hb.intensity = 0;
+      if (hb.timer <= 0) {
+        hb.state = 'warn';
+        hb.timer = warnTime;
+      }
+      return;
+    }
+    if (hb.state === 'warn') {
+      if (hb.timer <= 0) {
+        hb.state = 'active';
+        hb.timer = burstTime;
+        hb.intensity = 0.6;
+        hb.seed = rand(0, 100);
+        hb.dir = Math.random() < 0.5 ? -1 : 1;
+      }
+      return;
+    }
+    if (hb.state === 'active') {
+      const elapsed = burstTime - Math.max(0, hb.timer);
+      const rampIn = clamp((elapsed + 0.35) / 0.6, 0, 1);
+      const rampOut = clamp(Math.max(0, hb.timer) / 1.15, 0, 1);
+      hb.intensity = Math.min(rampIn, rampOut);
+      if (hb.timer <= 0) {
+        hb.state = 'idle';
+        hb.intensity = 0;
+        hb.timer = rand(RANGE_HAILBURST_INTERVAL_MIN, RANGE_HAILBURST_INTERVAL_MAX);
+        hb.seed = rand(0, 100);
+        hb.dir = Math.random() < 0.5 ? -1 : 1;
+      }
+    }
+  }
+
   updateWeatherTransition(dt) {
     const tr = this.weatherTransition;
     if (!tr) return null;
@@ -631,6 +706,7 @@ export class TrainingRange {
     }
     this._updateRangeBlizzard(dt);
     this._updateRangeDustWall(dt);
+    this._updateRangeHailBurst(dt);
     this._syncWeatherDrawState();
   }
 
@@ -642,6 +718,7 @@ export class TrainingRange {
     g.lightningBolt = this.lightningBolt;
     g.blizzard = this.blizzard;
     g.dustWall = this.dustWall;
+    g.hailBurst = this.hailBurst;
     g.weatherTransition = this.weatherTransition;
     g.phase = 'wave';
     g.roundOver = false;
@@ -657,6 +734,12 @@ export class TrainingRange {
     const w = this.dustWall;
     if (this.weatherId !== 'sandstorm' || !w) return null;
     return { state: w.state, timer: Math.max(0, w.timer || 0), intensity: w.intensity || 0 };
+  }
+
+  hailBurstSnapshot() {
+    const hb = this.hailBurst;
+    if (this.weatherId !== 'hailstorm' || !hb) return null;
+    return { state: hb.state, timer: Math.max(0, hb.timer || 0), intensity: hb.intensity || 0 };
   }
 
   _applyLoadout() {
@@ -1145,6 +1228,7 @@ export class TrainingRange {
       weather: this.weatherId,
       blizzard: this.blizzardSnapshot(),
       dustWall: this.dustWallSnapshot(),
+      hailBurst: this.hailBurstSnapshot(),
       drill: this._drillSnapshot(),
       shotLog: this.shotLog.map((e) => ({ ...e })),
       heatmapEnabled: this.heatmapEnabled,
@@ -2299,7 +2383,8 @@ export class TrainingRange {
     const flash = clamp(this.lightningFlash || 0, 0, 1);
     const gust = this.drawTools.blizzardIntensity(this.drawGame);
     const dustWall = this.drawTools.dustWallIntensity(this.drawGame);
-    let alpha = clamp(0.18 + (darkMul - 1) * 0.7 + fog * 0.42 + gust * 0.22 + dustWall * 0.32, 0.12, 0.9);
+    const hailBurst = this.drawTools.hailBurstIntensity(this.drawGame);
+    let alpha = clamp(0.18 + (darkMul - 1) * 0.7 + fog * 0.42 + gust * 0.22 + dustWall * 0.32 + hailBurst * 0.3, 0.12, 0.9);
     if (flash > 0) alpha *= 1 - 0.85 * flash;
     const p = this._toScreen(this.human.x, this.human.y);
     const lightR = Math.max(64, 320 * this.scale * lampMul * (1 - gust * 0.38));

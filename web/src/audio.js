@@ -108,6 +108,8 @@ export class AudioEngine {
         return { type: 'lowpass', freq: 210, q: 0.7, gain: 0.04 };
       case 'sandstorm':
         return { type: 'lowpass', freq: 330, q: 0.55, gain: 0.032 };
+      case 'hailstorm':
+        return { type: 'lowpass', freq: 270, q: 0.6, gain: 0.028 };
       case 'clear':
       default:
         return { type: 'lowpass', freq: 300, q: 0.4, gain: 0.011 };
