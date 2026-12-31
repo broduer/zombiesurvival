@@ -2901,6 +2901,13 @@ export class Renderer {
       const srPulse = 0.5 + 0.5 * Math.sin(game.time * 5 + sr.seed);
       cutLight(sr.x, sr.y, 96, 0.34 + srPulse * 0.28);
     }
+    // Screamers pulse rose in the dark, brighter while winding up a shriek
+    for (const sc of game.zombies) {
+      if (sc.dead || !sc.def?.screamer) continue;
+      const scPulse = 0.5 + 0.5 * Math.sin(game.time * 6 + sc.seed);
+      const charging = sc.windup > 0 && sc.windupType === 'shriek';
+      cutLight(sc.x, sc.y, charging ? 165 : 92, (charging ? 0.55 : 0.3) + scPulse * 0.25);
+    }
     // Elite affix auras glow faintly in the dark
     for (const ez of game.zombies) {
       if (ez.dead || !ez.eliteDef) continue;
@@ -7741,6 +7748,20 @@ export class Renderer {
       ctx.arc(z.x, z.y + 2, r * 2.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (def.screamer) {
+      const pulse = 0.55 + Math.sin(t * 5.2 + z.seed) * 0.2;
+      const charging = z.windup > 0 && z.windupType === 'shriek';
+      const ar = r * (charging ? 2.7 : 2.2);
+      ctx.save();
+      const aura = ctx.createRadialGradient(z.x, z.y + 2, r * 0.35, z.x, z.y + 2, ar);
+      aura.addColorStop(0, `rgba(255,120,140,${(charging ? 0.34 : 0.2) * pulse})`);
+      aura.addColorStop(0.55, `rgba(255,80,115,${(charging ? 0.16 : 0.07) * pulse})`);
+      aura.addColorStop(1, 'rgba(255,70,100,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, ar, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     // Elite affix aura and ring
     if (z.eliteDef) {
@@ -8243,6 +8264,19 @@ export class Renderer {
     for (let i = -1; i <= 1; i++) {
       ctx.fillRect(headX + headR * 0.62, i * headR * 0.24 - 0.8, headR * 0.26, 1.8);
     }
+    if (def.screamer) {
+      const screaming = z.windup > 0 && z.windupType === 'shriek';
+      const mouthR = headR * (screaming ? 0.56 : 0.4);
+      ctx.fillStyle = 'rgba(18, 6, 10, 0.94)';
+      ctx.beginPath();
+      ctx.ellipse(headX + headR * 0.64, 0, headR * 0.22, mouthR, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (screaming) {
+        ctx.strokeStyle = 'rgba(255, 170, 180, 0.65)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+    }
     if (shape === 'bonemesh') {
       // skull-like face plate
       ctx.fillStyle = '#f0ead8';
@@ -8370,6 +8404,54 @@ export class Renderer {
       ctx.arc(z.x, z.y + 2, r + 13.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    }
+    if ((z.screamBuffTimer || 0) > 0) {
+      const bp = 0.55 + 0.45 * Math.abs(Math.sin(t * 11 + z.seed));
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 125, 135, ${0.4 + bp * 0.35})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 1.24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (def?.screamer) {
+      if (z.windup > 0 && z.windupType === 'shriek') {
+        const maxW = Math.max(0.01, z.telegraphMax || z.windup || 1);
+        const k = clamp(1 - z.windup / maxW, 0, 1);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 150, 170, ${0.35 + k * 0.5})`;
+        ctx.lineWidth = 1.8;
+        for (let i = 0; i < 3; i++) {
+          const rr = r * (1.45 + i * 0.5 + k * 0.55);
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, rr, -0.7 + i * 0.2, 0.7 + i * 0.2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, rr, Math.PI - 0.7 + i * 0.2, Math.PI + 0.7 + i * 0.2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if ((z.screamFx || 0) > 0) {
+        const k = clamp(z.screamFx / 0.5, 0, 1);
+        const R = z.screamFxRadius || 210;
+        const rr = R * (0.2 + (1 - k) * 0.8);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 145, 165, ${k * 0.65})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, rr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 210, 220, ${k * 0.35})`;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, rr * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     if (!z.hideHealthBar && (z.hp < z.hpMax || z.isBoss || def.radius > 15)) {
       const bw = z.isBoss ? 62 : r * 2.6;

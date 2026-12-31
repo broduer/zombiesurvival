@@ -98,6 +98,13 @@ const SKYLIGHT_INTERVAL_FALLBACK = 22;
 const SKYLIGHT_DAMAGE_FALLBACK = 55;
 const SKYLIGHT_BARRICADE_DAMAGE_FALLBACK = 80;
 const SKYLIGHT_BARRICADE_BONUS_FALLBACK = 200;
+const SCREAMER_WINDUP_TIME = 1.1;
+const SCREAMER_COOLDOWN_MIN = 9;
+const SCREAMER_COOLDOWN_MAX = 13;
+const SCREAMER_SHRIEK_RADIUS = 230;
+const SCREAMER_SPEED_MUL = 1.4;
+const SCREAMER_BUFF_TIME = 4;
+const SCREAMER_SPAWN_ALERT_TIME = 3;
 const COOP_BLEEDOUT_TIME = 12;
 const COOP_REVIVE_TIME = 2.0;
 const COOP_REVIVE_RADIUS = 82;
@@ -400,6 +407,7 @@ export class Game {
     this.resetDustWall(true);
     this.hailBurst = null;
     this.resetHailBurst(true);
+    this.screamerAlert = null;
     this.audio.setWeather?.(this.weatherId);
     this.hudAccum = 0;
     this.paused = false;
@@ -2237,6 +2245,7 @@ export class Game {
 
     // Zombies
     this.updateZombies(dt);
+    this.updateScreamerAlert(dt);
 
     // Map hazard: passing express train
     this.updateTrain(dt);
@@ -2372,6 +2381,7 @@ export class Game {
       if (def.minWave > this.wave) continue;
       if (def.maxAlive && this.zombies.filter((z) => !z.dead && z.def?.id === def.id).length >= def.maxAlive) continue;
       if (def.supplyRunner && (this.mode !== 'survivor' || this.bossRush)) continue;
+      if (def.screamer && (this.mode !== 'survivor' || this.bossRush)) continue;
       const weight = def.weight * (1 + (this.wave - def.minWave) * def.growth);
       options.push({ id: def.id, def, weight, spawnCost: def.spawnCost });
     }
@@ -5063,6 +5073,10 @@ export class Game {
   killZombie(z, opts = {}) {
     if (z.dead) return;
     z.dead = true;
+    if (z.def?.screamer && this.screamerAlert && this.screamerAlert.zombieId === z.id && this.screamerAlert.phase !== 'active') {
+      this.screamerAlert = null;
+      this.hooks.updateHud?.(this);
+    }
     const credits = opts.source === 'player' || opts.source === 'turret';
     this.audio.zombieDie(z.def.id);
     this.renderer.stampBlood(z.x, z.y, z.isBoss ? 26 : z.def.small ? 7 : 12, '#7a121c', Math.random() * 6);
@@ -5570,16 +5584,32 @@ export class Game {
       this.makeElite(z, pick(ELITE_AFFIX_ORDER));
     }
     this.spawnMist(sp.x, sp.y, def.small ? 8 : 13);
+    if (def.screamer) {
+      this.screamerAlert = {
+        phase: 'spotted',
+        timer: SCREAMER_SPAWN_ALERT_TIME,
+        max: SCREAMER_SPAWN_ALERT_TIME,
+        x: z.x,
+        y: z.y,
+        radius: 0,
+        buffed: 0,
+        zombieId: z.id,
+        speedPct: Math.round((SCREAMER_SPEED_MUL - 1) * 100),
+      };
+      this.pushFeedEvent('Screamer spotted in the horde', 'boss');
+      this.hooks.notify?.('Screamer spotted — silence it before it shrieks!', 'red');
+      this.hooks.updateHud?.(this);
+    }
     return z;
   }
 
   canSpawnElite(def) {
-    return this.mode === 'survivor' && !this.bossRush && !!def && !def.isBoss && !def.supplyRunner;
+    return this.mode === 'survivor' && !this.bossRush && !!def && !def.isBoss && !def.supplyRunner && !def.screamer;
   }
 
   makeElite(z, affixId) {
     if (!z || z.isBoss || z.isPlayerZombie || this.mode === 'zombie' || this.bossRush) return z;
-    if (z.def?.supplyRunner) return z;
+    if (z.def?.supplyRunner || z.def?.screamer) return z;
     const affix = ELITE_AFFIXES[affixId];
     if (!affix) return z;
     z.isElite = true;
@@ -5633,6 +5663,9 @@ export class Game {
       lungeTimer: 0,
       specialCd: 2.2 + Math.random() * 1.5,
       summonCd: 3.5,
+      screamBuffTimer: 0,
+      screamFx: 0,
+      screamFxRadius: 0,
       windup: 0,
       windupType: null,
       telegraph: 0,
@@ -5644,6 +5677,20 @@ export class Game {
       spawnT: 0,
       bossType: opts.isBoss ? def.id : null,
     };
+  }
+
+  updateScreamerAlert(dt) {
+    if (!this.screamerAlert) return;
+    if (this.roundOver) {
+      this.screamerAlert = null;
+      this.hooks.updateHud?.(this);
+      return;
+    }
+    this.screamerAlert.timer -= dt;
+    if (this.screamerAlert.timer <= 0) {
+      this.screamerAlert = null;
+      this.hooks.updateHud?.(this);
+    }
   }
 
   updateZombies(dt) {
@@ -5663,6 +5710,8 @@ export class Game {
       z.summonCd -= dt;
       z.slowTimer = Math.max(0, z.slowTimer - dt);
       z.rootTimer = Math.max(0, (z.rootTimer || 0) - dt);
+      z.screamBuffTimer = Math.max(0, (z.screamBuffTimer || 0) - dt);
+      z.screamFx = Math.max(0, (z.screamFx || 0) - dt);
       if (z.telegraph > 0) z.telegraph -= dt;
 
       // Knockback motion (a rooted zombie stays put)
@@ -5705,6 +5754,30 @@ export class Game {
       }
 
       const def = z.def;
+      // Screamer windup: winds up in place before shrieking
+      if (def.screamer && z.specialCd <= 0) {
+        z.windup = SCREAMER_WINDUP_TIME;
+        z.windupType = 'shriek';
+        z.telegraph = SCREAMER_WINDUP_TIME;
+        z.telegraphMax = SCREAMER_WINDUP_TIME;
+        z.telegraphR = SCREAMER_SHRIEK_RADIUS;
+        z.angle = Math.atan2(target.y - z.y, target.x - z.x);
+        this.audio.screamerWindup?.();
+        this.screamerAlert = {
+          phase: 'warn',
+          timer: SCREAMER_WINDUP_TIME,
+          max: SCREAMER_WINDUP_TIME,
+          x: z.x,
+          y: z.y,
+          radius: SCREAMER_SHRIEK_RADIUS,
+          buffed: 0,
+          zombieId: z.id,
+          speedPct: Math.round((SCREAMER_SPEED_MUL - 1) * 100),
+        };
+        this.hooks.notify?.('Screamer is winding up a shriek!', 'red');
+        this.hooks.updateHud?.(this);
+        continue;
+      }
       // Special ranged spit
       if (def.ranged && targetD > 85 && targetD < 360 && z.specialCd <= 0 && this.hasLineOfSight(z.x, z.y, target.x, target.y)) {
         z.specialCd = 2.7 + Math.random() * 0.8;
@@ -5829,6 +5902,7 @@ export class Game {
       let speed = z.speed;
       if (z.lungeTimer > 0) speed *= 1.85;
       if (z.slowTimer > 0) speed *= 0.6;
+      if ((z.screamBuffTimer || 0) > 0) speed *= SCREAMER_SPEED_MUL;
       if (this.weather?.zombieSpeedMul != null) speed *= this.weather.zombieSpeedMul;
 
       const directLOS = targetD < 280 && this.hasLineOfSight(z.x, z.y, target.x, target.y);
@@ -6031,6 +6105,36 @@ export class Game {
         this.damageHuman(h, 18 * this.humanDamageMul(), z, { angle: Math.atan2(h.y - z.y, h.x - z.x) });
         this.spawnBlood(h.x, h.y, 6, z.angle);
       }
+    } else if (z.windupType === 'shriek') {
+      const radius = SCREAMER_SHRIEK_RADIUS;
+      let buffed = 0;
+      for (const other of this.zombies) {
+        if (other.dead || other === z) continue;
+        if (dist(z.x, z.y, other.x, other.y) > radius) continue;
+        other.screamBuffTimer = Math.max(other.screamBuffTimer || 0, SCREAMER_BUFF_TIME);
+        buffed++;
+      }
+      z.specialCd = rand(SCREAMER_COOLDOWN_MIN, SCREAMER_COOLDOWN_MAX);
+      z.screamFx = 0.5;
+      z.screamFxRadius = radius;
+      this.audio.screamerShriek?.();
+      this.hooks.banner?.('SCREAMER SHRIEK', 'Nearby zombies are surging — silence the Screamer or back away', 'boss');
+      this.hooks.notify?.('Screamer shriek! Nearby zombies speed up!', 'red');
+      this.pushFeedEvent('Screamer shrieked', 'boss');
+      this.screamerAlert = {
+        phase: 'active',
+        timer: SCREAMER_BUFF_TIME,
+        max: SCREAMER_BUFF_TIME,
+        x: z.x,
+        y: z.y,
+        radius,
+        buffed,
+        zombieId: z.id,
+        speedPct: Math.round((SCREAMER_SPEED_MUL - 1) * 100),
+      };
+      this.lights.push({ x: z.x, y: z.y, r: 260, color: '#ff9b8a', life: 0.22, maxLife: 0.22 });
+      this.shake = Math.min(14, this.shake + 4);
+      this.hooks.updateHud?.(this);
     }
     z.windupType = null;
     z.windup = 0;
@@ -7428,6 +7532,7 @@ export class Game {
   endRound(victory) {
     if (this.roundOver) return;
     this.roundOver = true;
+    this.screamerAlert = null;
     if (this.bossRush && this.phase === 'wave') this.logBossRushRound(false);
     this.endVictory = victory;
     this.phase = victory ? 'victory' : 'defeat';

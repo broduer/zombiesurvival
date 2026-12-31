@@ -1109,6 +1109,27 @@ export const ZOMBIES = {
     eye: '#ffe36e',
     shape: 'zombie',
   },
+  screamer: {
+    id: 'screamer',
+    name: 'Screamer',
+    desc: 'A gaunt howler that periodically winds up a piercing shriek. The scream briefly speeds every zombie near it — silence it first.',
+    hp: 155,
+    speed: 88,
+    dmg: 12,
+    attackDelay: 1.0,
+    radius: 13,
+    killPoints: 6,
+    minWave: 2,
+    weight: 0.35,
+    growth: 0.03,
+    spawnCost: 2.4,
+    maxAlive: 1,
+    screamer: true,
+    color: '#a98a90',
+    dark: '#5d4049',
+    eye: '#ff7a9c',
+    shape: 'zombie',
+  },
 };
 
 // ---------- Elite zombie affixes ----------
@@ -2404,6 +2425,6 @@ export const TIPS = [
   'At Rooftop Mall the skylight warning lamps flicker before glass falls — clear the marked zone, barricades and all.',
 ];
 
-export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner'];
+export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner', 'screamer'];
 
 export const MAP_UNLOCK_HINT = 'No map is locked. Each has its own layout, mood and barricade choke points.';

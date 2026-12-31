@@ -347,6 +347,7 @@ const GUIDE_ENEMY_TIPS = {
   lurker: 'Watch the dark edges and keep your light swept across open flanks.',
   lacerator: 'Kill it cleanly and back away — a headcrab bursts out of the body.',
   supply_runner: 'Chase it down first — its glowing pack drops a bonus bundle of points, boards, ammo and a weapon component for the squad.',
+  screamer: 'When a Screamer winds up its shriek, back away or kill it first — the scream briefly speeds every zombie near it and an alert shows in the HUD.',
   butcher: 'Dodge the ground slam, keep moving, and repair barricades after he leaves.',
   nightmare: 'Keep your distance until the blink lands, then punish it before it strikes again.',
   bonemesh: 'Strafe the bone fan and thin out the summoned horde before focusing the boss.',
@@ -386,6 +387,7 @@ const GUIDE_WEATHER_TIPS = {
 function guideZombieSpecial(def) {
   const bits = [];
   if (def.supplyRunner) bits.push('Carries a glowing supply backpack and drops a bonus bundle for the squad when killed');
+  if (def.screamer) bits.push('Periodically winds up a piercing shriek that briefly speeds nearby zombies');
   if (def.toxic) bits.push('Toxic claws slow survivors');
   if (def.lunge) bits.push('Lunges across open ground');
   if (def.explosive) bits.push('Bursts into toxic bile on death');
@@ -443,6 +445,8 @@ function codexIconSvg(category, id, def = null) {
         return base + '<path d="M4 4c4 3 7 7 8.5 12M8 3c3 3 5 7 6 12M12 3c2 3 3.5 6.5 4 10M5 20h14"/></svg>';
       case 'supply_runner':
         return base + '<path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><rect x="5" y="7" width="14" height="13" rx="2"/><path d="M9 4v3M15 4v3M9 12h6M12 9v6M2.5 11v4M21.5 11v4"/></svg>';
+      case 'screamer':
+        return base + '<circle cx="12" cy="12" r="5"/><path d="M9.5 11h.01M14.5 11h.01M10 14.5c1.2 1.2 2.8 1.2 4 0M18 7.5c1.4 1.2 1.4 3.8 0 5M21 5c2.4 2.2 2.4 7.8 0 10M6 7.5c-1.4 1.2-1.4 3.8 0 5M3 5c-2.4 2.2-2.4 7.8 0 10"/></svg>';
       case 'butcher':
         return base + '<path d="M5 4h9l3 5-3 4H5zM5 13h9v3H5zM8 16v5h3v-5"/><circle cx="15.5" cy="5.5" r="1"/></svg>';
       case 'nightmare':
@@ -2085,6 +2089,7 @@ export class UI {
     this._blizzardSig = null;
     this._dustwallSig = null;
     this._hailburstSig = null;
+    this._screamerSig = null;
     this._airdropSig = null;
     this._extractionSig = null;
     this._bleedSig = null;
@@ -2093,6 +2098,7 @@ export class UI {
     $id('hud-blizzard').classList.add('hidden');
     if ($id('hud-dustwall')) $id('hud-dustwall').classList.add('hidden');
     if ($id('hud-hailburst')) $id('hud-hailburst').classList.add('hidden');
+    if ($id('hud-screamer')) $id('hud-screamer').classList.add('hidden');
     if ($id('hud-weather-next')) {
       $id('hud-weather-next').className = 'hud-weather-next hidden';
       $id('hud-weather-next').innerHTML = '';
@@ -2164,6 +2170,7 @@ export class UI {
     $id('hud-blizzard').classList.add('hidden');
     if ($id('hud-dustwall')) $id('hud-dustwall').classList.add('hidden');
     if ($id('hud-hailburst')) $id('hud-hailburst').classList.add('hidden');
+    if ($id('hud-screamer')) $id('hud-screamer').classList.add('hidden');
     $id('tbtn-trap').classList.add('hidden');
     $id('tbtn2-trap').classList.add('hidden');
     $id('tbtn-molotov').classList.add('hidden');
@@ -2300,6 +2307,7 @@ export class UI {
     this.updateBlizzardHud(game);
     this.updateDustWallHud(game);
     this.updateHailBurstHud(game);
+    this.updateScreamerHud(game);
     this.updateAirdropHud(game);
     this.updateExtractionHud(game);
     if (game.mode === 'zombie') {
@@ -2981,6 +2989,37 @@ export class UI {
     el.classList.remove('hidden');
     el.dataset.state = state;
     el.innerHTML = `<span class="hud-blizzard-chip hailburst-${state}" title="${esc(`Hail burst — ${label}`)}"><span class="hb-tag">Hail</span> ${esc(label)}</span>`;
+  }
+
+  updateScreamerHud(game) {
+    const el = $id('hud-screamer');
+    if (!el) return;
+    const a = game.screamerAlert;
+    const active = !!a && !game.roundOver;
+    if (!active) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      if (el.innerHTML) el.innerHTML = '';
+      this._screamerSig = null;
+      return;
+    }
+    const phase = ['spotted', 'warn', 'active'].includes(a.phase) ? a.phase : 'spotted';
+    const remaining = Math.max(0, Number(a.timer) || 0);
+    const pct = Math.max(0, Math.round(Number(a.speedPct) || 40));
+    let label = 'Screamer spotted';
+    if (phase === 'warn') label = `Shriek in ${remaining.toFixed(1)}s`;
+    else if (phase === 'active') label = `Zombies +${pct}% · ${remaining.toFixed(1)}s`;
+    const sig = `${phase}|${label}`;
+    if (this._screamerSig === sig) return;
+    this._screamerSig = sig;
+    el.classList.remove('hidden');
+    el.dataset.state = phase;
+    const title =
+      phase === 'warn'
+        ? `Screamer winding up — shriek in ${remaining.toFixed(1)}s`
+        : phase === 'active'
+          ? `Screamer shriek — nearby zombies are ${pct}% faster for ${remaining.toFixed(1)}s`
+          : 'Screamer spotted — silence it before it shrieks';
+    el.innerHTML = `<span class="hud-blizzard-chip screamer-${phase}" title="${esc(title)}"><span class="hb-tag">Screamer</span> ${esc(label)}</span>`;
   }
 
   updateAirdropHud(game) {

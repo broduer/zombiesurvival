@@ -278,6 +278,25 @@ export class AudioEngine {
     lfo.stop(t + dur + 0.03);
   }
 
+  screamerWindup() {
+    if (!this.ctx) return;
+    // Sharp inhale rising into a shriek
+    this.tone('triangle', 210, 640, 0.85, 0.16, 0, null, 0.35);
+    this.tone('sine', 315, 980, 0.85, 0.07, 0.04, null, 0.35);
+    this.noise(0.9, 0.16, 'bandpass', 620, 1900, 1.5, 0.02);
+  }
+
+  screamerShriek() {
+    if (!this.ctx) return;
+    // Piercing two-tone shriek with rattling overtones
+    this.tone('sawtooth', 1180, 1640, 0.55, 0.2, 0, null, 0.01);
+    this.tone('sawtooth', 1180, 1640, 0.35, 0.12, 0.12, null, 0.01);
+    this.tone('triangle', 1760, 980, 0.9, 0.14, 0.02, null, 0.01);
+    this.tone('square', 620, 420, 0.7, 0.08, 0.05, null, 0.02);
+    this.noise(0.85, 0.2, 'bandpass', 2600, 900, 1.8, 0.03);
+    this.noise(0.24, 0.12, 'highpass', 3000, 1600, 1.2, 0.26);
+  }
+
   zombieDie(type = 'classic') {
     this.tone('sawtooth', type === 'headcrab' ? 380 : 150, 48, 0.24, 0.22);
     this.noise(0.18, 0.24, 'lowpass', 700, 180, 0.9);
