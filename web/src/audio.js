@@ -389,6 +389,32 @@ export class AudioEngine {
     this.noise(0.4, 0.14, 'bandpass', 1150, 600, 1.4, 0.55);
   }
 
+  hookHorn() {
+    if (!this.ctx) return;
+    // Storm-ship horn: low dissonant blast and answering echo
+    this.tone('sawtooth', 82, 76, 1.3, 0.28, 0, null, 0.15);
+    this.tone('sawtooth', 110, 102, 1.3, 0.2, 0.02, null, 0.15);
+    this.tone('triangle', 164, 156, 0.95, 0.1, 0.04, null, 0.18);
+    this.noise(1.15, 0.12, 'lowpass', 420, 200, 0.9);
+    this.tone('sawtooth', 82, 76, 0.65, 0.18, 1.55, null, 0.15);
+    this.tone('sawtooth', 110, 102, 0.65, 0.14, 1.55, null, 0.15);
+  }
+
+  cargoHookHorn() {
+    return this.hookHorn();
+  }
+
+  hookSwing() {
+    if (!this.ctx) return;
+    // Heavy chain rattle and a rushing hook overhead
+    this.tone('sawtooth', 68, 46, 1.6, 0.24, 0, null, 0.3);
+    this.noise(1.8, 0.36, 'lowpass', 330, 110, 0.9);
+    for (let i = 0; i < 5; i++) {
+      this.noise(0.14, 0.15, 'bandpass', 1900 - i * 140, 900, 1.5, 0.12 + i * 0.22);
+    }
+    this.tone('triangle', 260, 150, 0.8, 0.12, 0.1, null, 0.3);
+  }
+
   skylightWarn() {
     if (!this.ctx) return;
     // Stressed glass creaks while the warning klaxon chirps.

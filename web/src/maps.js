@@ -914,6 +914,144 @@ function buildRooftopMall() {
   };
 }
 
+const cargoTheme = {
+  style: 'cargo',
+  darkness: 0.82,
+  darkColor: [5, 9, 16],
+  weather: 'storm',
+  floorIndoor: '#2a3137',
+  floorIndoorAlt: '#242b31',
+  floorOutdoor: '#232b31',
+  floorOutdoorAlt: '#1d242a',
+  wall: '#3d4a56',
+  wallTop: '#5f7180',
+  wallSide: '#1f2730',
+  accent: '#ffb347',
+  accent2: '#e2533c',
+  minimapWall: '#5c6e7d',
+  minimapFloor: '#1f2830',
+  ambient: 'rgba(5, 9, 18, 0.86)',
+};
+
+const CARGO_BLURB =
+  'A storm-battered container ship: stacked freight boxes crowd the steel deck, narrow catwalks run the hull, and the engine room holds the Arsenal Crate. Mind the swinging cargo hook.';
+
+function buildCargoShip() {
+  const b = makeGrid();
+  // Steel weather deck inside the hull
+  b.fill(2, 4, 38, 20, ',');
+  // Engine room shell (aft/west) with its interior
+  b.fill(2, 7, 12, 13, '#');
+  b.fill(3, 8, 10, 11, '.');
+  // Engine room barricade doors: two onto the container deck, north and south
+  [
+    [13, 10],
+    [13, 15],
+    [7, 7],
+    [7, 19],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Player spawn and Arsenal Crate inside the engine room
+  b.marker(5, 13, 'B');
+  b.marker(9, 13, 'C');
+  // Zombie spawns on the deck corners, catwalks and hook lane approaches
+  [
+    [2, 4],
+    [39, 4],
+    [2, 23],
+    [39, 23],
+    [22, 4],
+    [30, 4],
+    [22, 23],
+    [30, 23],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  const hookCfg = {
+    x: 24,
+    w: 4,
+    h: 2,
+    startY: 5,
+    endY: 19,
+    pivotX: 26,
+    pivotY: 2.2,
+    interval: 22,
+    warn: 3.1,
+    swing: 2.2,
+    damage: 60,
+  };
+  return {
+    id: 'cargoship',
+    name: 'Cargo Ship',
+    subtitle: 'zs_cargoship_v1',
+    blurb: CARGO_BLURB,
+    threat: 5,
+    theme: cargoTheme,
+    grid: b,
+    hull: { x: 1, y: 3, w: 40, h: 22 },
+    engineRoom: { x: 3, y: 8, w: 10, h: 11 },
+    catwalks: [
+      { x: 2, y: 4, w: 38, h: 1 },
+      { x: 2, y: 23, w: 38, h: 1 },
+      { x: 39, y: 4, w: 1, h: 20 },
+    ],
+    lane: { x: 14, y: 12, w: 26, h: 3 },
+    hook: hookCfg,
+    cargoHook: hookCfg,
+    props: [
+      // Engine room machinery
+      { x: 3, y: 9, w: 3, h: 3, type: 'engine' },
+      { x: 10, y: 9, w: 2, h: 2, type: 'tank' },
+      // Container bays north of the hook lane
+      { x: 15, y: 5, w: 4, h: 2, type: 'container', color: '#8a4b3a', stack: 2 },
+      { x: 19, y: 8, w: 4, h: 2, type: 'container', color: '#3f6b7d', stack: 1 },
+      { x: 29, y: 5, w: 4, h: 2, type: 'container', color: '#b07a2e', stack: 2 },
+      { x: 34, y: 5, w: 4, h: 2, type: 'container', color: '#4d5c6b', stack: 1 },
+      { x: 28, y: 9, w: 4, h: 2, type: 'container', color: '#7a3d4a', stack: 2 },
+      { x: 34, y: 9, w: 4, h: 2, type: 'container', color: '#5d7042', stack: 1 },
+      { x: 15, y: 9, w: 3, h: 2, type: 'container', color: '#355a70', stack: 1 },
+      // Container bays south of the hook lane
+      { x: 15, y: 15, w: 4, h: 2, type: 'container', color: '#4d5c6b', stack: 2 },
+      { x: 19, y: 16, w: 4, h: 2, type: 'container', color: '#b07a2e', stack: 1 },
+      { x: 29, y: 15, w: 4, h: 2, type: 'container', color: '#8a4b3a', stack: 1 },
+      { x: 34, y: 15, w: 4, h: 2, type: 'container', color: '#3f6b7d', stack: 2 },
+      { x: 28, y: 18, w: 4, h: 2, type: 'container', color: '#5d7042', stack: 1 },
+      { x: 34, y: 18, w: 4, h: 2, type: 'container', color: '#7a3d4a', stack: 1 },
+      { x: 15, y: 19, w: 4, h: 2, type: 'container', color: '#355a70', stack: 1 },
+    ],
+    supplies: [
+      { x: 4, y: 16, type: 'boards' },
+      { x: 11, y: 16, type: 'med' },
+      { x: 18, y: 11, type: 'ammo' },
+      { x: 33, y: 12, type: 'food' },
+      { x: 21, y: 21, type: 'boards' },
+    ],
+    barrels: [
+      { x: 6, y: 10 },
+      { x: 21, y: 12 },
+      { x: 35, y: 21 },
+    ],
+    lamps: [
+      { x: 4.5, y: 8.5, r: 170, color: '#ffd08a' },
+      { x: 10.5, y: 8.5, r: 170, color: '#ffd08a' },
+      { x: 8, y: 13.4, r: 190, color: '#ffc77a' },
+      { x: 4.5, y: 17.4, r: 160, color: '#ffc77a' },
+      { x: 10.8, y: 17.4, r: 160, color: '#ffc77a', flicker: true },
+      { x: 15.5, y: 4.4, r: 185, color: '#ffd08a' },
+      { x: 27.8, y: 4.4, r: 205, color: '#ffd18a' },
+      { x: 38.4, y: 6.4, r: 195, color: '#b9dcf2' },
+      { x: 16.5, y: 12.6, r: 185, color: '#ffc478' },
+      { x: 23.2, y: 12.6, r: 175, color: '#ffbe6b' },
+      { x: 32.4, y: 12.6, r: 185, color: '#ffc478' },
+      { x: 27.4, y: 14.2, r: 175, color: '#ffb35e', flicker: true },
+      { x: 18.5, y: 21.4, r: 175, color: '#ffc97a' },
+      { x: 27.6, y: 21.4, r: 180, color: '#ffc97a' },
+      { x: 38.4, y: 19.4, r: 180, color: '#b9dcf2' },
+      { x: 2.4, y: 4.4, r: 115, color: '#ff9d5a', flicker: true },
+      { x: 39.4, y: 4.4, r: 115, color: '#ff9d5a', flicker: true },
+      { x: 2.4, y: 23.4, r: 115, color: '#ff9d5a', flicker: true },
+      { x: 39.4, y: 23.4, r: 115, color: '#ff9d5a', flicker: true },
+    ],
+  };
+}
+
 const BUILDERS = {
   oldhouse: buildOldHouse,
   deadmall: buildMall,
@@ -922,6 +1060,7 @@ const BUILDERS = {
   subway: buildSubway,
   harbor: buildHarbor,
   rooftopmall: buildRooftopMall,
+  cargoship: buildCargoShip,
 };
 
 export const MAP_LIST = [
@@ -932,6 +1071,7 @@ export const MAP_LIST = [
   { id: 'subway', name: 'Subway Station', subtitle: 'zs_subway_v1', threat: 3, blurb: 'A derelict underground station: platform halls either side of the tracks, maintenance tunnels, ticket-gate chokepoints and a central service room holding the Arsenal Crate. Mind the express.' },
   { id: 'harbor', name: 'Harbor Docks', subtitle: 'zs_harbor_v1', threat: 4, blurb: HARBOR_BLURB },
   { id: 'rooftopmall', name: 'Rooftop Mall', subtitle: 'zs_rooftopmall_v1', threat: 4, blurb: ROOFTOP_BLURB },
+  { id: 'cargoship', name: 'Cargo Ship', subtitle: 'zs_cargoship_v1', threat: 5, blurb: CARGO_BLURB },
 ];
 
 const cache = new Map();
@@ -1238,6 +1378,34 @@ export function validateMap(def) {
         }
       }
       if (blocked) errors.push(`crane swing path is blocked at ${blocked[0]},${blocked[1]}`);
+    }
+  }
+  const hk = def.hook || def.cargoHook;
+  if (hk) {
+    const x0 = hk.x;
+    const x1 = hk.x + hk.w;
+    const yMin = Math.min(hk.startY, hk.endY);
+    const yMax = Math.max(hk.startY, hk.endY) + (hk.h || 2);
+    if (x0 < 0 || x1 > cols || yMin < 0 || yMax > rows) {
+      errors.push('cargo hook swing path out of bounds');
+    } else {
+      let blocked = null;
+      for (let yy = yMin; yy < yMax && !blocked; yy++) {
+        for (let xx = x0; xx < x1; xx++) {
+          if (tiles[yy * cols + xx] === '#' || solid[yy * cols + xx]) {
+            blocked = [xx, yy];
+            break;
+          }
+        }
+      }
+      if (blocked) errors.push(`cargo hook swing path is blocked at ${blocked[0]},${blocked[1]}`);
+    }
+  }
+  if (def.engineRoom) {
+    const er = def.engineRoom;
+    if (er.x < 0 || er.y < 0 || er.x + er.w > cols || er.y + er.h > rows) errors.push('engine room out of bounds');
+    if (crate && (crate[0] < er.x || crate[0] >= er.x + er.w || crate[1] < er.y || crate[1] >= er.y + er.h)) {
+      errors.push('crate is outside the engine room');
     }
   }
   return errors;

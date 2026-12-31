@@ -82,6 +82,9 @@ const TRAIN_INTERVAL_FALLBACK = 24;
 const CRANE_WARN_FALLBACK = 3.2;
 const CRANE_SWING_FALLBACK = 2.4;
 const CRANE_INTERVAL_FALLBACK = 24;
+const HOOK_WARN_FALLBACK = 3.1;
+const HOOK_SWING_FALLBACK = 2.2;
+const HOOK_INTERVAL_FALLBACK = 22;
 const SKYLIGHT_WARN_FALLBACK = 3.4;
 const SKYLIGHT_COLLAPSE_FALLBACK = 1.6;
 const SKYLIGHT_INTERVAL_FALLBACK = 22;
@@ -291,6 +294,20 @@ export class Game {
           hitZombies: new Set(),
         }
       : null;
+    const hookDef = this.map.hook || this.map.cargoHook;
+    this.hook = hookDef
+      ? {
+          state: 'idle',
+          timer: Math.max(7, (hookDef.interval || HOOK_INTERVAL_FALLBACK) * 0.55),
+          y: (hookDef.startY ?? 5) * TILE,
+          fromY: (hookDef.startY ?? 5) * TILE,
+          toY: (hookDef.startY ?? 5) * TILE,
+          dir: 1,
+          hitHumans: new Set(),
+          hitZombies: new Set(),
+        }
+      : null;
+    this.cargoHook = this.hook;
     const skylightDef = this.map.skylight;
     this.skylight = skylightDef && Array.isArray(skylightDef.zones) && skylightDef.zones.length
       ? {
@@ -1972,6 +1989,9 @@ export class Game {
 
     // Map hazard: dockside crane swinging a container across the lane
     this.updateCrane(dt);
+
+    // Map hazard: cargo ship hook swinging across the marked deck lane
+    this.updateHook(dt);
 
     // Map hazard: collapsing skylight dropping glass onto a marked zone
     this.updateSkylight(dt);
@@ -6413,6 +6433,84 @@ export class Game {
     }
   }
 
+  updateHook(dt) {
+    const cfg = this.map.hook || this.map.cargoHook;
+    const hk = this.hook;
+    if (!cfg || !hk) return;
+    const warnTime = cfg.warn || HOOK_WARN_FALLBACK;
+    const swingTime = cfg.swing || HOOK_SWING_FALLBACK;
+    const interval = cfg.interval || HOOK_INTERVAL_FALLBACK;
+    const startY = (cfg.startY ?? 5) * TILE;
+    const endY = (cfg.endY ?? 19) * TILE;
+    hk.timer -= dt;
+    if (hk.state === 'idle') {
+      if (hk.timer <= 0) {
+        hk.state = 'warn';
+        hk.timer = warnTime;
+        hk.fromY = hk.dir > 0 ? startY : endY;
+        hk.toY = hk.dir > 0 ? endY : startY;
+        hk.y = hk.fromY;
+        this.hooks.banner?.('CARGO HOOK SWINGING', 'Clear the marked hook lane — a cargo hook is swinging across', 'boss');
+        this.hooks.notify?.('Cargo hook alarm — get out of the marked lane!', 'red');
+        this.audio.hookHorn?.();
+      }
+      return;
+    }
+    if (hk.state === 'warn') {
+      if (hk.timer <= 0) {
+        hk.state = 'swing';
+        hk.timer = swingTime;
+        hk.hitHumans.clear();
+        hk.hitZombies.clear();
+        this.audio.hookSwing?.();
+        this.shake = Math.min(18, this.shake + 3);
+        this.hooks.notify?.('Cargo hook swinging across — stay clear!', 'red');
+      }
+      return;
+    }
+    if (hk.state === 'swing') {
+      const k = clamp(1 - hk.timer / swingTime, 0, 1);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      hk.y = hk.fromY + (hk.toY - hk.fromY) * e;
+      const x0 = cfg.x * TILE;
+      const x1 = (cfg.x + cfg.w) * TILE;
+      const y0 = hk.y;
+      const y1 = hk.y + (cfg.h || 2) * TILE;
+      const midX = (x0 + x1) / 2;
+      const midY = (y0 + y1) / 2;
+      this.lights.push({ x: midX, y: midY, r: 205, color: '#ffd08a', life: 0.07, maxLife: 0.07 });
+      for (const h of this.humans) {
+        if (!h.alive || hk.hitHumans.has(h)) continue;
+        if (h.x < x0 - h.radius || h.x > x1 + h.radius) continue;
+        if (h.y < y0 - h.radius * 0.5 || h.y > y1 + h.radius * 0.5) continue;
+        hk.hitHumans.add(h);
+        const dmg = (cfg.damage || 60) * this.humanDamageMul();
+        this.damageHuman(h, dmg, 'hook', { angle: Math.PI / 2 });
+        if (h.isPlayer) {
+          this.hurtFlash = Math.max(this.hurtFlash, 0.9);
+          this.shake = Math.min(22, this.shake + 9);
+          this.addFloating(h.x, h.y - 26, 'HOOKED!', '#ffb055', true);
+        }
+      }
+      for (const z of this.zombies) {
+        if (z.dead || hk.hitZombies.has(z)) continue;
+        if (z.x < x0 - z.radius || z.x > x1 + z.radius) continue;
+        if (z.y < y0 || z.y > y1) continue;
+        hk.hitZombies.add(z);
+        const dmg = (cfg.damage || 60) * 1.15;
+        this.damageZombie(z, dmg, { source: 'hook', knock: 240, angle: Math.PI / 2, showNumber: false, owner: null });
+        this.spawnBlood(z.x, z.y, 5, 0);
+      }
+      if (hk.timer <= 0) {
+        hk.state = 'idle';
+        hk.timer = Math.max(5, interval - warnTime - swingTime);
+        hk.y = hk.toY;
+        hk.dir *= -1;
+      }
+      return;
+    }
+  }
+
   updateSkylight(dt) {
     const cfg = this.map.skylight;
     const sk = this.skylight;
@@ -6978,6 +7076,17 @@ export class Game {
       this.crane.y = (cfg?.startY ?? 8) * TILE;
       this.crane.fromY = this.crane.y;
       this.crane.toY = this.crane.y;
+    }
+    if (this.hook) {
+      const hookCfg = this.map.hook || this.map.cargoHook;
+      this.hook.state = 'idle';
+      this.hook.timer = hookCfg?.interval || HOOK_INTERVAL_FALLBACK;
+      this.hook.dir = 1;
+      this.hook.y = (hookCfg?.startY ?? 5) * TILE;
+      this.hook.fromY = this.hook.y;
+      this.hook.toY = this.hook.y;
+      this.hook.hitHumans.clear();
+      this.hook.hitZombies.clear();
     }
     if (this.skylight) {
       this.skylight.state = 'idle';
