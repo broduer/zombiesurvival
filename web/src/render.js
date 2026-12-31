@@ -229,6 +229,20 @@ export class Renderer {
         (Math.abs(miniHook.endY - miniHook.startY) + (miniHook.h || 2)) * scale
       );
     }
+    if (map.wardCorridors?.length) {
+      ctx.fillStyle = 'rgba(143, 227, 208, 0.1)';
+      for (const wc of map.wardCorridors) ctx.fillRect(wc.x * scale, wc.y * scale, wc.w * scale, wc.h * scale);
+    }
+    if (map.reception) {
+      const rc = map.reception;
+      ctx.fillStyle = 'rgba(143, 227, 208, 0.18)';
+      ctx.fillRect(rc.x * scale, rc.y * scale, rc.w * scale, rc.h * scale);
+    }
+    if (map.generatorRoom) {
+      const gr = map.generatorRoom;
+      ctx.fillStyle = 'rgba(255, 180, 90, 0.22)';
+      ctx.fillRect(gr.x * scale, gr.y * scale, gr.w * scale, gr.h * scale);
+    }
     this.miniBase = c;
   }
 
@@ -513,6 +527,49 @@ export class Renderer {
             if (rng() < 0.08) {
               ctx.fillStyle = 'rgba(170,175,175,0.12)';
               ctx.fillRect(px + rng() * T, py + rng() * T, 2 + rng() * 3, 2 + rng() * 2);
+            }
+          }
+        } else if (theme.style === 'hospital') {
+          if (indoor) {
+            // scuffed pale-green hospital lino tiles with grout, stains and missing tiles
+            if ((x + y) % 2 === 0) {
+              ctx.fillStyle = 'rgba(143, 227, 208, 0.025)';
+              ctx.fillRect(px, py, T, T);
+            }
+            ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+            ctx.beginPath();
+            ctx.moveTo(px + T / 2, py);
+            ctx.lineTo(px + T / 2, py + T);
+            ctx.moveTo(px, py + T / 2);
+            ctx.lineTo(px + T, py + T / 2);
+            ctx.stroke();
+            if (rng() < 0.14) {
+              ctx.fillStyle = 'rgba(0,0,0,0.18)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 5 + rng() * 10, 3 + rng() * 6, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (rng() < 0.06) {
+              ctx.fillStyle = 'rgba(12, 20, 20, 0.35)';
+              ctx.fillRect(px + rng() * (T - 14), py + rng() * (T - 14), 10 + rng() * 8, 10 + rng() * 8);
+            }
+            if (rng() < 0.05) {
+              ctx.fillStyle = 'rgba(120, 50, 45, 0.12)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 4 + rng() * 7, 2 + rng() * 5, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+            if (rng() < 0.15) {
+              ctx.fillStyle = 'rgba(110,150,160,0.07)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 6 + rng() * 10, 3 + rng() * 6, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
             }
           }
         } else if (theme.style === 'cargo') {
@@ -911,7 +968,7 @@ export class Renderer {
         wallSide.addColorStop(1, 'rgba(0,0,0,0.16)');
         ctx.fillStyle = wallSide;
         ctx.fillRect(px + 1, py + 1, T - 2, T - 2);
-        if (theme.style === 'subway' || theme.style === 'harbor' || theme.style === 'asylum' || theme.style === 'mall' || theme.style === 'rooftop' || theme.style === 'cargo') {
+        if (theme.style === 'subway' || theme.style === 'harbor' || theme.style === 'asylum' || theme.style === 'mall' || theme.style === 'rooftop' || theme.style === 'cargo' || theme.style === 'hospital') {
           ctx.strokeStyle = 'rgba(255,255,255,0.055)';
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -1363,6 +1420,116 @@ export class Renderer {
       }
     }
 
+    // 4e. Hospital ward corridors, reception choke point and basement generator room
+    if (theme.style === 'hospital') {
+      if (map.wardCorridors?.length) {
+        for (const c of map.wardCorridors) {
+          const cx0 = c.x * T;
+          const cy0 = c.y * T;
+          const cw = c.w * T;
+          const ch = c.h * T;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(143,227,208,0.18)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([10, 10]);
+          ctx.beginPath();
+          ctx.moveTo(cx0 + 14, cy0 + ch / 2);
+          ctx.lineTo(cx0 + cw - 14, cy0 + ch / 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(143,227,208,0.15)';
+          for (let ax = cx0 + 80; ax < cx0 + cw - 60; ax += 190) {
+            ctx.beginPath();
+            ctx.moveTo(ax, cy0 + ch / 2 - 7);
+            ctx.lineTo(ax + 11, cy0 + ch / 2);
+            ctx.lineTo(ax, cy0 + ch / 2 + 7);
+            ctx.lineTo(ax + 3, cy0 + ch / 2);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = 'rgba(185,239,226,0.2)';
+          ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(c.y < 14 ? 'WARD CORRIDOR · NORTH' : 'WARD CORRIDOR · SOUTH', cx0 + 14, cy0 + 12);
+          ctx.restore();
+        }
+      }
+      if (map.reception) {
+        const rc = map.reception;
+        const rx = rc.x * T;
+        const ry = rc.y * T;
+        const rw = rc.w * T;
+        const rh = rc.h * T;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(143,227,208,0.32)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(rx + 4, ry + 4, rw - 8, rh - 8);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(143,227,208,0.14)';
+        ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('RECEPTION', rx + 5.5 * T, ry + rh - 9);
+        for (const cx2 of [rx + 1.6 * T, rx + rw - 1.6 * T]) {
+          ctx.fillStyle = 'rgba(143,227,208,0.16)';
+          ctx.fillRect(cx2 - 9, ry + rh / 2 - 3, 18, 6);
+          ctx.fillRect(cx2 - 3, ry + rh / 2 - 9, 6, 18);
+        }
+        ctx.restore();
+      }
+      if (map.generatorRoom) {
+        const gr = map.generatorRoom;
+        const gx0 = gr.x * T;
+        const gy0 = gr.y * T;
+        const gw = gr.w * T;
+        const gh = gr.h * T;
+        ctx.save();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(gx0 + 2, gy0 + 2, gw - 4, gh - 4);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255,180,90,0.18)';
+        ctx.lineWidth = 4;
+        for (let i = -gh; i < gw + gh; i += 22) {
+          ctx.beginPath();
+          ctx.moveTo(gx0 + i, gy0 + gh);
+          ctx.lineTo(gx0 + i + gh, gy0);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(255,190,95,0.48)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([10, 7]);
+        ctx.strokeRect(gx0 + 5, gy0 + 5, gw - 10, gh - 10);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,205,130,0.22)';
+        ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('BASEMENT GENERATOR', gx0 + gw / 2, gy0 + gh - 14);
+        const gen = map.props?.find((p) => p.type === 'generator');
+        if (gen) {
+          const gx = gen.px + gen.pw / 2;
+          const gy = gen.py + gen.ph / 2;
+          ctx.strokeStyle = 'rgba(20,28,30,0.65)';
+          ctx.lineWidth = 3;
+          for (const [tx2, ty2] of [
+            [gx0 + 10, gy0 + 10],
+            [gx0 + gw - 10, gy0 + 10],
+            [gx0 + gw - 10, gy0 + gh - 10],
+          ]) {
+            ctx.beginPath();
+            ctx.moveTo(gx, gy);
+            ctx.quadraticCurveTo((gx + tx2) / 2, gy - 14, tx2, ty2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
     // 5. Props (represented as painted top-down objects)
     for (const p of map.props) this.drawProp(ctx, p, rng);
 
@@ -1622,6 +1789,90 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = '#89949b';
       ctx.fillRect(cx - 2, py + 19, 4, ph - 28);
+    } else if (type === 'reception') {
+      // curved reception counter with triage monitor and medical cross
+      ctx.fillStyle = '#22343a';
+      this.roundRect(ctx, px + 3, py + 6, pw - 6, ph - 11, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.68)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#365158';
+      this.roundRect(ctx, px + 7, py + 9, pw - 14, 8, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(px + 9, py + 10, pw - 18, 2);
+      ctx.fillStyle = '#8fe3d0';
+      ctx.fillRect(px + 7, py + ph - 10, pw - 14, 3);
+      // case notes, monitor and cross emblem
+      ctx.fillStyle = '#d9e9e2';
+      ctx.fillRect(px + 12, py + 20, 12, 8);
+      ctx.fillStyle = '#7fd3c4';
+      ctx.fillRect(px + 28, py + 18, 10, 8);
+      ctx.fillStyle = '#132226';
+      ctx.fillRect(px + 30, py + 20, 6, 4);
+      ctx.fillStyle = 'rgba(226, 83, 60, 0.85)';
+      const crossX = px + pw - 24;
+      const crossY = py + 15;
+      ctx.fillRect(crossX - 7, crossY - 2, 14, 4);
+      ctx.fillRect(crossX - 2, crossY - 7, 4, 14);
+      ctx.fillStyle = '#1d2e33';
+      ctx.beginPath();
+      ctx.arc(px + 12, py + 16, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (type === 'generator') {
+      // industrial backup generator with vents, warning beacon and cables
+      ctx.fillStyle = '#1b2529';
+      this.roundRect(ctx, px + 3, py + 4, pw - 6, ph - 8, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.72)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#31454b';
+      this.roundRect(ctx, px + 7, py + 8, pw - 14, ph * 0.5, 3);
+      ctx.fill();
+      // cooling fins
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 1.4;
+      for (let fy = py + 11; fy < py + 8 + ph * 0.5; fy += 5) {
+        ctx.beginPath();
+        ctx.moveTo(px + 10, fy);
+        ctx.lineTo(px + pw - 10, fy);
+        ctx.stroke();
+      }
+      // copper windings / exhaust pipe
+      ctx.fillStyle = '#b0743a';
+      for (let i = 0; i < 3; i++) {
+        ctx.fillRect(px + 11 + i * 10, py + 10 + ph * 0.5, 5, ph * 0.26);
+      }
+      ctx.strokeStyle = '#6e8088';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(px + pw - 10, py + 12);
+      ctx.lineTo(px + pw - 3, py + 12);
+      ctx.lineTo(px + pw - 3, py + ph - 8);
+      ctx.stroke();
+      // hazard strip and status beacon
+      ctx.fillStyle = '#e8b54a';
+      ctx.fillRect(px + 5, py + ph - 12, pw - 10, 3);
+      ctx.fillStyle = '#151c20';
+      for (let i = px + 5; i < px + pw - 7; i += 10) {
+        ctx.beginPath();
+        ctx.moveTo(i, py + ph - 9);
+        ctx.lineTo(i + 5, py + ph - 9);
+        ctx.lineTo(i + 8, py + ph - 12);
+        ctx.lineTo(i + 3, py + ph - 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ff6a4a';
+      ctx.beginPath();
+      ctx.arc(px + pw - 13, py + 14, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,106,74,0.3)';
+      ctx.beginPath();
+      ctx.arc(px + pw - 13, py + 14, 7, 0, Math.PI * 2);
+      ctx.fill();
     } else if (type === 'engine') {
       // marine diesel engine block
       ctx.fillStyle = '#1a2228';
@@ -2206,6 +2457,9 @@ export class Renderer {
     // Rooftop Mall skylight collapse warnings and glass fall
     this.drawSkylightHazard(ctx, game);
 
+    // Hospital generator brownout beacon and electrical arcs
+    this.drawBrownout(ctx, game);
+
     // Storm lightning strike bolts and impact flashes
     this.drawStormStrikes(ctx, game);
 
@@ -2250,6 +2504,15 @@ export class Renderer {
     if (theme.flicker) {
       alpha *= 0.94 + 0.06 * (0.5 + 0.5 * Math.sin(game.time * 6.3 + Math.sin(game.time * 1.7) * 2));
     }
+    const brownoutState = game.brownout || game.generatorBrownout;
+    const brownoutCfg = this.map.brownout || this.map.generatorBrownout;
+    if (brownoutState && brownoutState.state === 'brownout') {
+      const dk = brownoutCfg?.darkness ?? 0.22;
+      const flick = Math.sin(game.time * 21) * 0.015 + Math.sin(game.time * 3.7) * 0.01;
+      alpha = clamp(alpha + dk + flick, 0.12, 0.97);
+    } else if (brownoutState && brownoutState.state === 'warn') {
+      alpha = clamp(alpha + 0.02 + 0.02 * Math.abs(Math.sin(game.time * 14)), 0.12, 0.96);
+    }
     lc.fillStyle = `rgba(${theme.darkColor[0]},${theme.darkColor[1]},${theme.darkColor[2]},${alpha})`;
     lc.fillRect(0, 0, w, h);
     lc.globalCompositeOperation = 'destination-out';
@@ -2276,12 +2539,26 @@ export class Renderer {
       for (const lamp of this.map.lamps) {
         const lr = this.weatherLampRadius(lamp, game);
         if (Math.abs(lamp.x - camX) > w / z + lr || Math.abs(lamp.y - camY) > h / z + lr) continue;
-        const pulse = this.lampPulse(lamp, game.time);
+        const bf = this.brownoutLampFactor(game, lamp);
+        if (bf <= 0.03) continue;
+        const pulse = this.lampPulse(lamp, game.time) * (0.55 + 0.45 * bf);
         if (lamp.flicker) {
-          cutLight(lamp.x, lamp.y, lr * (0.78 + pulse * 0.28), 0.32 + pulse * 0.68);
+          cutLight(
+            lamp.x,
+            lamp.y,
+            lr * (0.78 + pulse * 0.28) * (0.7 + 0.3 * bf),
+            (0.32 + pulse * 0.68) * (0.35 + 0.65 * bf)
+          );
         } else {
-          cutLight(lamp.x, lamp.y, lr * pulse, 0.9);
+          cutLight(lamp.x, lamp.y, lr * pulse * (0.72 + 0.28 * bf), 0.9 * (0.35 + 0.65 * bf));
         }
+      }
+    }
+    if (brownoutState && brownoutState.state !== 'idle') {
+      const gen = game.map.props?.find((p) => p.type === 'generator');
+      if (gen) {
+        const bp = 0.35 + 0.65 * Math.abs(Math.sin(game.time * (brownoutState.state === 'warn' ? 11 : 21)));
+        cutLight(gen.px + gen.pw / 2, gen.py + gen.ph / 2, 160, 0.35 + 0.55 * bp);
       }
     }
 
@@ -2487,10 +2764,12 @@ export class Renderer {
       if (blackout) continue;
       const lr = this.weatherLampRadius(lamp, game);
       if (Math.abs(lamp.x - camX) > w / z + lr || Math.abs(lamp.y - camY) > h / z + lr) continue;
+      const bf = this.brownoutLampFactor(game, lamp);
+      if (bf <= 0.03) continue;
       const pulse = this.lampPulse(lamp, game.time);
-      const strength = lamp.flicker ? 0.2 + pulse * 0.95 : 0.9;
+      const strength = (lamp.flicker ? 0.2 + pulse * 0.95 : 0.9) * (0.35 + 0.65 * bf);
       const p = toScreen(lamp.x, lamp.y);
-      const r = lr * z * 0.82 * (lamp.flicker ? 0.84 + pulse * 0.2 : 1);
+      const r = lr * z * 0.82 * (lamp.flicker ? 0.84 + pulse * 0.2 : 1) * (0.68 + 0.32 * bf);
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
       g.addColorStop(0, this.rgba(lamp.color, 0.16 * strength));
       g.addColorStop(0.5, this.rgba(lamp.color, 0.05 * strength));
@@ -2499,6 +2778,23 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fill();
+    }
+    const brownoutGlow = game.brownout || game.generatorBrownout;
+    if (brownoutGlow && brownoutGlow.state !== 'idle') {
+      const gen = game.map.props?.find((p) => p.type === 'generator');
+      if (gen) {
+        const bp = 0.3 + 0.7 * Math.abs(Math.sin(game.time * (brownoutGlow.state === 'warn' ? 11 : 21)));
+        const p = toScreen(gen.px + gen.pw / 2, gen.py + gen.ph / 2);
+        const rr = 70 + bp * 80;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+        g.addColorStop(0, `rgba(255, 180, 90, ${0.5 * bp})`);
+        g.addColorStop(0.5, `rgba(255, 140, 70, ${0.18 * bp})`);
+        g.addColorStop(1, 'rgba(255, 130, 60, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     if (wet > 0 && !blackout) {
       for (const lamp of this.map.lamps) {
@@ -3713,6 +4009,22 @@ export class Renderer {
     return 0.78 + fast * 0.18;
   }
 
+  brownoutLampFactor(game, lamp) {
+    const br = game.brownout || game.generatorBrownout;
+    if (!br || br.state === 'idle') return 1;
+    if (br.state === 'warn') {
+      const n = Math.abs(Math.sin(game.time * 15 + lamp.x * 0.08 + lamp.y * 0.11));
+      return 0.82 + 0.18 * n;
+    }
+    if (br.state === 'brownout') {
+      const fast = Math.abs(Math.sin(game.time * 19 + lamp.x * 0.08 + lamp.y * 0.13));
+      const dip = Math.sin(game.time * 5.2 + lamp.x * 0.05 + lamp.y * 0.07);
+      if (dip < -0.35) return 0.05 + fast * 0.12;
+      return 0.32 + fast * 0.55;
+    }
+    return 1;
+  }
+
   drawTrain(ctx, game) {
     const cfg = game.map.train;
     const tr = game.train;
@@ -4116,6 +4428,46 @@ export class Renderer {
     ctx.arc(px, cy - 15, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  drawBrownout(ctx, game) {
+    const br = game.brownout || game.generatorBrownout;
+    if (!br || br.state === 'idle') return;
+    const gen = game.map.props?.find((p) => p.type === 'generator');
+    if (!gen) return;
+    const gx = gen.px + gen.pw / 2;
+    const gy = gen.py + gen.ph / 2;
+    const t = game.time;
+    const warn = br.state === 'warn';
+    const pulse = 0.35 + 0.65 * Math.abs(Math.sin(t * (warn ? 11 : 21)));
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 180, 90, ${0.25 + pulse * 0.55})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(gx, gy, (warn ? 28 : 34) + pulse * 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255, 196, 104, ${0.35 + pulse * 0.55})`;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 4 + pulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+    if (!warn) {
+      const seed = Math.sin(t * 7.3) * 0.5 + 0.5;
+      if (seed > 0.35) {
+        ctx.strokeStyle = `rgba(200, 240, 255, ${0.35 + seed * 0.45})`;
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 3; i++) {
+          const a = t * 4.1 + i * 2.1;
+          const r1 = 18 + i * 7;
+          const r2 = r1 + 16 + (i % 2) * 8;
+          ctx.beginPath();
+          ctx.moveTo(gx + Math.cos(a) * 8, gy + Math.sin(a) * 8);
+          ctx.lineTo(gx + Math.cos(a + 0.25) * r1, gy + Math.sin(a + 0.25) * r1);
+          ctx.lineTo(gx + Math.cos(a - 0.2) * r2, gy + Math.sin(a - 0.2) * r2);
+          ctx.stroke();
+        }
+      }
+    }
     ctx.restore();
   }
 
@@ -4557,7 +4909,33 @@ export class Renderer {
       };
       const [base, accent, glyph] = colors[s.type] || colors.boards;
       ctx.globalAlpha = used ? 0.42 : 1;
-      if (game.map.theme?.style === 'cargo') {
+      if (game.map.theme?.style === 'hospital') {
+        // emergency medical case: pale steel shell with teal bands and red cross
+        ctx.fillStyle = '#d5e2dc';
+        this.roundRect(ctx, -15, -13, 30, 26, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#203136';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#7fd3c4';
+        ctx.fillRect(-15, -4, 30, 8);
+        ctx.fillStyle = '#31484d';
+        ctx.fillRect(-15, -13, 5, 26);
+        ctx.fillRect(10, -13, 5, 26);
+        ctx.fillStyle = '#d94a3c';
+        ctx.fillRect(-3, -10, 6, 16);
+        ctx.fillRect(-8, -5, 16, 6);
+        ctx.fillStyle = '#173035';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 0, 8);
+        if (!used) {
+          ctx.strokeStyle = `rgba(143,227,208,${0.4 + Math.sin(t * 4 + s.x) * 0.22})`;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-18, -17, 36, 34);
+        }
+      } else if (game.map.theme?.style === 'cargo') {
         // storm-lashed shipping crate with steel straps and hazard trim
         ctx.fillStyle = '#4b3b2d';
         this.roundRect(ctx, -15, -13, 30, 26, 3);
@@ -7652,6 +8030,14 @@ export class Renderer {
           ctx.fillRect(z.x * sx, z.y * sy, z.w * sx, z.h * sy);
         }
       }
+    }
+    // hospital generator brownout indicator
+    const miniBrown = game.brownout || game.generatorBrownout;
+    if (miniBrown && miniBrown.state !== 'idle' && game.map.generatorRoom) {
+      const gr = game.map.generatorRoom;
+      const flash = 0.24 + 0.34 * Math.abs(Math.sin(game.time * (miniBrown.state === 'warn' ? 12 : 20)));
+      ctx.fillStyle = miniBrown.state === 'brownout' ? `rgba(90, 210, 220, ${flash * 0.55})` : `rgba(255, 180, 90, ${flash})`;
+      ctx.fillRect(gr.x * sx, gr.y * sy, gr.w * sx, gr.h * sy);
     }
     // viewport box
     const viewW = (this.cssW / this.zoom / TILE) * sx;

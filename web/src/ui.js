@@ -361,6 +361,7 @@ const GUIDE_MAP_TIPS = {
   harbor: 'The crane lane is a death trap when the horn sounds; fight around the container stacks and keep the pier path clear.',
   rooftopmall: 'When the skylight warning lamps flicker, clear the marked zone — falling glass shreds zombies, survivors and damaged barricades, and the rooftop service corridor holds the Arsenal Crate.',
   cargoship: 'When the ship horn sounds and the deck warning lights flash, clear the marked cargo hook lane; the engine room holds the Arsenal Crate behind four barricade doors and the narrow hull catwalks are a tight fallback route.',
+  hospital: 'When the generator warning hum rises, expect the halls to go dark and lights to flicker; fall back through the central reception choke point and defend the basement generator room holding the Arsenal Crate.',
 };
 
 const GUIDE_WEATHER_TIPS = {
@@ -496,6 +497,8 @@ function codexIconSvg(category, id, def = null) {
       return base + '<path d="M4 20V9l8-5 8 5v11M4 13h16M8 20v-4h8v4M9 9l6 4M15 9l-6 4"/></svg>';
     case 'cargoship':
       return base + '<path d="M3 15h18l-2 5H5zM6 15V9h12v6M9 9V6h6v3M12 3v3M7 20v2M17 20v2"/></svg>';
+    case 'hospital':
+      return base + '<path d="M4 21V7h16v14M8 21v-5h8v5M12 9v6M9 12h6M2 21h20"/></svg>';
     default:
       return base + '<path d="M4 6h16v12H4zM4 10h16M9 6v12"/></svg>';
   }
@@ -1318,15 +1321,16 @@ export class UI {
     const harborLine = mapDef.id === 'harbor' ? ' <b>Hazard:</b> a dockside gantry crane periodically swings a hanging container across the marked central lane; flashing warning strobes and a horn telegraph it, and anyone caught underneath is crushed. The Arsenal Crate is inside the dock warehouse. Win a Survivor run for the Dockworker medal, or reach wave 10 of Endless Horde for Night Pier.' : '';
     const rooftopLine = mapDef.id === 'rooftopmall' ? ' <b>Hazard:</b> the collapsed skylight periodically gives way — warning lights flicker around a marked ground zone before glass falls, damaging zombies, survivors and damaged barricades inside it. The Arsenal Crate and barricade doors are in the rooftop service corridor above the collapsed atrium, escalators and storefront choke points. Win a Survivor run without any survivor taking skylight glass damage for the Glass Ceiling medal, or reach wave 10 of Endless Horde for Night Shift.' : '';
     const cargoLine = mapDef.id === 'cargoship' ? ' <b>Hazard:</b> a cargo hook periodically swings across the marked container deck lane — a horn and warning lights telegraph it, and anyone caught underneath is flattened. The Arsenal Crate and barricade doors are in the engine room aft, with narrow catwalks running the hull and stacked containers across the deck.' : '';
+    const hospitalLine = mapDef.id === 'hospital' ? ' <b>Hazard:</b> the basement generator periodically gives a warning hum before a brownout darkens the hospital halls and flickers the lights. The Arsenal Crate sits in the basement generator room behind barricade doors, while ward corridors and the central reception choke point control the routes through the wards.' : '';
     if (this.deploy.mode === 'zombie') {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Playing as the <b>Horde</b>: start each wave as the default Classic Zombie, pick unlocked classes with <kbd>C</kbd>, spend points on evolutions with <kbd>B</kbd>, and turn all three AI survivors before wave ${NUMBER_OF_WAVES} ends. Difficulty <b>${esc(diff.name)}</b>: survivors have ×${diff.hp} health and ×${diff.dmg} firepower, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}${hospitalLine}`;
     } else if (this.deploy.mode === 'endless') {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices, and the weather shifts to a new front every ${ENDLESS_WEATHER_INTERVAL} waves. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}${coopLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Endless Horde</b>: there is no wave cap — spawn pressure keeps escalating, bosses rotate back through the roster after wave ${NUMBER_OF_WAVES}, and every ${ENDLESS_PERK_INTERVAL} waves the squad drafts a survivor perk from three random choices, and the weather shifts to a new front every ${ENDLESS_WEATHER_INTERVAL} waves. Best waves and survival times are tracked separately for this map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}${hospitalLine}${coopLine}`;
     } else if (this.deploy.mode === 'bossrush') {
       const lineup = BOSS_RUSH_ROUNDS.map((r) => `${BOSSES[r.bossId]?.name || r.bossId} · ${BOSS_RUSH_MODIFIERS[r.modifier]?.name || r.modifier}`).join(' → ');
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Boss Rush</b>: ${BOSS_RUSH_ROUNDS.length} short timed rounds against The Butcher, Nightmare and Bonemesh, each twisted by a rotating modifier and backed by support zombies. Kill the boss before its timer runs out to clear the round — each kill is followed by a brief ${INTERMISSION_TIME}s intermission. Lose the boss timer or the whole squad and the gauntlet ends. Solo only; best clear times and rounds cleared are tracked per map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, XP ×${diff.xp}. Lineup: ${esc(lineup)}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. <b>Boss Rush</b>: ${BOSS_RUSH_ROUNDS.length} short timed rounds against The Butcher, Nightmare and Bonemesh, each twisted by a rotating modifier and backed by support zombies. Kill the boss before its timer runs out to clear the round — each kill is followed by a brief ${INTERMISSION_TIME}s intermission. Lose the boss timer or the whole squad and the gauntlet ends. Solo only; best clear times and rounds cleared are tracked per map and difficulty. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, XP ×${diff.xp}. Lineup: ${esc(lineup)}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}${hospitalLine}`;
     } else {
-      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}${coopLine}`;
+      $id('map-brief').innerHTML = `<b>${esc(mapDef.name)}</b> has ${slotCount} barricade doorways, ${spawnCount} zombie entry points and ${mapDef.supplies.length} supply caches. Difficulty <b>${esc(diff.name)}</b>: enemy damage ×${diff.dmg}, health ×${diff.hp}, spawn pressure ×${diff.spawn}, XP ×${diff.xp}.${weatherLine}${subwayLine}${harborLine}${rooftopLine}${cargoLine}${hospitalLine}${coopLine}`;
     }
     this.renderPresets();
     this.renderLoadout();
@@ -5595,6 +5599,10 @@ export class UI {
       const mapHook = map.hook || map.cargoHook;
       if (mapHook) {
         hazards.push(`Cargo hook: a heavy hook swings across the marked container deck lane for ${mapHook.damage} damage every ${mapHook.interval}s, announced by a horn and warning lights ${mapHook.warn}s ahead.`);
+      }
+      const mapBrown = map.brownout || map.generatorBrownout;
+      if (mapBrown) {
+        hazards.push(`Generator brownout: a warning hum sounds for ${mapBrown.warn}s before a ${mapBrown.duration}s brownout darkens the halls and flickers the lights, every ${mapBrown.interval}s.`);
       }
       if (map.serviceRoom) {
         hazards.push('Service room: entering the central room locks the Service Denied and Night Line medals for that run.');

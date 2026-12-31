@@ -415,6 +415,37 @@ export class AudioEngine {
     this.tone('triangle', 260, 150, 0.8, 0.12, 0.1, null, 0.3);
   }
 
+  generatorHum() {
+    if (!this.ctx) return;
+    // Low failing-generator hum swelling into a warning drone
+    this.tone('sawtooth', 54, 58, 1.45, 0.2, 0, null, 0.4);
+    this.tone('triangle', 108, 114, 1.45, 0.12, 0.04, null, 0.42);
+    this.noise(1.3, 0.08, 'bandpass', 220, 320, 1.1, 0.08);
+    this.tone('sine', 318, 280, 0.24, 0.08, 1.2, null, 0.08);
+  }
+
+  brownoutHum() {
+    return this.generatorHum();
+  }
+
+  generatorPowerDown() {
+    if (!this.ctx) return;
+    // Power winding down with an electrical thunk
+    this.tone('sawtooth', 96, 38, 1.1, 0.24, 0, null, 0.25);
+    this.tone('triangle', 190, 74, 0.85, 0.12, 0.05, null, 0.25);
+    this.noise(0.7, 0.16, 'lowpass', 420, 140, 1.0, 0.05);
+    this.tone('sine', 58, 40, 0.45, 0.22, 0.9, null, 0.08);
+  }
+
+  generatorPowerUp() {
+    if (!this.ctx) return;
+    // Fluorescent tubes and generator winding back up
+    this.tone('triangle', 72, 128, 0.75, 0.12, 0, null, 0.2);
+    this.tone('sawtooth', 52, 56, 1.1, 0.14, 0, null, 0.35);
+    this.noise(0.5, 0.08, 'bandpass', 900, 1600, 1.3, 0.12);
+    this.tone('sine', 420, 470, 0.16, 0.06, 0.58, null, 0.04);
+  }
+
   skylightWarn() {
     if (!this.ctx) return;
     // Stressed glass creaks while the warning klaxon chirps.

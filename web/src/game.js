@@ -85,6 +85,9 @@ const CRANE_INTERVAL_FALLBACK = 24;
 const HOOK_WARN_FALLBACK = 3.1;
 const HOOK_SWING_FALLBACK = 2.2;
 const HOOK_INTERVAL_FALLBACK = 22;
+const BROWNOUT_WARN_FALLBACK = 3.4;
+const BROWNOUT_DURATION_FALLBACK = 6.5;
+const BROWNOUT_INTERVAL_FALLBACK = 26;
 const SKYLIGHT_WARN_FALLBACK = 3.4;
 const SKYLIGHT_COLLAPSE_FALLBACK = 1.6;
 const SKYLIGHT_INTERVAL_FALLBACK = 22;
@@ -308,6 +311,16 @@ export class Game {
         }
       : null;
     this.cargoHook = this.hook;
+    const brownoutDef = this.map.brownout || this.map.generatorBrownout;
+    this.brownout = brownoutDef
+      ? {
+          state: 'idle',
+          timer: Math.max(6, (brownoutDef.interval || BROWNOUT_INTERVAL_FALLBACK) * 0.55),
+          warnMax: brownoutDef.warn || BROWNOUT_WARN_FALLBACK,
+          durationMax: brownoutDef.duration || BROWNOUT_DURATION_FALLBACK,
+        }
+      : null;
+    this.generatorBrownout = this.brownout;
     const skylightDef = this.map.skylight;
     this.skylight = skylightDef && Array.isArray(skylightDef.zones) && skylightDef.zones.length
       ? {
@@ -1521,6 +1534,16 @@ export class Game {
     return this.wave > 0 && this.wave % 2 === 0;
   }
 
+  isBrownoutActive() {
+    return !!(this.brownout && this.brownout.state === 'brownout');
+  }
+
+  brownoutLevel() {
+    const br = this.brownout || this.generatorBrownout;
+    if (!br || br.state === 'idle') return 0;
+    return br.state === 'warn' ? 0.35 : 1;
+  }
+
   updateWeather(dt) {
     this.updateWeatherTransition(dt);
     const storm = !!(this.weather && this.weather.lightning);
@@ -1995,6 +2018,9 @@ export class Game {
 
     // Map hazard: collapsing skylight dropping glass onto a marked zone
     this.updateSkylight(dt);
+
+    // Map hazard: hospital generator brownouts
+    this.updateBrownout(dt);
 
     // Turrets
     this.updateTurrets(dt);
@@ -6511,6 +6537,43 @@ export class Game {
     }
   }
 
+  updateBrownout(dt) {
+    const cfg = this.map.brownout || this.map.generatorBrownout;
+    const br = this.brownout;
+    if (!cfg || !br) return;
+    const warnTime = cfg.warn || BROWNOUT_WARN_FALLBACK;
+    const duration = cfg.duration || BROWNOUT_DURATION_FALLBACK;
+    const interval = cfg.interval || BROWNOUT_INTERVAL_FALLBACK;
+    br.timer -= dt;
+    if (br.state === 'idle') {
+      if (br.timer <= 0) {
+        br.state = 'warn';
+        br.timer = warnTime;
+        this.hooks.banner?.('GENERATOR STRAIN', 'Power unstable — a brownout is building', 'boss');
+        this.hooks.notify?.('Generator warning hum — hall lights are about to brown out!', 'red');
+        this.audio.generatorHum?.();
+      }
+      return;
+    }
+    if (br.state === 'warn') {
+      if (br.timer <= 0) {
+        br.state = 'brownout';
+        br.timer = duration;
+        this.audio.generatorPowerDown?.();
+        this.hooks.notify?.('Brownout — hall lights flickering!', 'red');
+      }
+      return;
+    }
+    if (br.state === 'brownout') {
+      if (br.timer <= 0) {
+        br.state = 'idle';
+        br.timer = Math.max(5, interval - warnTime - duration);
+        this.audio.generatorPowerUp?.();
+        this.hooks.notify?.('Generator power restored — hall lights steady.', 'teal');
+      }
+    }
+  }
+
   updateSkylight(dt) {
     const cfg = this.map.skylight;
     const sk = this.skylight;
@@ -7087,6 +7150,11 @@ export class Game {
       this.hook.toY = this.hook.y;
       this.hook.hitHumans.clear();
       this.hook.hitZombies.clear();
+    }
+    if (this.brownout) {
+      const brownCfg = this.map.brownout || this.map.generatorBrownout;
+      this.brownout.state = 'idle';
+      this.brownout.timer = brownCfg?.interval || BROWNOUT_INTERVAL_FALLBACK;
     }
     if (this.skylight) {
       this.skylight.state = 'idle';

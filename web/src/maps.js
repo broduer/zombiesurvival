@@ -1052,6 +1052,170 @@ function buildCargoShip() {
   };
 }
 
+const hospitalTheme = {
+  style: 'hospital',
+  darkness: 0.86,
+  darkColor: [4, 10, 13],
+  weather: 'rain',
+  floorIndoor: '#263638',
+  floorIndoorAlt: '#213032',
+  floorOutdoor: '#1c292c',
+  floorOutdoorAlt: '#182426',
+  wall: '#3f5557',
+  wallTop: '#668081',
+  wallSide: '#1e2b2d',
+  accent: '#8fe3d0',
+  accent2: '#e2533c',
+  minimapWall: '#607d7e',
+  minimapFloor: '#1e2d2f',
+  ambient: 'rgba(4, 11, 13, 0.88)',
+};
+
+const HOSPITAL_BLURB =
+  'An abandoned hospital: long ward corridors flank a central reception choke point, and the basement generator room holds the Arsenal Crate. When the warning hum rises, the halls are about to go dark.';
+
+function buildHospital() {
+  const b = makeGrid();
+  // Interior floor across the hospital block
+  b.fill(1, 1, 40, 26, '.');
+  // North ward wall row and room partitions
+  b.fill(1, 9, 40, 1, '#');
+  [11, 20, 29].forEach((x) => b.fill(x, 1, 1, 8, '#'));
+  // North ward doors onto the upper ward corridor
+  [
+    [5, 9],
+    [15, 9],
+    [24, 9],
+    [35, 9],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Central reception room with a choke point of four barricade doors
+  b.fill(14, 12, 14, 5, '#');
+  b.fill(15, 13, 12, 3, '.');
+  [
+    [18, 12],
+    [23, 12],
+    [18, 16],
+    [23, 16],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // South wall row: reception/wards to the lower corridor
+  b.fill(1, 19, 40, 1, '#');
+  [
+    [7, 19],
+    [21, 19],
+    [34, 19],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Basement generator room walls and south ward partitions
+  b.fill(14, 20, 1, 7, '#');
+  b.fill(27, 20, 1, 7, '#');
+  b.marker(14, 23, 'D');
+  // Player spawn and Arsenal Crate inside the basement generator room
+  b.marker(3, 24, 'B');
+  b.marker(8, 24, 'C');
+  // Zombie spawns in the wards and side corridors
+  [
+    [2, 2],
+    [39, 2],
+    [16, 2],
+    [31, 2],
+    [2, 13],
+    [39, 13],
+    [16, 25],
+    [39, 25],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  const brownoutCfg = { interval: 26, warn: 3.4, duration: 6.5, darkness: 0.22 };
+  return {
+    id: 'hospital',
+    name: 'Hospital',
+    subtitle: 'zs_hospital_v1',
+    blurb: HOSPITAL_BLURB,
+    threat: 5,
+    theme: hospitalTheme,
+    grid: b,
+    reception: { x: 14, y: 12, w: 14, h: 5 },
+    generatorRoom: { x: 1, y: 20, w: 13, h: 7 },
+    wardCorridors: [
+      { x: 1, y: 10, w: 40, h: 2 },
+      { x: 1, y: 17, w: 40, h: 2 },
+    ],
+    brownout: brownoutCfg,
+    generatorBrownout: brownoutCfg,
+    props: [
+      // Reception desk across the middle of the reception room
+      { x: 17, y: 14, w: 6, h: 1, type: 'reception' },
+      // Basement generator machinery
+      { x: 3, y: 21, w: 3, h: 2, type: 'generator' },
+      { x: 10, y: 21, w: 2, h: 2, type: 'tank' },
+      // North ward beds
+      { x: 2, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 8, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 2, y: 6, w: 1, h: 1, type: 'bed' },
+      { x: 8, y: 6, w: 1, h: 1, type: 'bed' },
+      { x: 13, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 18, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 13, y: 6, w: 1, h: 1, type: 'bed' },
+      { x: 18, y: 6, w: 1, h: 1, type: 'bed' },
+      { x: 22, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 27, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 22, y: 6, w: 1, h: 1, type: 'bed' },
+      { x: 27, y: 6, w: 1, h: 1, type: 'bed' },
+      { x: 32, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 36, y: 3, w: 1, h: 1, type: 'bed' },
+      { x: 32, y: 6, w: 1, h: 1, type: 'bed' },
+      { x: 36, y: 6, w: 1, h: 1, type: 'bed' },
+      // Side waiting areas
+      { x: 4, y: 13, w: 2, h: 1, type: 'bench' },
+      { x: 35, y: 12, w: 2, h: 1, type: 'bench' },
+      { x: 11, y: 12, w: 1, h: 1, type: 'vending', color: '#8fe3d0' },
+      { x: 30, y: 16, w: 1, h: 1, type: 'trash' },
+      // South ward beds
+      { x: 16, y: 21, w: 1, h: 1, type: 'bed' },
+      { x: 25, y: 21, w: 1, h: 1, type: 'bed' },
+      { x: 16, y: 24, w: 1, h: 1, type: 'bed' },
+      { x: 25, y: 24, w: 1, h: 1, type: 'bed' },
+      { x: 29, y: 21, w: 1, h: 1, type: 'bed' },
+      { x: 33, y: 21, w: 1, h: 1, type: 'bed' },
+      { x: 39, y: 21, w: 1, h: 1, type: 'bed' },
+      { x: 29, y: 24, w: 1, h: 1, type: 'bed' },
+      { x: 33, y: 25, w: 1, h: 1, type: 'bed' },
+    ],
+    supplies: [
+      { x: 2, y: 25, type: 'boards' },
+      { x: 11, y: 25, type: 'med' },
+      { x: 4, y: 4, type: 'med' },
+      { x: 26, y: 4, type: 'ammo' },
+      { x: 36, y: 23, type: 'food' },
+    ],
+    barrels: [
+      { x: 6, y: 23 },
+      { x: 5, y: 14 },
+      { x: 35, y: 14 },
+    ],
+    lamps: [
+      { x: 6, y: 10.5, r: 180, color: '#b9efe2', flicker: true },
+      { x: 14, y: 10.5, r: 180, color: '#b9efe2' },
+      { x: 21, y: 10.5, r: 185, color: '#b9efe2', flicker: true },
+      { x: 28, y: 10.5, r: 180, color: '#b9efe2' },
+      { x: 36, y: 10.5, r: 180, color: '#b9efe2', flicker: true },
+      { x: 6, y: 17.5, r: 180, color: '#b9efe2' },
+      { x: 14, y: 17.5, r: 180, color: '#b9efe2', flicker: true },
+      { x: 21, y: 17.5, r: 185, color: '#b9efe2' },
+      { x: 28, y: 17.5, r: 180, color: '#b9efe2', flicker: true },
+      { x: 36, y: 17.5, r: 180, color: '#b9efe2' },
+      { x: 20.5, y: 13.2, r: 185, color: '#d6f2e8' },
+      { x: 5.5, y: 5, r: 120, color: '#9ad9cc' },
+      { x: 15.5, y: 5, r: 120, color: '#9ad9cc', flicker: true },
+      { x: 24.5, y: 5, r: 120, color: '#9ad9cc' },
+      { x: 35.5, y: 5, r: 120, color: '#9ad9cc', flicker: true },
+      { x: 21, y: 23, r: 140, color: '#9ad9cc' },
+      { x: 34, y: 23, r: 140, color: '#9ad9cc', flicker: true },
+      { x: 4, y: 24.5, r: 150, color: '#ffd08a', flicker: true },
+      { x: 12.5, y: 20.5, r: 105, color: '#ff7a5a', flicker: true },
+      { x: 3, y: 14.5, r: 130, color: '#a7d9cf', flicker: true },
+      { x: 38, y: 14.5, r: 130, color: '#a7d9cf' },
+    ],
+  };
+}
+
 const BUILDERS = {
   oldhouse: buildOldHouse,
   deadmall: buildMall,
@@ -1061,6 +1225,7 @@ const BUILDERS = {
   harbor: buildHarbor,
   rooftopmall: buildRooftopMall,
   cargoship: buildCargoShip,
+  hospital: buildHospital,
 };
 
 export const MAP_LIST = [
@@ -1072,6 +1237,7 @@ export const MAP_LIST = [
   { id: 'harbor', name: 'Harbor Docks', subtitle: 'zs_harbor_v1', threat: 4, blurb: HARBOR_BLURB },
   { id: 'rooftopmall', name: 'Rooftop Mall', subtitle: 'zs_rooftopmall_v1', threat: 4, blurb: ROOFTOP_BLURB },
   { id: 'cargoship', name: 'Cargo Ship', subtitle: 'zs_cargoship_v1', threat: 5, blurb: CARGO_BLURB },
+  { id: 'hospital', name: 'Hospital', subtitle: 'zs_hospital_v1', threat: 5, blurb: HOSPITAL_BLURB },
 ];
 
 const cache = new Map();
@@ -1401,11 +1567,15 @@ export function validateMap(def) {
       if (blocked) errors.push(`cargo hook swing path is blocked at ${blocked[0]},${blocked[1]}`);
     }
   }
-  if (def.engineRoom) {
-    const er = def.engineRoom;
-    if (er.x < 0 || er.y < 0 || er.x + er.w > cols || er.y + er.h > rows) errors.push('engine room out of bounds');
-    if (crate && (crate[0] < er.x || crate[0] >= er.x + er.w || crate[1] < er.y || crate[1] >= er.y + er.h)) {
-      errors.push('crate is outside the engine room');
+  for (const [key, label] of [
+    ['engineRoom', 'engine room'],
+    ['generatorRoom', 'generator room'],
+  ]) {
+    const room = def[key];
+    if (!room) continue;
+    if (room.x < 0 || room.y < 0 || room.x + room.w > cols || room.y + room.h > rows) errors.push(`${label} out of bounds`);
+    if (crate && (crate[0] < room.x || crate[0] >= room.x + room.w || crate[1] < room.y || crate[1] >= room.y + room.h)) {
+      errors.push(`crate is outside the ${label}`);
     }
   }
   return errors;
