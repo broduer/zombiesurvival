@@ -2017,7 +2017,7 @@ const milestoneBossRushCleared = (profile) => {
   return Math.max(milestoneNum(milestoneCareer(profile).winsByMode?.bossrush), cleared);
 };
 const milestoneMaps = (profile) => {
-  const known = ['oldhouse', 'deadmall', 'asylum', 'ravenholm', 'subway', 'harbor', 'rooftopmall', 'cargoship', 'hospital'];
+  const known = ['oldhouse', 'deadmall', 'asylum', 'ravenholm', 'subway', 'harbor', 'rooftopmall', 'cargoship', 'hospital', 'amusement'];
   const seen = new Set();
   const career = milestoneCareer(profile);
   for (const id of known) {

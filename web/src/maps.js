@@ -1216,6 +1216,168 @@ function buildHospital() {
   };
 }
 
+const amusementTheme = {
+  style: 'amusement',
+  darkness: 0.84,
+  darkColor: [9, 7, 16],
+  weather: 'dust',
+  floorIndoor: '#2b2b31',
+  floorIndoorAlt: '#25252b',
+  floorOutdoor: '#1e2128',
+  floorOutdoorAlt: '#191b22',
+  wall: '#4a4350',
+  wallTop: '#6e637a',
+  wallSide: '#26222c',
+  accent: '#f0b541',
+  accent2: '#e2538a',
+  minimapWall: '#776b85',
+  minimapFloor: '#212430',
+  ambient: 'rgba(10, 7, 18, 0.86)',
+};
+
+const AMUSEMENT_BLURB =
+  'A derelict amusement park: a fairground plaza sits inside a coaster loop, ride queue chokepoints wind toward the rides, and the maintenance shed holds the Arsenal Crate. When the coaster bells ring, clear the track.';
+
+function buildAmusementPark() {
+  const b = makeGrid();
+  // Fairground grounds across the park
+  b.fill(1, 1, 40, 26, ',');
+  // Maintenance shed shell (south-west) and interior
+  b.fill(1, 17, 12, 10, '#');
+  b.fill(2, 18, 10, 8, '.');
+  [
+    [4, 17],
+    [8, 17],
+    [12, 22],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Ride queue switchback walls (north-east and east) with barricade gates
+  b.fill(31, 4, 10, 1, '#');
+  b.fill(36, 1, 1, 3, '#');
+  b.fill(33, 8, 8, 1, '#');
+  b.fill(37, 5, 1, 3, '#');
+  [
+    [33, 4],
+    [38, 4],
+    [36, 2],
+    [35, 8],
+    [39, 8],
+    [37, 6],
+  ].forEach(([x, y]) => b.marker(x, y, 'D'));
+  // Player spawn and Arsenal Crate inside the maintenance shed
+  b.marker(4, 23, 'B');
+  b.marker(8, 23, 'C');
+  // Zombie spawns around the fairground perimeter and ride queues
+  [
+    [2, 2],
+    [30, 2],
+    [2, 12],
+    [30, 12],
+    [16, 24],
+    [30, 24],
+    [39, 22],
+    [39, 11],
+  ].forEach(([x, y]) => b.marker(x, y, 'S'));
+  const coasterCfg = {
+    path: [
+      [13, 6],
+      [31, 6],
+      [31, 19],
+      [13, 19],
+      [13, 6],
+    ],
+    interval: 24,
+    warn: 3.2,
+    speed: 430,
+    damage: 60,
+  };
+  return {
+    id: 'amusement',
+    name: 'Amusement Park',
+    subtitle: 'zs_amusement_v1',
+    blurb: AMUSEMENT_BLURB,
+    threat: 5,
+    theme: amusementTheme,
+    grid: b,
+    maintenanceShed: { x: 1, y: 17, w: 12, h: 10 },
+    plaza: { x: 14, y: 8, w: 16, h: 10 },
+    queueLines: [
+      { x: 31, y: 1, w: 10, h: 3 },
+      { x: 31, y: 5, w: 10, h: 3 },
+    ],
+    coaster: coasterCfg,
+    coasterTrack: coasterCfg,
+    props: [
+      // Fairground plaza rides and stalls
+      { x: 21, y: 11, w: 4, h: 4, type: 'carousel' },
+      { x: 16, y: 10, w: 2, h: 2, type: 'kiosk', color: '#e2538a' },
+      { x: 26, y: 10, w: 2, h: 2, type: 'kiosk', color: '#f0b541' },
+      { x: 15, y: 16, w: 2, h: 1, type: 'bench' },
+      { x: 27, y: 16, w: 2, h: 1, type: 'bench' },
+      { x: 20, y: 9, w: 1, h: 1, type: 'trash' },
+      { x: 28, y: 9, w: 1, h: 1, type: 'trash' },
+      // Maintenance shed fixtures
+      { x: 2, y: 18, w: 2, h: 2, type: 'shelf' },
+      { x: 9, y: 18, w: 2, h: 1, type: 'woodpile' },
+      // Park stalls, trees and benches
+      { x: 4, y: 6, w: 2, h: 2, type: 'kiosk', color: '#e2538a' },
+      { x: 16, y: 3, w: 2, h: 2, type: 'kiosk', color: '#f0b541' },
+      { x: 2, y: 10, w: 2, h: 2, type: 'kiosk', color: '#5ad2d8' },
+      { x: 7, y: 12, w: 2, h: 1, type: 'bench' },
+      { x: 10, y: 12, w: 1, h: 1, type: 'trash' },
+      { x: 3, y: 3, w: 1, h: 1, type: 'tree' },
+      { x: 8, y: 2, w: 1, h: 1, type: 'tree' },
+      { x: 2, y: 15, w: 1, h: 1, type: 'tree' },
+      { x: 15, y: 25, w: 1, h: 1, type: 'tree' },
+      { x: 34, y: 22, w: 2, h: 1, type: 'bench' },
+      { x: 35, y: 24, w: 2, h: 2, type: 'kiosk', color: '#e2538a' },
+      { x: 33, y: 12, w: 1, h: 1, type: 'trash' },
+      { x: 38, y: 25, w: 1, h: 1, type: 'tree' },
+    ],
+    supplies: [
+      { x: 10, y: 20, type: 'boards' },
+      { x: 18, y: 7, type: 'food' },
+      { x: 36, y: 15, type: 'ammo' },
+      { x: 4, y: 14, type: 'med' },
+      { x: 30, y: 15, type: 'boards' },
+    ],
+    barrels: [
+      { x: 18, y: 18 },
+      { x: 34, y: 11 },
+      { x: 6, y: 16 },
+    ],
+    lamps: [
+      { x: 15.5, y: 8.5, r: 170, color: '#ffd08a' },
+      { x: 28.5, y: 8.5, r: 170, color: '#ffd08a' },
+      { x: 15.5, y: 16.5, r: 170, color: '#ffc77a', flicker: true },
+      { x: 28.5, y: 16.5, r: 170, color: '#ffc77a' },
+      { x: 23, y: 13, r: 205, color: '#ff9fd0' },
+      { x: 21, y: 11, r: 120, color: '#ffe2a8' },
+      { x: 25, y: 11, r: 120, color: '#ffe2a8' },
+      { x: 21, y: 15, r: 120, color: '#ffe2a8' },
+      { x: 25, y: 15, r: 120, color: '#ffe2a8' },
+      { x: 13, y: 6, r: 160, color: '#ff9d5a', flicker: true },
+      { x: 31, y: 6, r: 160, color: '#ff9d5a', flicker: true },
+      { x: 31, y: 19, r: 160, color: '#ff9d5a', flicker: true },
+      { x: 13, y: 19, r: 160, color: '#ff9d5a', flicker: true },
+      { x: 34, y: 2.5, r: 150, color: '#ffd08a', flicker: true },
+      { x: 39, y: 2.5, r: 150, color: '#ffd08a' },
+      { x: 34, y: 6.5, r: 150, color: '#ffc77a' },
+      { x: 39, y: 6.5, r: 150, color: '#ffc77a', flicker: true },
+      { x: 4, y: 19.5, r: 140, color: '#ffc478' },
+      { x: 9, y: 24.5, r: 150, color: '#ffd08a', flicker: true },
+      { x: 12, y: 22.5, r: 120, color: '#ffb066', flicker: true },
+      { x: 4, y: 4, r: 130, color: '#ffc97a' },
+      { x: 9, y: 10, r: 130, color: '#ffcf8a' },
+      { x: 4, y: 15, r: 130, color: '#ffc478' },
+      { x: 20, y: 4.5, r: 140, color: '#ffd08a' },
+      { x: 30, y: 4.5, r: 140, color: '#ffd08a' },
+      { x: 36, y: 13, r: 140, color: '#ffc77a' },
+      { x: 22, y: 22, r: 150, color: '#ffd08a' },
+      { x: 34, y: 23, r: 140, color: '#ffb066', flicker: true },
+    ],
+  };
+}
+
 const BUILDERS = {
   oldhouse: buildOldHouse,
   deadmall: buildMall,
@@ -1226,6 +1388,7 @@ const BUILDERS = {
   rooftopmall: buildRooftopMall,
   cargoship: buildCargoShip,
   hospital: buildHospital,
+  amusement: buildAmusementPark,
 };
 
 export const MAP_LIST = [
@@ -1238,6 +1401,7 @@ export const MAP_LIST = [
   { id: 'rooftopmall', name: 'Rooftop Mall', subtitle: 'zs_rooftopmall_v1', threat: 4, blurb: ROOFTOP_BLURB },
   { id: 'cargoship', name: 'Cargo Ship', subtitle: 'zs_cargoship_v1', threat: 5, blurb: CARGO_BLURB },
   { id: 'hospital', name: 'Hospital', subtitle: 'zs_hospital_v1', threat: 5, blurb: HOSPITAL_BLURB },
+  { id: 'amusement', name: 'Amusement Park', subtitle: 'zs_amusement_v1', threat: 5, blurb: AMUSEMENT_BLURB },
 ];
 
 const cache = new Map();
@@ -1567,9 +1731,41 @@ export function validateMap(def) {
       if (blocked) errors.push(`cargo hook swing path is blocked at ${blocked[0]},${blocked[1]}`);
     }
   }
+  const coaster = def.coaster || def.coasterTrack;
+  if (coaster) {
+    const path = coaster.path || [];
+    if (path.length < 2) {
+      errors.push('coaster track needs at least two points');
+    } else {
+      let bad = null;
+      for (let i = 0; i < path.length && !bad; i++) {
+        const pt = path[i];
+        if (!Array.isArray(pt) || pt.length < 2 || pt[0] < 0 || pt[1] < 0 || pt[0] >= cols || pt[1] >= rows) {
+          bad = `point ${i}`;
+        }
+      }
+      for (let i = 0; i < path.length - 1 && !bad; i++) {
+        const [x0, y0] = path[i];
+        const [x1, y1] = path[i + 1];
+        const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4));
+        for (let s = 0; s <= steps && !bad; s++) {
+          const t = s / steps;
+          const xx = Math.round(x0 + (x1 - x0) * t);
+          const yy = Math.round(y0 + (y1 - y0) * t);
+          if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) {
+            bad = `tile ${xx},${yy}`;
+          } else if (tiles[yy * cols + xx] === '#' || solid[yy * cols + xx]) {
+            bad = `tile ${xx},${yy}`;
+          }
+        }
+      }
+      if (bad) errors.push(`coaster track is blocked at ${bad}`);
+    }
+  }
   for (const [key, label] of [
     ['engineRoom', 'engine room'],
     ['generatorRoom', 'generator room'],
+    ['maintenanceShed', 'maintenance shed'],
   ]) {
     const room = def[key];
     if (!room) continue;

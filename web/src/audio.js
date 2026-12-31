@@ -404,6 +404,30 @@ export class AudioEngine {
     return this.hookHorn();
   }
 
+  coasterBell() {
+    if (!this.ctx) return;
+    // Fairground warning bell clanging in a repeating pattern
+    for (let i = 0; i < 4; i++) {
+      const d = i * 0.42;
+      this.tone('triangle', 880, 860, 0.28, 0.16, d, null, 0.02);
+      this.tone('sine', 1320, 1300, 0.24, 0.08, d + 0.01, null, 0.03);
+      this.tone('triangle', 660, 650, 0.3, 0.1, d + 0.02, null, 0.04);
+    }
+    this.noise(0.18, 0.08, 'bandpass', 2600, 1600, 2.4, 0.04);
+  }
+
+  coasterRun() {
+    if (!this.ctx) return;
+    // Runaway car launching: wooden clatter and a rumbling roll
+    this.tone('sawtooth', 88, 54, 1.4, 0.2, 0, null, 0.3);
+    this.noise(1.7, 0.3, 'lowpass', 380, 140, 0.9);
+    for (let i = 0; i < 6; i++) {
+      const d = 0.08 + i * 0.19;
+      this.noise(0.11, 0.14, 'bandpass', 1500 - i * 100, 800, 1.5, d);
+      this.tone('triangle', 190 - i * 12, 140, 0.09, 0.08, d + 0.02, null, 0.09);
+    }
+  }
+
   hookSwing() {
     if (!this.ctx) return;
     // Heavy chain rattle and a rushing hook overhead

@@ -243,6 +243,33 @@ export class Renderer {
       ctx.fillStyle = 'rgba(255, 180, 90, 0.22)';
       ctx.fillRect(gr.x * scale, gr.y * scale, gr.w * scale, gr.h * scale);
     }
+    if (map.plaza) {
+      const pl = map.plaza;
+      ctx.fillStyle = 'rgba(240, 181, 65, 0.14)';
+      ctx.fillRect(pl.x * scale, pl.y * scale, pl.w * scale, pl.h * scale);
+    }
+    if (map.queueLines?.length) {
+      ctx.fillStyle = 'rgba(226, 83, 138, 0.2)';
+      for (const ql of map.queueLines) ctx.fillRect(ql.x * scale, ql.y * scale, ql.w * scale, ql.h * scale);
+    }
+    if (map.maintenanceShed) {
+      const ms = map.maintenanceShed;
+      ctx.fillStyle = 'rgba(255, 180, 90, 0.22)';
+      ctx.fillRect(ms.x * scale, ms.y * scale, ms.w * scale, ms.h * scale);
+    }
+    const miniCoaster = map.coaster || map.coasterTrack;
+    if (miniCoaster?.path?.length > 1) {
+      ctx.strokeStyle = 'rgba(240, 181, 65, 0.4)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      miniCoaster.path.forEach(([x, y], i) => {
+        const mx = (x + 0.5) * scale;
+        const my = (y + 0.5) * scale;
+        if (i) ctx.lineTo(mx, my);
+        else ctx.moveTo(mx, my);
+      });
+      ctx.stroke();
+    }
     this.miniBase = c;
   }
 
@@ -616,6 +643,44 @@ export class Renderer {
               ctx.fillRect(px + rng() * T, py + rng() * T, 4 + rng() * 7, 3 + rng() * 4);
             }
           }
+        } else if (theme.style === 'amusement') {
+          if (indoor) {
+            // maintenance shed concrete with joints, oil grime and tool scuffs
+            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+            if (rng() < 0.18) {
+              ctx.fillStyle = 'rgba(0,0,0,0.2)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 5 + rng() * 10, 3 + rng() * 6, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (rng() < 0.08) {
+              ctx.fillStyle = 'rgba(160,110,60,0.14)';
+              ctx.fillRect(px + rng() * T, py + rng() * T, 3 + rng() * 6, 2 + rng() * 4);
+            }
+          } else {
+            // cracked fairground asphalt with faded paint flecks and patch repairs
+            ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            if (rng() < 0.35) {
+              ctx.moveTo(px + rng() * T, py + rng() * T);
+              ctx.lineTo(px + rng() * T, py + rng() * T);
+              ctx.lineTo(px + rng() * T, py + rng() * T);
+              ctx.stroke();
+            }
+            if (rng() < 0.12) {
+              ctx.fillStyle = rng() < 0.5 ? 'rgba(226,83,138,0.1)' : 'rgba(240,181,65,0.1)';
+              ctx.fillRect(px + rng() * T, py + rng() * T, 3 + rng() * 5, 2 + rng() * 3);
+            }
+            if (rng() < 0.09) {
+              ctx.fillStyle = 'rgba(0,0,0,0.16)';
+              ctx.beginPath();
+              ctx.ellipse(px + rng() * T, py + rng() * T, 6 + rng() * 11, 4 + rng() * 5, rng() * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
         }
         // universal micro-texture: hairline cracks, dust flecks and sheen
         if (rng() < 0.1) {
@@ -968,7 +1033,7 @@ export class Renderer {
         wallSide.addColorStop(1, 'rgba(0,0,0,0.16)');
         ctx.fillStyle = wallSide;
         ctx.fillRect(px + 1, py + 1, T - 2, T - 2);
-        if (theme.style === 'subway' || theme.style === 'harbor' || theme.style === 'asylum' || theme.style === 'mall' || theme.style === 'rooftop' || theme.style === 'cargo' || theme.style === 'hospital') {
+        if (theme.style === 'subway' || theme.style === 'harbor' || theme.style === 'asylum' || theme.style === 'mall' || theme.style === 'rooftop' || theme.style === 'cargo' || theme.style === 'hospital' || theme.style === 'amusement') {
           ctx.strokeStyle = 'rgba(255,255,255,0.055)';
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -1530,6 +1595,161 @@ export class Renderer {
       }
     }
 
+    // 4f. Amusement park plaza, ride queue chokepoints, maintenance shed and coaster track
+    if (theme.style === 'amusement') {
+      if (map.plaza) {
+        const pl = map.plaza;
+        const px0 = pl.x * T;
+        const py0 = pl.y * T;
+        const pw = pl.w * T;
+        const ph = pl.h * T;
+        const pcx = px0 + pw / 2;
+        const pcy = py0 + ph / 2;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(240, 181, 65, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.strokeRect(px0 + 6, py0 + 6, pw - 12, ph - 12);
+        ctx.setLineDash([]);
+        // faded concentric plaza paving rings
+        for (let rr = 90; rr < Math.max(pw, ph) * 0.5; rr += 80) {
+          ctx.strokeStyle = 'rgba(226, 83, 138, 0.09)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pcx, pcy, rr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // painted star markers at the plaza edges
+        ctx.fillStyle = 'rgba(240, 181, 65, 0.16)';
+        for (const [sx2, sy2] of [
+          [px0 + 34, pcy],
+          [px0 + pw - 34, pcy],
+          [pcx, py0 + 34],
+          [pcx, py0 + ph - 34],
+        ]) {
+          ctx.beginPath();
+          for (let k = 0; k < 8; k++) {
+            const rr = k % 2 === 0 ? 10 : 4;
+            const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
+            const xx = sx2 + Math.cos(a) * rr;
+            const yy = sy2 + Math.sin(a) * rr;
+            if (k === 0) ctx.moveTo(xx, yy);
+            else ctx.lineTo(xx, yy);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255, 205, 130, 0.22)';
+        ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('FAIRGROUND PLAZA', pcx, py0 + ph - 14);
+        ctx.restore();
+      }
+      if (map.queueLines?.length) {
+        for (const ql of map.queueLines) {
+          const qx0 = ql.x * T;
+          const qy0 = ql.y * T;
+          const qw = ql.w * T;
+          const qh = ql.h * T;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(226, 83, 138, 0.24)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 6]);
+          ctx.strokeRect(qx0 + 5, qy0 + 5, qw - 10, qh - 10);
+          ctx.setLineDash([]);
+          // stanchion posts along the queue lane
+          for (let sx2 = qx0 + 20; sx2 < qx0 + qw - 12; sx2 += 46) {
+            ctx.fillStyle = 'rgba(60, 48, 68, 0.75)';
+            ctx.beginPath();
+            ctx.arc(sx2, qy0 + qh / 2, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(240, 181, 65, 0.35)';
+            ctx.beginPath();
+            ctx.arc(sx2, qy0 + qh / 2, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = 'rgba(255, 190, 220, 0.24)';
+          ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ql.y < 4 ? 'COASTER QUEUE' : 'RIDE QUEUE', qx0 + 12, qy0 + 11);
+          ctx.restore();
+        }
+      }
+      if (map.maintenanceShed) {
+        const ms = map.maintenanceShed;
+        const sx0 = ms.x * T;
+        const sy0 = ms.y * T;
+        const sw = ms.w * T;
+        const sh = ms.h * T;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(240, 181, 65, 0.36)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([10, 7]);
+        ctx.strokeRect(sx0 + 5, sy0 + 5, sw - 10, sh - 10);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255, 205, 130, 0.24)';
+        ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('MAINTENANCE SHED', sx0 + sw / 2, sy0 + sh - T - 14);
+        ctx.restore();
+      }
+      const coaster = map.coaster || map.coasterTrack;
+      if (coaster?.path?.length > 1) {
+        ctx.save();
+        // ballast joints at the corners
+        ctx.fillStyle = 'rgba(16, 16, 22, 0.55)';
+        for (const [cx0, cy0] of coaster.path) {
+          ctx.fillRect((cx0 + 0.5) * T - 15, (cy0 + 0.5) * T - 15, 30, 30);
+        }
+        for (let i = 0; i < coaster.path.length - 1; i++) {
+          const [ax0, ay0] = coaster.path[i];
+          const [bx0, by0] = coaster.path[i + 1];
+          const ax = (ax0 + 0.5) * T;
+          const ay = (ay0 + 0.5) * T;
+          const bx = (bx0 + 0.5) * T;
+          const by = (by0 + 0.5) * T;
+          const len = Math.hypot(bx - ax, by - ay);
+          if (len <= 0) continue;
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(Math.atan2(by - ay, bx - ax));
+          // wooden ballast bed
+          ctx.fillStyle = 'rgba(30, 26, 36, 0.72)';
+          ctx.fillRect(-4, -15, len + 8, 30);
+          // cross ties
+          ctx.fillStyle = 'rgba(104, 78, 58, 0.72)';
+          for (let tt = 0; tt < len; tt += 18) ctx.fillRect(tt - 2, -13, 5, 26);
+          // twin steel rails
+          ctx.fillStyle = 'rgba(196, 212, 226, 0.58)';
+          ctx.fillRect(-4, -10, len + 8, 2.5);
+          ctx.fillRect(-4, 7.5, len + 8, 2.5);
+          // amber hazard chevrons
+          ctx.fillStyle = 'rgba(240, 181, 65, 0.34)';
+          for (let tt = 16; tt < len - 16; tt += 74) {
+            ctx.beginPath();
+            ctx.moveTo(tt, -8);
+            ctx.lineTo(tt + 9, 0);
+            ctx.lineTo(tt, 8);
+            ctx.lineTo(tt + 4, 8);
+            ctx.lineTo(tt + 13, 0);
+            ctx.lineTo(tt + 4, -8);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        ctx.fillStyle = 'rgba(255, 205, 130, 0.28)';
+        ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('COASTER TRACK', 22 * T, 6 * T - 10);
+        ctx.restore();
+      }
+    }
+
     // 5. Props (represented as painted top-down objects)
     for (const p of map.props) this.drawProp(ctx, p, rng);
 
@@ -1551,6 +1771,9 @@ export class Renderer {
       } else if (theme.style === 'cargo') {
         ctx.fillStyle = rng() < 0.5 ? 'rgba(175, 210, 230, 0.1)' : 'rgba(160, 100, 55, 0.12)';
         ctx.fillRect(px, py, 2 + rng() * 4, 2 + rng() * 2);
+      } else if (theme.style === 'amusement') {
+        ctx.fillStyle = rng() < 0.5 ? 'rgba(226, 83, 138, 0.14)' : 'rgba(240, 181, 65, 0.14)';
+        ctx.fillRect(px, py, 3 + rng() * 3, 2 + rng() * 2);
       } else if (theme.style === 'house') {
         ctx.fillStyle = rng() < 0.5 ? 'rgba(130,95,45,0.2)' : 'rgba(180,120,50,0.14)';
         ctx.beginPath();
@@ -1789,6 +2012,57 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = '#89949b';
       ctx.fillRect(cx - 2, py + 19, 4, ph - 28);
+    } else if (type === 'carousel') {
+      // striped fairground carousel canopy with centre finial and ride cars
+      const rad = Math.min(pw, ph) * 0.42;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = 'rgba(20, 16, 26, 0.55)';
+      ctx.beginPath();
+      ctx.arc(4, 6, rad + 4, 0, Math.PI * 2);
+      ctx.fill();
+      const wedges = 12;
+      for (let i = 0; i < wedges; i++) {
+        const a0 = (i / wedges) * Math.PI * 2;
+        const a1 = ((i + 1) / wedges) * Math.PI * 2;
+        ctx.fillStyle = i % 2 === 0 ? '#c8344a' : '#f2e2bd';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, rad, a0, a1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(24, 16, 24, 0.75)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#3a3040';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f0b541';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const rx = Math.cos(a) * rad * 0.78;
+        const ry = Math.sin(a) * rad * 0.78;
+        ctx.fillStyle = i % 2 ? '#5ad2d8' : '#f0b541';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.restore();
     } else if (type === 'reception') {
       // curved reception counter with triage monitor and medical cross
       ctx.fillStyle = '#22343a';
@@ -2460,6 +2734,9 @@ export class Renderer {
     // Hospital generator brownout beacon and electrical arcs
     this.drawBrownout(ctx, game);
 
+    // Amusement park runaway coaster car and track warning bells
+    this.drawCoasterHazard(ctx, game);
+
     // Storm lightning strike bolts and impact flashes
     this.drawStormStrikes(ctx, game);
 
@@ -2726,6 +3003,19 @@ export class Renderer {
       }
     }
 
+    // Amusement park coaster warning bells and runaway car headlights
+    const coasterCfg = game.map.coaster || game.map.coasterTrack;
+    const coasterState = game.coaster || game.coasterTrack;
+    if (coasterCfg && coasterState && coasterState.state !== 'idle') {
+      const pulse = 0.35 + 0.65 * Math.abs(Math.sin(game.time * (coasterState.state === 'warn' ? 13 : 18)));
+      const pts = (coasterState.path || []).slice(0, -1);
+      for (const p of pts) cutLight(p.x, p.y, 175, pulse * 0.85);
+      if (coasterState.state === 'run' && game.coasterPoint) {
+        const pos = game.coasterPoint(coasterState.dist);
+        if (pos) cutLight(pos.x, pos.y, 210, 0.95);
+      }
+    }
+
     // Rooftop skylight warning lamps flicker around the marked fall zone
     const skylightCfg = game.map.skylight;
     const skylightState = game.skylight;
@@ -2795,6 +3085,44 @@ export class Renderer {
         ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+    const coasterGlowCfg = game.map.coaster || game.map.coasterTrack;
+    const coasterGlow = game.coaster || game.coasterTrack;
+    if (coasterGlowCfg && coasterGlow && coasterGlow.state !== 'idle') {
+      const pulseSpeed = coasterGlow.state === 'warn' ? 13 : 18;
+      const pts = (coasterGlow.path || []).slice(0, -1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p0 of pts) {
+        const pulse = 0.28 + 0.72 * Math.abs(Math.sin(game.time * pulseSpeed));
+        const p = toScreen(p0.x, p0.y);
+        if (p.x < -90 || p.x > w + 90 || p.y < -90 || p.y > h + 90) continue;
+        const rr = 46 + pulse * 48;
+        const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+        g2.addColorStop(0, `rgba(255, 190, 90, ${0.62 * pulse})`);
+        g2.addColorStop(0.45, `rgba(255, 130, 55, ${0.24 * pulse})`);
+        g2.addColorStop(1, 'rgba(255, 115, 45, 0)');
+        ctx.fillStyle = g2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (coasterGlow.state === 'run' && game.coasterPoint) {
+        const pos = game.coasterPoint(coasterGlow.dist);
+        if (pos) {
+          const p = toScreen(pos.x, pos.y);
+          const rr = 130 * z;
+          const g2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
+          g2.addColorStop(0, 'rgba(255, 225, 170, 0.32)');
+          g2.addColorStop(0.5, 'rgba(255, 185, 105, 0.12)');
+          g2.addColorStop(1, 'rgba(255, 170, 80, 0)');
+          ctx.fillStyle = g2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
     if (wet > 0 && !blackout) {
       for (const lamp of this.map.lamps) {
@@ -4471,6 +4799,138 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawCoasterHazard(ctx, game) {
+    const cfg = game.map.coaster || game.map.coasterTrack;
+    const co = game.coaster || game.coasterTrack;
+    if (!cfg || !co || !co.segments?.length) return;
+    const t = game.time;
+    const pts = co.path || [];
+    const corners = pts.slice(0, -1);
+    const view = this.view;
+    if (view && pts.length) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of pts) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      }
+      if (maxX + 90 < view.x0 || minX - 90 > view.x1 || maxY + 90 < view.y0 || minY - 90 > view.y1) return;
+    }
+    const active = co.state === 'warn' || co.state === 'run';
+    const pulseSpeed = co.state === 'warn' ? 13 : 18;
+    ctx.save();
+    if (active) {
+      const pulse = 0.3 + 0.7 * Math.abs(Math.sin(t * pulseSpeed));
+      ctx.strokeStyle = `rgba(255, 170, 80, ${0.26 + pulse * 0.4})`;
+      ctx.lineWidth = 20;
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([18, 14]);
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Warning bells on posts at each track corner
+    for (const p of corners) {
+      const pulse = active ? 0.25 + 0.75 * Math.abs(Math.sin(t * pulseSpeed)) : 0.12;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(p.x + 2, p.y + 5, 9, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2a2030';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120, 100, 130, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = active ? `rgba(255, 196, 104, ${0.35 + pulse * 0.65})` : 'rgba(150, 110, 65, 0.55)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      if (active) {
+        ctx.fillStyle = `rgba(255, 244, 210, ${pulse * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Runaway car (parked at the station while the bells warn)
+    let carPos = null;
+    if (co.state === 'run') {
+      carPos = game.coasterPoint ? game.coasterPoint(co.dist) : null;
+    } else if (co.state === 'warn' && pts.length > 1) {
+      const a = pts[0];
+      const b = pts[1];
+      carPos = { x: a.x, y: a.y, angle: Math.atan2(b.y - a.y, b.x - a.x) };
+    }
+    if (carPos) {
+      const shake = co.state === 'warn' ? Math.sin(t * 38) * 1.2 : 0;
+      ctx.save();
+      ctx.translate(carPos.x + shake, carPos.y);
+      ctx.rotate(carPos.angle);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(-3, 6, 26, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // headlight cone ahead of the car
+      ctx.fillStyle = 'rgba(255, 232, 170, 0.12)';
+      ctx.beginPath();
+      ctx.moveTo(23, -8);
+      ctx.lineTo(64, -16);
+      ctx.lineTo(64, 16);
+      ctx.lineTo(23, 8);
+      ctx.closePath();
+      ctx.fill();
+      // car body
+      ctx.fillStyle = '#c8342f';
+      this.roundRect(ctx, -23, -13, 46, 26, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#2a0f12';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#f0b541';
+      ctx.beginPath();
+      ctx.moveTo(-11, -8);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-11, 8);
+      ctx.lineTo(-4, 8);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(-4, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(14, 20, 28, 0.85)';
+      this.roundRect(ctx, -6, -9, 16, 18, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(160, 215, 240, 0.35)';
+      ctx.fillRect(-4, -7, 12, 4);
+      // headlights
+      ctx.fillStyle = co.state === 'warn' ? '#ffe9b0' : '#fff4d0';
+      ctx.beginPath();
+      ctx.arc(20, -7, 3, 0, Math.PI * 2);
+      ctx.arc(20, 7, 3, 0, Math.PI * 2);
+      ctx.fill();
+      // wheel sparks on the rails
+      ctx.fillStyle = 'rgba(255, 220, 140, 0.7)';
+      ctx.fillRect(-22, -13, 5, 3);
+      ctx.fillRect(-22, 10, 5, 3);
+      ctx.restore();
+      if (co.state === 'run') {
+        const backX = carPos.x - Math.cos(carPos.angle) * 30;
+        const backY = carPos.y - Math.sin(carPos.angle) * 30;
+        ctx.fillStyle = 'rgba(255, 232, 180, 0.55)';
+        ctx.beginPath();
+        ctx.arc(backX, backY, 4 + Math.abs(Math.sin(t * 20)) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   drawCargoHook(ctx, game) {
     const cfg = game.map.hook || game.map.cargoHook;
     const hk = game.hook || game.cargoHook;
@@ -4909,7 +5369,34 @@ export class Renderer {
       };
       const [base, accent, glyph] = colors[s.type] || colors.boards;
       ctx.globalAlpha = used ? 0.42 : 1;
-      if (game.map.theme?.style === 'hospital') {
+      if (game.map.theme?.style === 'amusement') {
+        // carnival supply crate with striped awning and gold trim
+        ctx.fillStyle = '#f0e2c4';
+        this.roundRect(ctx, -15, -13, 30, 26, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#2a1d22';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#d6485c';
+        for (let i = 0; i < 5; i++) {
+          if (i % 2 === 0) ctx.fillRect(-13 + i * 5.6, -11, 5.6, 9);
+        }
+        ctx.fillStyle = '#f0b541';
+        ctx.fillRect(-15, -2, 30, 5);
+        ctx.fillStyle = '#4a2c38';
+        ctx.fillRect(-15, -13, 5, 26);
+        ctx.fillRect(10, -13, 5, 26);
+        ctx.fillStyle = '#fff7e0';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 0, 8);
+        if (!used) {
+          ctx.strokeStyle = `rgba(255,205,130,${0.4 + Math.sin(t * 4 + s.x) * 0.22})`;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-18, -17, 36, 34);
+        }
+      } else if (game.map.theme?.style === 'hospital') {
         // emergency medical case: pale steel shell with teal bands and red cross
         ctx.fillStyle = '#d5e2dc';
         this.roundRect(ctx, -15, -13, 30, 26, 4);
@@ -8038,6 +8525,35 @@ export class Renderer {
       const flash = 0.24 + 0.34 * Math.abs(Math.sin(game.time * (miniBrown.state === 'warn' ? 12 : 20)));
       ctx.fillStyle = miniBrown.state === 'brownout' ? `rgba(90, 210, 220, ${flash * 0.55})` : `rgba(255, 180, 90, ${flash})`;
       ctx.fillRect(gr.x * sx, gr.y * sy, gr.w * sx, gr.h * sy);
+    }
+    // amusement park coaster hazard indicator
+    const miniCoasterCfg = game.map.coaster || game.map.coasterTrack;
+    const miniCoaster = game.coaster || game.coasterTrack;
+    if (miniCoasterCfg?.path?.length > 1 && miniCoaster && miniCoaster.state !== 'idle') {
+      const flash = 0.24 + 0.34 * Math.abs(Math.sin(game.time * (miniCoaster.state === 'warn' ? 12 : 18)));
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 170, 80, ${0.3 + flash})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      miniCoasterCfg.path.forEach(([x, y], i) => {
+        const mx = (x + 0.5) * sx;
+        const my = (y + 0.5) * sy;
+        if (i) ctx.lineTo(mx, my);
+        else ctx.moveTo(mx, my);
+      });
+      ctx.stroke();
+      ctx.restore();
+      if (miniCoaster.state === 'run' && game.coasterPoint) {
+        const pos = game.coasterPoint(miniCoaster.dist);
+        if (pos) {
+          const mx = (pos.x / TILE) * sx;
+          const my = (pos.y / TILE) * sy;
+          ctx.fillStyle = '#ffe1a6';
+          ctx.beginPath();
+          ctx.arc(mx, my, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
     // viewport box
     const viewW = (this.cssW / this.zoom / TILE) * sx;

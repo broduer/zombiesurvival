@@ -88,6 +88,10 @@ const HOOK_INTERVAL_FALLBACK = 22;
 const BROWNOUT_WARN_FALLBACK = 3.4;
 const BROWNOUT_DURATION_FALLBACK = 6.5;
 const BROWNOUT_INTERVAL_FALLBACK = 26;
+const COASTER_WARN_FALLBACK = 3.2;
+const COASTER_SPEED_FALLBACK = 430;
+const COASTER_INTERVAL_FALLBACK = 24;
+const COASTER_DAMAGE_FALLBACK = 60;
 const SKYLIGHT_WARN_FALLBACK = 3.4;
 const SKYLIGHT_COLLAPSE_FALLBACK = 1.6;
 const SKYLIGHT_INTERVAL_FALLBACK = 22;
@@ -321,6 +325,32 @@ export class Game {
         }
       : null;
     this.generatorBrownout = this.brownout;
+    const coasterDef = this.map.coaster || this.map.coasterTrack;
+    this.coaster = coasterDef
+      ? {
+          state: 'idle',
+          timer: Math.max(7, (coasterDef.interval || COASTER_INTERVAL_FALLBACK) * 0.55),
+          dist: 0,
+          runMax: 0,
+          path: (coasterDef.path || []).map(([x, y]) => ({ x: (x + 0.5) * TILE, y: (y + 0.5) * TILE })),
+          segments: [],
+          length: 0,
+          hitHumans: new Set(),
+          hitZombies: new Set(),
+        }
+      : null;
+    this.coasterTrack = this.coaster;
+    if (this.coaster) {
+      let total = 0;
+      for (let i = 0; i < this.coaster.path.length - 1; i++) {
+        const a = this.coaster.path[i];
+        const b = this.coaster.path[i + 1];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        this.coaster.segments.push({ a, b, len, start: total });
+        total += len;
+      }
+      this.coaster.length = total;
+    }
     const skylightDef = this.map.skylight;
     this.skylight = skylightDef && Array.isArray(skylightDef.zones) && skylightDef.zones.length
       ? {
@@ -2021,6 +2051,9 @@ export class Game {
 
     // Map hazard: hospital generator brownouts
     this.updateBrownout(dt);
+
+    // Map hazard: runaway coaster car on the marked amusement park track
+    this.updateCoaster(dt);
 
     // Turrets
     this.updateTurrets(dt);
@@ -6574,6 +6607,94 @@ export class Game {
     }
   }
 
+  coasterPoint(distance) {
+    const co = this.coaster;
+    if (!co || !co.segments.length) return null;
+    const d = clamp(distance, 0, co.length);
+    let seg = co.segments[co.segments.length - 1];
+    for (const s of co.segments) {
+      if (d <= s.start + s.len) {
+        seg = s;
+        break;
+      }
+    }
+    const k = seg.len > 0 ? clamp((d - seg.start) / seg.len, 0, 1) : 0;
+    return {
+      x: seg.a.x + (seg.b.x - seg.a.x) * k,
+      y: seg.a.y + (seg.b.y - seg.a.y) * k,
+      angle: Math.atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x),
+    };
+  }
+
+  updateCoaster(dt) {
+    const cfg = this.map.coaster || this.map.coasterTrack;
+    const co = this.coaster;
+    if (!cfg || !co || !co.segments.length) return;
+    const warnTime = cfg.warn || COASTER_WARN_FALLBACK;
+    const speed = cfg.speed || COASTER_SPEED_FALLBACK;
+    const interval = cfg.interval || COASTER_INTERVAL_FALLBACK;
+    co.timer -= dt;
+    if (co.state === 'idle') {
+      if (co.timer <= 0) {
+        co.state = 'warn';
+        co.timer = warnTime;
+        co.dist = 0;
+        this.hooks.banner?.('COASTER CAR RUNAWAY', 'Warning bells ringing — clear the marked coaster track', 'boss');
+        this.hooks.notify?.('Coaster warning bells — get off the marked track!', 'red');
+        this.audio.coasterBell?.();
+      }
+      return;
+    }
+    if (co.state === 'warn') {
+      if (co.timer <= 0) {
+        co.state = 'run';
+        co.runMax = Math.max(1.2, co.length / speed);
+        co.timer = co.runMax;
+        co.dist = 0;
+        co.hitHumans.clear();
+        co.hitZombies.clear();
+        this.audio.coasterRun?.();
+        this.shake = Math.min(18, this.shake + 3);
+        this.hooks.notify?.('Coaster car loose — stay off the marked track!', 'red');
+      }
+      return;
+    }
+    if (co.state === 'run') {
+      const k = clamp(1 - co.timer / co.runMax, 0, 1);
+      co.dist = k * co.length;
+      const pos = this.coasterPoint(co.dist);
+      if (pos) {
+        const hitR = cfg.radius || 22;
+        this.lights.push({ x: pos.x, y: pos.y, r: 230, color: '#ffe0a8', life: 0.07, maxLife: 0.07 });
+        for (const h of this.humans) {
+          if (!h.alive || co.hitHumans.has(h)) continue;
+          if (dist(h.x, h.y, pos.x, pos.y) > hitR + h.radius) continue;
+          co.hitHumans.add(h);
+          const dmg = (cfg.damage || COASTER_DAMAGE_FALLBACK) * this.humanDamageMul();
+          this.damageHuman(h, dmg, 'coaster', { angle: pos.angle, knock: 240 });
+          if (h.isPlayer) {
+            this.hurtFlash = Math.max(this.hurtFlash, 0.9);
+            this.shake = Math.min(22, this.shake + 9);
+            this.addFloating(h.x, h.y - 26, 'COASTER!', '#ffb055', true);
+          }
+        }
+        for (const z of this.zombies) {
+          if (z.dead || co.hitZombies.has(z)) continue;
+          if (dist(z.x, z.y, pos.x, pos.y) > hitR + z.radius) continue;
+          co.hitZombies.add(z);
+          const dmg = (cfg.damage || COASTER_DAMAGE_FALLBACK) * 1.15;
+          this.damageZombie(z, dmg, { source: 'coaster', knock: 280, angle: pos.angle, showNumber: false, owner: null });
+          this.spawnBlood(z.x, z.y, 5, 0);
+        }
+      }
+      if (co.timer <= 0) {
+        co.state = 'idle';
+        co.timer = Math.max(5, interval - warnTime - co.runMax);
+        co.dist = 0;
+      }
+    }
+  }
+
   updateSkylight(dt) {
     const cfg = this.map.skylight;
     const sk = this.skylight;
@@ -7155,6 +7276,15 @@ export class Game {
       const brownCfg = this.map.brownout || this.map.generatorBrownout;
       this.brownout.state = 'idle';
       this.brownout.timer = brownCfg?.interval || BROWNOUT_INTERVAL_FALLBACK;
+    }
+    if (this.coaster) {
+      const coasterCfg = this.map.coaster || this.map.coasterTrack;
+      this.coaster.state = 'idle';
+      this.coaster.timer = coasterCfg?.interval || COASTER_INTERVAL_FALLBACK;
+      this.coaster.dist = 0;
+      this.coaster.runMax = 0;
+      this.coaster.hitHumans.clear();
+      this.coaster.hitZombies.clear();
     }
     if (this.skylight) {
       this.skylight.state = 'idle';
