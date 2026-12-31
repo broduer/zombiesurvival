@@ -20,6 +20,12 @@ const RANGE_BLIZZARD_INTERVAL_MIN = 9;
 const RANGE_BLIZZARD_INTERVAL_MAX = 13;
 const RANGE_BLIZZARD_WARN_TIME = 2.5;
 const RANGE_BLIZZARD_GUST_TIME = 5.5;
+const RANGE_DUSTWALL_FIRST_MIN = 2.5;
+const RANGE_DUSTWALL_FIRST_MAX = 4.5;
+const RANGE_DUSTWALL_INTERVAL_MIN = 9;
+const RANGE_DUSTWALL_INTERVAL_MAX = 13;
+const RANGE_DUSTWALL_WARN_TIME = 2.5;
+const RANGE_DUSTWALL_TIME = 5.5;
 const RANGE_WEATHER_TRANSITION_TIME = 1;
 const TARGET_PATROL_MIN_X = TARGET_START.x - 100;
 const TARGET_PATROL_MAX_X = TARGET_START.x + 100;
@@ -139,6 +145,7 @@ export class TrainingRange {
       lightningFlash: 0,
       lightningBolt: null,
       blizzard: null,
+      dustWall: null,
       weatherTransition: null,
     };
 
@@ -171,6 +178,7 @@ export class TrainingRange {
     this.lightningFlash = 0;
     this.lightningBolt = null;
     this.blizzard = null;
+    this.dustWall = null;
     this.weatherTransition = null;
 
     this.keys = new Set();
@@ -438,6 +446,7 @@ export class TrainingRange {
       this.weatherTransition = this._createWeatherTransition();
     }
     this._resetRangeBlizzard();
+    this._resetRangeDustWall();
     this.audio?.setWeather?.(next);
     this._syncWeatherDrawState();
   }
@@ -526,6 +535,72 @@ export class TrainingRange {
     }
   }
 
+  _resetRangeDustWall() {
+    if (this.weatherId === 'sandstorm' && this.weather?.sand) {
+      this.dustWall = {
+        state: 'idle',
+        timer: rand(RANGE_DUSTWALL_FIRST_MIN, RANGE_DUSTWALL_FIRST_MAX),
+        warnMax: RANGE_DUSTWALL_WARN_TIME,
+        wallMax: RANGE_DUSTWALL_TIME,
+        intensity: 0,
+        visualTime: 0,
+        seed: rand(0, 100),
+        dir: Math.random() < 0.5 ? -1 : 1,
+      };
+    } else {
+      this.dustWall = null;
+    }
+    this._syncWeatherDrawState();
+  }
+
+  _updateRangeDustWall(dt) {
+    if (!this.dustWall) {
+      if (this.weatherId === 'sandstorm' && this.weather?.sand) this._resetRangeDustWall();
+      else return;
+    }
+    const w = this.dustWall;
+    if (!w) return;
+    if (this.weatherId !== 'sandstorm' || !this.weather?.sand) {
+      this.dustWall = null;
+      return;
+    }
+    w.visualTime = (w.visualTime || 0) + dt;
+    const warnTime = w.warnMax || RANGE_DUSTWALL_WARN_TIME;
+    const wallTime = w.wallMax || RANGE_DUSTWALL_TIME;
+    w.timer -= dt;
+    if (w.state === 'idle') {
+      w.intensity = 0;
+      if (w.timer <= 0) {
+        w.state = 'warn';
+        w.timer = warnTime;
+      }
+      return;
+    }
+    if (w.state === 'warn') {
+      if (w.timer <= 0) {
+        w.state = 'active';
+        w.timer = wallTime;
+        w.intensity = 0.6;
+        w.seed = rand(0, 100);
+        w.dir = Math.random() < 0.5 ? -1 : 1;
+      }
+      return;
+    }
+    if (w.state === 'active') {
+      const elapsed = wallTime - Math.max(0, w.timer);
+      const rampIn = clamp((elapsed + 0.35) / 0.6, 0, 1);
+      const rampOut = clamp(Math.max(0, w.timer) / 1.15, 0, 1);
+      w.intensity = Math.min(rampIn, rampOut);
+      if (w.timer <= 0) {
+        w.state = 'idle';
+        w.intensity = 0;
+        w.timer = rand(RANGE_DUSTWALL_INTERVAL_MIN, RANGE_DUSTWALL_INTERVAL_MAX);
+        w.seed = rand(0, 100);
+        w.dir = Math.random() < 0.5 ? -1 : 1;
+      }
+    }
+  }
+
   updateWeatherTransition(dt) {
     const tr = this.weatherTransition;
     if (!tr) return null;
@@ -555,6 +630,7 @@ export class TrainingRange {
       }
     }
     this._updateRangeBlizzard(dt);
+    this._updateRangeDustWall(dt);
     this._syncWeatherDrawState();
   }
 
@@ -565,6 +641,7 @@ export class TrainingRange {
     g.lightningFlash = this.lightningFlash;
     g.lightningBolt = this.lightningBolt;
     g.blizzard = this.blizzard;
+    g.dustWall = this.dustWall;
     g.weatherTransition = this.weatherTransition;
     g.phase = 'wave';
     g.roundOver = false;
@@ -574,6 +651,12 @@ export class TrainingRange {
     const b = this.blizzard;
     if (this.weatherId !== 'snow' || !b) return null;
     return { state: b.state, timer: Math.max(0, b.timer || 0), intensity: b.intensity || 0 };
+  }
+
+  dustWallSnapshot() {
+    const w = this.dustWall;
+    if (this.weatherId !== 'sandstorm' || !w) return null;
+    return { state: w.state, timer: Math.max(0, w.timer || 0), intensity: w.intensity || 0 };
   }
 
   _applyLoadout() {
@@ -1061,6 +1144,7 @@ export class TrainingRange {
       reloading: this.reloading,
       weather: this.weatherId,
       blizzard: this.blizzardSnapshot(),
+      dustWall: this.dustWallSnapshot(),
       drill: this._drillSnapshot(),
       shotLog: this.shotLog.map((e) => ({ ...e })),
       heatmapEnabled: this.heatmapEnabled,
@@ -2214,7 +2298,8 @@ export class TrainingRange {
     const lampMul = weather.lampMul ?? 1;
     const flash = clamp(this.lightningFlash || 0, 0, 1);
     const gust = this.drawTools.blizzardIntensity(this.drawGame);
-    let alpha = clamp(0.18 + (darkMul - 1) * 0.7 + fog * 0.42 + gust * 0.22, 0.12, 0.78);
+    const dustWall = this.drawTools.dustWallIntensity(this.drawGame);
+    let alpha = clamp(0.18 + (darkMul - 1) * 0.7 + fog * 0.42 + gust * 0.22 + dustWall * 0.32, 0.12, 0.9);
     if (flash > 0) alpha *= 1 - 0.85 * flash;
     const p = this._toScreen(this.human.x, this.human.y);
     const lightR = Math.max(64, 320 * this.scale * lampMul * (1 - gust * 0.38));

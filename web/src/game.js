@@ -134,6 +134,12 @@ const BLIZZARD_INTERVAL_MIN = 24;
 const BLIZZARD_INTERVAL_MAX = 38;
 const BLIZZARD_WARN_TIME = 4.2;
 const BLIZZARD_GUST_TIME = 5.5;
+const SANDSTORM_FIRST_DELAY_MIN = 8;
+const SANDSTORM_FIRST_DELAY_MAX = 14;
+const SANDSTORM_INTERVAL_MIN = 24;
+const SANDSTORM_INTERVAL_MAX = 38;
+const SANDSTORM_WARN_TIME = 4.2;
+const SANDSTORM_WALL_TIME = 5.5;
 const WEATHER_FRONT_TRANSITION_TIME = 1.0;
 const COMBO_WINDOW = 3.5;
 const COMBO_MAX_TIER = 5;
@@ -383,6 +389,8 @@ export class Game {
     this.stormStrikeCount = 0;
     this.blizzard = null;
     this.resetBlizzard(true);
+    this.dustWall = null;
+    this.resetDustWall(true);
     this.audio.setWeather?.(this.weatherId);
     this.hudAccum = 0;
     this.paused = false;
@@ -1592,6 +1600,7 @@ export class Game {
       }
     }
     this.updateBlizzard(dt);
+    this.updateDustWall(dt);
   }
 
   updateWeatherTransition(dt) {
@@ -1679,6 +1688,85 @@ export class Game {
         b.timer = rand(BLIZZARD_INTERVAL_MIN, BLIZZARD_INTERVAL_MAX);
         b.seed = rand(0, 100);
         b.dir = Math.random() < 0.5 ? -1 : 1;
+        this.hooks.updateHud?.(this);
+      }
+    }
+  }
+
+  resetDustWall(first = false) {
+    if (this.weatherId === 'sandstorm' && this.weather?.sand) {
+      this.dustWall = {
+        state: 'idle',
+        timer: first ? rand(SANDSTORM_FIRST_DELAY_MIN, SANDSTORM_FIRST_DELAY_MAX) : rand(SANDSTORM_INTERVAL_MIN, SANDSTORM_INTERVAL_MAX),
+        warnMax: SANDSTORM_WARN_TIME,
+        wallMax: SANDSTORM_WALL_TIME,
+        intensity: 0,
+        visualTime: 0,
+        seed: rand(0, 100),
+        dir: Math.random() < 0.5 ? -1 : 1,
+      };
+    } else {
+      this.dustWall = null;
+    }
+  }
+
+  updateDustWall(dt) {
+    if (!this.dustWall) {
+      if (this.weatherId === 'sandstorm' && this.weather?.sand) this.resetDustWall(true);
+      else return;
+    }
+    const w = this.dustWall;
+    if (!w) return;
+    if (this.weatherId !== 'sandstorm' || !this.weather?.sand) {
+      this.dustWall = null;
+      return;
+    }
+    if (this.roundOver) {
+      w.intensity = 0;
+      return;
+    }
+    // Dust walls pause during intermissions, matching blizzard gusts.
+    if (this.phase === 'intermission') return;
+    w.visualTime = (w.visualTime || 0) + dt;
+    const warnTime = w.warnMax || SANDSTORM_WARN_TIME;
+    const wallTime = w.wallMax || SANDSTORM_WALL_TIME;
+    w.timer -= dt;
+    if (w.state === 'idle') {
+      w.intensity = 0;
+      if (w.timer <= 0) {
+        w.state = 'warn';
+        w.timer = warnTime;
+        w.warnMax = warnTime;
+        this.hooks.banner?.('DUST WALL BUILDING', 'An ochre dust wall is rolling in — visibility will drop', 'wave');
+        this.hooks.notify?.('Sandstorm dust wall incoming — brace for heavy ochre visibility!', 'teal');
+        this.hooks.updateHud?.(this);
+      }
+      return;
+    }
+    if (w.state === 'warn') {
+      if (w.timer <= 0) {
+        w.state = 'active';
+        w.timer = wallTime;
+        w.wallMax = wallTime;
+        w.intensity = 0.6;
+        w.seed = rand(0, 100);
+        w.dir = Math.random() < 0.5 ? -1 : 1;
+        this.hooks.notify?.('Dust wall sweeping across — grit cuts visibility!', 'teal');
+        this.hooks.updateHud?.(this);
+      }
+      return;
+    }
+    if (w.state === 'active') {
+      const elapsed = wallTime - Math.max(0, w.timer);
+      const rampIn = clamp((elapsed + 0.35) / 0.6, 0, 1);
+      const rampOut = clamp(Math.max(0, w.timer) / 1.15, 0, 1);
+      w.intensity = Math.min(rampIn, rampOut);
+      if (w.timer <= 0) {
+        w.state = 'idle';
+        w.intensity = 0;
+        w.timer = rand(SANDSTORM_INTERVAL_MIN, SANDSTORM_INTERVAL_MAX);
+        w.seed = rand(0, 100);
+        w.dir = Math.random() < 0.5 ? -1 : 1;
         this.hooks.updateHud?.(this);
       }
     }
@@ -2296,7 +2384,7 @@ export class Game {
     if (!this.endless || this.roundOver) return false;
     const forecast = this.endlessWeatherForecast(waveNum);
     if (!forecast || forecast.wavesRemaining !== 1) return false;
-    if (!['storm', 'snow', 'bloodmoon'].includes(forecast.id)) return false;
+    if (!['storm', 'snow', 'bloodmoon', 'sandstorm'].includes(forecast.id)) return false;
     const key = `${waveNum}:${forecast.id}`;
     if (this._endlessWeatherWarnKey === key) return false;
     this._endlessWeatherWarnKey = key;
@@ -2304,6 +2392,7 @@ export class Game {
       storm: 'Storm front in 1 wave — lightning strikes incoming!',
       snow: 'Snow front in 1 wave — blizzard gusts incoming!',
       bloodmoon: 'Blood Moon front in 1 wave — the horde will frenzy!',
+      sandstorm: 'Sandstorm front in 1 wave — dust walls incoming!',
     };
     this.hooks.notify?.(messages[forecast.id], 'teal');
     return true;
@@ -2332,6 +2421,7 @@ export class Game {
     this.lightningBolt = null;
     this.resetStormStrikes();
     this.resetBlizzard(true);
+    this.resetDustWall(true);
     const def = this.weather;
     this.hooks.banner?.(`WEATHER FRONT: ${def.name.toUpperCase()}`, `${def.desc} — ${def.effectDesc}`, 'wave');
     this.hooks.notify?.(`Weather front: ${def.name} — ${def.effectDesc}`, 'teal');

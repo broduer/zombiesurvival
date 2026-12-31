@@ -183,6 +183,7 @@ const WEATHER_ICON_NAMES = {
   storm: 'weather-storm',
   snow: 'snowflake',
   bloodmoon: 'weather-bloodmoon',
+  sandstorm: 'weather-sandstorm',
 };
 const TRAINING_ROLE_ICONS = {
   assault: 'pistol',
@@ -285,6 +286,8 @@ function iconSvg(name) {
       return base + '<path d="M13.5 2L5 13.5h5L9 22l9-12h-5.2z"/>';
     case 'weather-bloodmoon':
       return base + '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm3.2 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8.8 12a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zm5.7 2.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>';
+    case 'weather-sandstorm':
+      return base + '<path d="M3 8h11a3 2.6 0 1 0-2.8-3.2M3 12h15a2.8 2.4 0 1 1-2.6 3M3 16h9a2.2 1.9 0 1 0-2.1 2.4"/><circle cx="18" cy="17" r=".9"/><circle cx="14" cy="20" r=".7"/><circle cx="8" cy="20" r=".7"/>';
     case 'heart':
       return base + '<path d="M12 21s-7-4.6-9.2-8.8C1 8.7 3 5 6.6 5c2 0 3.4 1 4.4 2.4l1 1.4 1-1.4C14 6 15.4 5 17.4 5 21 5 23 8.7 21.2 12.2 19 16.4 12 21 12 21z"/></svg>';
     case 'target':
@@ -373,6 +376,7 @@ const GUIDE_WEATHER_TIPS = {
   storm: 'Lightning flashes briefly reveal the map; use them to read the horde and stay clear of strike warnings.',
   snow: 'Zombies move 10% slower in Snow; when a blizzard gust is announced, expect visibility to drop for a few seconds.',
   bloodmoon: 'Zombies move 10% faster under the Blood Moon — keep room to back off and protect your barricades.',
+  sandstorm: 'When a dust wall warning sounds, expect ochre grit to heavily cut visibility for a few seconds; hold a tight position and wait for it to pass.',
 };
 
 function guideZombieSpecial(def) {
@@ -477,6 +481,8 @@ function codexIconSvg(category, id, def = null) {
         return base + '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5L4.2 16.5"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5M4.5 9.5l3 .5-.5-3M19.5 14.5l-3-.5.5 3M19.5 9.5l-3 .5.5-3M4.5 14.5l3-.5-.5 3"/>';
       case 'bloodmoon':
         return base + '<circle cx="12" cy="12" r="8.5"/><circle cx="9.5" cy="10" r="1"/><circle cx="14" cy="14" r="1.4"/><path d="M7 16.5c1.5-1.2 3-1.8 4.5-1.8"/>';
+      case 'sandstorm':
+        return base + '<path d="M3 8h11a3 2.6 0 1 0-2.8-3.2M3 12h15a2.8 2.4 0 1 1-2.6 3M3 16h9a2.2 1.9 0 1 0-2.1 2.4"/><circle cx="18" cy="17" r=".9"/><circle cx="14" cy="20" r=".7"/><circle cx="8" cy="20" r=".7"/>';
       default:
         return base + '<path d="M7 14h10a4 4 0 0 0 .6-8A5.5 5.5 0 0 0 7 7.4 3.6 3.6 0 0 0 7 14z"/>';
     }
@@ -2071,12 +2077,14 @@ export class UI {
     this._weatherSig = null;
     this._milestoneSig = null;
     this._blizzardSig = null;
+    this._dustwallSig = null;
     this._airdropSig = null;
     this._extractionSig = null;
     this._bleedSig = null;
     this._hpState = null;
     $id('hud-airdrop').classList.add('hidden');
     $id('hud-blizzard').classList.add('hidden');
+    if ($id('hud-dustwall')) $id('hud-dustwall').classList.add('hidden');
     if ($id('hud-weather-next')) {
       $id('hud-weather-next').className = 'hud-weather-next hidden';
       $id('hud-weather-next').innerHTML = '';
@@ -2146,6 +2154,7 @@ export class UI {
     $id('p2-panel').classList.add('hidden');
     $id('hud-airdrop').classList.add('hidden');
     $id('hud-blizzard').classList.add('hidden');
+    if ($id('hud-dustwall')) $id('hud-dustwall').classList.add('hidden');
     $id('tbtn-trap').classList.add('hidden');
     $id('tbtn2-trap').classList.add('hidden');
     $id('tbtn-molotov').classList.add('hidden');
@@ -2280,6 +2289,7 @@ export class UI {
     this.updateWeatherHud(game);
     this.updateMilestoneHud(game);
     this.updateBlizzardHud(game);
+    this.updateDustWallHud(game);
     this.updateAirdropHud(game);
     this.updateExtractionHud(game);
     if (game.mode === 'zombie') {
@@ -2897,6 +2907,38 @@ export class UI {
     el.classList.remove('hidden');
     el.dataset.state = state;
     el.innerHTML = `<span class="hud-blizzard-chip blizzard-${state}" title="${esc(`Blizzard gust — ${label}`)}"><span class="hb-tag">Blizzard</span> ${esc(label)}</span>`;
+  }
+
+  updateDustWallHud(game) {
+    const el = $id('hud-dustwall');
+    if (!el) return;
+    const w = game.dustWall;
+    const active = game.weatherId === 'sandstorm' && !!game.weather?.sand && !!w && !game.roundOver;
+    if (!active) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      if (el.innerHTML) el.innerHTML = '';
+      this._dustwallSig = null;
+      return;
+    }
+    let state = w.state;
+    let label = '';
+    const remaining = Math.max(0, w.timer || 0);
+    if (game.phase === 'intermission') {
+      state = 'paused';
+      label = `Dust wall paused · ${Math.ceil(remaining)}s`;
+    } else if (w.state === 'warn') {
+      label = `Dust wall in ${remaining.toFixed(1)}s`;
+    } else if (w.state === 'active') {
+      label = `Whiteout ${remaining.toFixed(1)}s`;
+    } else {
+      label = `Next dust wall ${Math.ceil(remaining)}s`;
+    }
+    const sig = `${state}|${label}`;
+    if (this._dustwallSig === sig) return;
+    this._dustwallSig = sig;
+    el.classList.remove('hidden');
+    el.dataset.state = state;
+    el.innerHTML = `<span class="hud-blizzard-chip dustwall-${state}" title="${esc(`Sandstorm dust wall — ${label}`)}"><span class="hb-tag">Dust wall</span> ${esc(label)}</span>`;
   }
 
   updateAirdropHud(game) {
@@ -8364,7 +8406,7 @@ export class UI {
     this.updateTrainingDrillHistory(def);
   }
 
-  updateTrainingWeatherHud(weatherId, blizzard = null, affixId = 'none', resilience = null) {
+  updateTrainingWeatherHud(weatherId, blizzard = null, affixId = 'none', resilience = null, dustWall = null) {
     const el = $id('training-weather-hud');
     if (!el) return;
     const id = WEATHERS[weatherId] ? weatherId : 'clear';
@@ -8372,13 +8414,16 @@ export class UI {
     const b = id === 'snow' && blizzard ? blizzard : null;
     const state = b ? b.state || 'idle' : '';
     const remaining = b ? Math.max(0, Number(b.timer) || 0) : 0;
+    const dw = id === 'sandstorm' && dustWall ? dustWall : null;
+    const dwState = dw ? dw.state || 'idle' : '';
+    const dwRemaining = dw ? Math.max(0, Number(dw.timer) || 0) : 0;
     const affix = ELITE_AFFIXES[affixId] || null;
     const affixKey = affix ? affix.id : '';
     const resDef = resilience && TARGET_RESILIENCE[resilience.id] ? TARGET_RESILIENCE[resilience.id] : null;
     const resHp = resDef ? Math.max(0, Math.ceil(Number(resilience.hp) || 0)) : 0;
     const resHpMax = resDef ? Math.max(1, Math.round(Number(resilience.hpMax) || 0)) : 0;
     const resKey = resDef ? `${resDef.id}|${resHp}|${resHpMax}` : '';
-    const sig = `${id}|${b ? `${state}|${Math.round(remaining * 10)}` : ''}|${affixKey}|${resKey}`;
+    const sig = `${id}|${b ? `${state}|${Math.round(remaining * 10)}` : ''}|${dw ? `${dwState}|${Math.round(dwRemaining * 10)}` : ''}|${affixKey}|${resKey}`;
     if (this._trainingWeatherSig === sig) return;
     this._trainingWeatherSig = sig;
     const effect = id === 'clear' ? '' : `<span class="hw-effect"> · ${esc(def.effect)}</span>`;
@@ -8389,13 +8434,20 @@ export class UI {
       else if (state === 'active') label = `Gusting ${remaining.toFixed(1)}s`;
       blizzardHtml = `<span class="hud-blizzard-chip blizzard-${esc(state)}" title="${esc(`Blizzard gust — ${label}`)}"><span class="hb-tag">Blizzard</span> ${esc(label)}</span>`;
     }
+    let dustWallHtml = '';
+    if (dw) {
+      let label = `Next dust wall ${Math.ceil(dwRemaining)}s`;
+      if (dwState === 'warn') label = `Dust wall in ${dwRemaining.toFixed(1)}s`;
+      else if (dwState === 'active') label = `Whiteout ${dwRemaining.toFixed(1)}s`;
+      dustWallHtml = `<span class="hud-blizzard-chip dustwall-${esc(dwState)}" title="${esc(`Sandstorm dust wall — ${label}`)}"><span class="hb-tag">Dust wall</span> ${esc(label)}</span>`;
+    }
     const affixHtml = affix
       ? `<span class="hud-affix-chip affix-${esc(affix.id)}" title="${esc(affix.desc)}"><span class="ha-tag">Affix</span> ${esc(affix.name)}</span>`
       : '';
     const resilienceHtml = resDef
       ? `<span class="hud-resilience-chip resilience-${esc(resDef.id)}" title="${esc(`${resDef.name} target resilience — ${resDef.desc}`)}"><span class="hr-tag">Resilience</span> ${esc(resDef.name)} · HP ${resHp}/${resHpMax}</span>`
       : '';
-    el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${effect}</span>${affixHtml}${resilienceHtml}${blizzardHtml}`;
+    el.innerHTML = `<span class="hud-weather-chip weather-${id}" title="${esc(`${def.desc} ${def.effectDesc}`)}"><span class="hw-tag">Weather</span> ${esc(def.name)}${effect}</span>${affixHtml}${resilienceHtml}${blizzardHtml}${dustWallHtml}`;
   }
 
   renderTraining() {
@@ -8481,7 +8533,13 @@ export class UI {
             hpMax: liveTarget ? liveTarget.hpMax : hudScaledHp,
           }
         : null;
-    this.updateTrainingWeatherHud(state.weatherId, this.training?.blizzardSnapshot?.() || null, hudAffix, hudResilience);
+    this.updateTrainingWeatherHud(
+      state.weatherId,
+      this.training?.blizzardSnapshot?.() || null,
+      hudAffix,
+      hudResilience,
+      this.training?.dustWallSnapshot?.() || null
+    );
     this.renderTrainingDpsSparkline(this.trainingStatsCache?.dpsSamples || []);
     this.renderTrainingDamageBreakdown(this.trainingStatsCache?.damageBreakdown || null);
     this.renderTrainingShotLog(this.trainingStatsCache?.shotLog || []);
@@ -8513,7 +8571,7 @@ export class UI {
           hp: Math.max(0, Number(s.targetHp) || 0),
           hpMax: Math.max(1, Number(s.targetHpMax) || 0),
         };
-    this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null, statsAffix, statsResilience);
+    this.updateTrainingWeatherHud(s.weather || this.trainingState.weatherId, s.blizzard || null, statsAffix, statsResilience, s.dustWall || null);
     this.renderTrainingDpsSparkline(s.dpsSamples || []);
     this.renderTrainingDamageBreakdown(s.damageBreakdown || null);
     this.renderTrainingShotLog(s.shotLog || []);

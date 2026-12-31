@@ -1259,7 +1259,7 @@ export const MEDALS = {
   predator: { name: 'Predator', desc: 'Personally infected all three survivors in a single run.' },
   relentless: { name: 'Relentless', desc: 'Won as the horde without your zombie being destroyed.' },
   outlast: { name: 'Outlast', desc: 'Survived ten or more waves in Endless Horde.' },
-  all_fronts: { name: 'All Fronts', desc: 'Encountered all seven weather fronts in a single Endless Horde run.' },
+  all_fronts: { name: 'All Fronts', desc: 'Encountered all eight weather fronts in a single Endless Horde run.' },
   service_denied: { name: 'Service Denied', desc: 'Won on Subway Station without entering the central service room.' },
   night_line: { name: 'Night Line', desc: 'Reached wave 10 of Endless Horde on Subway Station without entering the central service room.' },
   glass_ceiling: { name: 'Glass Ceiling', desc: 'Won a Survivor run on Rooftop Mall without any survivor taking skylight glass damage.' },
@@ -1956,9 +1956,28 @@ export const WEATHERS = {
     zombieSpeedMul: 1.1,
     bloodMoon: 1,
   },
+  sandstorm: {
+    id: 'sandstorm',
+    name: 'Sandstorm',
+    desc: 'Dry ochre wind drives stinging grit across the map. Periodic dust walls sweep through and heavily cut visibility.',
+    effect: 'Dust walls',
+    effectDesc: 'Sandstorm dust tints the air ochre — periodic warned dust walls sweep across the map and heavily cut visibility for a few seconds.',
+    darknessMul: 1.04,
+    fogDensity: 0.25,
+    lampMul: 1,
+    rain: 0,
+    ash: 0,
+    wet: 0,
+    snow: 0,
+    frost: 0,
+    lightning: 0,
+    reloadMul: 1,
+    maskedFootsteps: 0,
+    sand: 1,
+  },
 };
 
-export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm', 'snow', 'bloodmoon'];
+export const WEATHER_ORDER = ['clear', 'rain', 'fog', 'ash', 'storm', 'snow', 'bloodmoon', 'sandstorm'];
 
 // ---------- Career milestone goals ----------
 export const MILESTONE_CATEGORIES = [

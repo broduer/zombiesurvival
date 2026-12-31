@@ -2778,6 +2778,8 @@ export class Renderer {
     if (lightning > 0) alpha *= 1 - 0.86 * lightning;
     const gust = this.blizzardIntensity(game);
     if (gust > 0) alpha = clamp(alpha + gust * 0.07, 0.12, 0.96);
+    const dustWall = this.dustWallIntensity(game);
+    if (dustWall > 0) alpha = clamp(alpha + dustWall * 0.16, 0.12, 0.96);
     if (theme.flicker) {
       alpha *= 0.94 + 0.06 * (0.5 + 0.5 * Math.sin(game.time * 6.3 + Math.sin(game.time * 1.7) * 2));
     }
@@ -3548,15 +3550,21 @@ export class Renderer {
     const snow = Math.max(0, weather.snow || 0);
     const frost = clamp(weather.frost || 0, 0, 1);
     const bloodMoon = clamp(weather.bloodMoon || 0, 0, 1);
+    const sand = clamp(weather.sand || 0, 0, 1);
     const flash = clamp(game.lightningFlash || 0, 0, 1);
     const gust = this.blizzardIntensity(game);
     const blizzard = game.blizzard || null;
     const bTime = blizzard && blizzard.visualTime != null ? blizzard.visualTime : t;
     const bDir = blizzard && blizzard.dir ? blizzard.dir : 1;
     const bSeed = blizzard && blizzard.seed != null ? blizzard.seed : 0;
+    const dustWall = this.dustWallIntensity(game);
+    const wallState = game.dustWall || null;
+    const dTime = wallState && wallState.visualTime != null ? wallState.visualTime : t;
+    const dDir = wallState && wallState.dir ? wallState.dir : 1;
+    const dSeed = wallState && wallState.seed != null ? wallState.seed : 0;
     const trRaw = game.weatherTransition;
     const transition = trRaw && (trRaw.time == null || Number(trRaw.time) > 0) ? trRaw : null;
-    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !bloodMoon && !gust && !(kind === 'storm' && flash > 0) && !transition) return;
+    if (!fogDensity && !ash && !rain && !wet && !snow && !frost && !bloodMoon && !sand && !dustWall && !gust && !(kind === 'storm' && flash > 0) && !transition) return;
     ctx.save();
 
     // Blood moon: crimson sky wash and drifting red embers
@@ -3721,6 +3729,115 @@ export class Renderer {
       edge.addColorStop(1, `rgba(185, 220, 250, ${0.1 * frost})`);
       ctx.fillStyle = edge;
       ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    // Sandstorm: dusty ochre tint and wind-blown grit
+    if (sand > 0) {
+      const tint = ctx.createLinearGradient(0, 0, w, h);
+      tint.addColorStop(0, `rgba(208, 158, 82, ${0.12 * sand})`);
+      tint.addColorStop(0.45, `rgba(176, 122, 58, ${0.08 * sand})`);
+      tint.addColorStop(1, `rgba(92, 58, 24, ${0.16 * sand})`);
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, w, h);
+      const edge = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.24, w / 2, h / 2, Math.max(w, h) * 0.74);
+      edge.addColorStop(0, 'rgba(190, 135, 66, 0)');
+      edge.addColorStop(1, `rgba(140, 92, 38, ${0.16 * sand})`);
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, w, h);
+      // low drifting dust haze bands
+      for (let i = 0; i < 4; i++) {
+        const cy = ((i + 0.5) / 4) * h + Math.sin(t * 0.21 + i * 1.7) * 30;
+        const drift = ((t * (26 + i * 9) + i * 190) % (w + 320)) - 160;
+        const g = ctx.createLinearGradient(drift, cy - 70, drift + 320, cy + 70);
+        g.addColorStop(0, 'rgba(206, 156, 84, 0)');
+        g.addColorStop(0.5, `rgba(206, 156, 84, ${0.035 + sand * 0.05})`);
+        g.addColorStop(1, 'rgba(206, 156, 84, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(drift, cy - 70, 320, 140);
+      }
+      // wind-blown grit particles and streaks
+      const count = Math.round(90 * sand);
+      for (let i = 0; i < count; i++) {
+        const speed = 150 + (i % 5) * 46;
+        const lane = ((i * 47.3 + (i % 7) * 19) % (h + 40)) - 20;
+        const wave = Math.sin(t * 1.3 + i * 0.7 + lane * 0.02) * 18;
+        const x = ((i * 79.1 + t * speed + wave) % (w + 90) + (w + 90)) % (w + 90) - 45;
+        const y = lane + Math.cos(t * 0.9 + i * 1.1) * 10;
+        if (i % 4 === 0) {
+          const len = 8 + (i % 5) * 4;
+          ctx.strokeStyle = 'rgba(232, 194, 126, 0.16)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - len, y + 2 + (i % 2));
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(244, 210, 148, 0.34)' : 'rgba(196, 150, 88, 0.26)';
+          ctx.beginPath();
+          ctx.arc(x, y, 0.8 + (i % 4) * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Sandstorm dust wall: heavy ochre curtain sweeping across and cutting visibility
+    if (sand > 0 && dustWall > 0) {
+      ctx.save();
+      const veils = ctx.createLinearGradient(dDir > 0 ? 0 : w, 0, dDir > 0 ? w : 0, h);
+      veils.addColorStop(0, `rgba(214, 165, 92, ${0.34 * dustWall})`);
+      veils.addColorStop(0.45, `rgba(188, 136, 68, ${0.52 * dustWall})`);
+      veils.addColorStop(1, `rgba(206, 156, 86, ${0.36 * dustWall})`);
+      ctx.fillStyle = veils;
+      ctx.fillRect(0, 0, w, h);
+      const whiteout = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.08, w / 2, h / 2, Math.max(w, h) * 0.72);
+      whiteout.addColorStop(0, `rgba(214, 166, 96, ${0.46 * dustWall})`);
+      whiteout.addColorStop(0.6, `rgba(196, 144, 76, ${0.34 * dustWall})`);
+      whiteout.addColorStop(1, `rgba(160, 110, 52, ${0.42 * dustWall})`);
+      ctx.fillStyle = whiteout;
+      ctx.fillRect(0, 0, w, h);
+      // sweeping dust curtains
+      for (let i = 0; i < 8; i++) {
+        const phase = i * 1.7 + dSeed;
+        const cx = ((i + 0.5) / 8) * w + Math.sin(dTime * 0.8 + phase) * w * 0.14 * dDir;
+        const cy = ((i * 0.31 + 0.14) % 1) * h + Math.sin(dTime * 1.1 + phase * 1.3) * h * 0.16;
+        const rx = 170 + (i % 4) * 64;
+        const ry = 62 + (i % 3) * 26;
+        const rot = (dDir > 0 ? 0.2 : -0.2) + Math.sin(dTime * 0.7 + phase) * 0.3;
+        const shimmer = 0.72 + 0.28 * Math.sin(dTime * 1.9 + phase);
+        ctx.fillStyle = `rgba(206, 156, 86, ${(0.16 + dustWall * 0.16) * shimmer})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(244, 208, 146, ${(0.16 + dustWall * 0.14) * shimmer})`;
+        ctx.lineWidth = 16 + (i % 3) * 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 1.5);
+        ctx.stroke();
+      }
+      // dense horizontal grit streaks blowing through the wall
+      const gritCount = Math.round(150 * dustWall);
+      for (let i = 0; i < gritCount; i++) {
+        const lane = ((i * 41.7 + dSeed * 3.1) % (h + 100)) - 50;
+        const wave = Math.sin(lane * 0.014 + dTime * 2.2 * dDir + i * 0.23) * 32;
+        const flow = dTime * (300 + (i % 5) * 40) * dDir;
+        const x = ((i * 83.7 + flow + wave) % (w + 160) + (w + 160)) % (w + 160) - 80;
+        const y = lane + Math.cos(dTime * 1.2 + i * 0.6) * 12;
+        const len = 14 + (i % 5) * 7 + dustWall * 16;
+        ctx.strokeStyle = i % 4 === 0 ? `rgba(250, 224, 170, ${0.28 + dustWall * 0.28})` : `rgba(224, 178, 108, ${0.16 + dustWall * 0.24})`;
+        ctx.lineWidth = i % 7 === 0 ? 2.2 : 1.15;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - dDir * len, y + Math.sin(i * 0.9 + dTime * 2.2) * 6 + 2 * dDir);
+        ctx.stroke();
+        if (i % 5 === 0) {
+          ctx.fillStyle = `rgba(246, 214, 154, ${0.35 + 0.3 * dustWall})`;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.3 + (i % 3) * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
 
@@ -3998,6 +4115,39 @@ export class Renderer {
         ctx.lineTo(mid.x + (forkX - mid.x) * 0.5 + (seeded(5) - 0.5) * 30, mid.y + h * 0.12);
         ctx.lineTo(forkX, mid.y + h * 0.22);
         ctx.stroke();
+      }
+      ctx.restore();
+    } else if (id === 'sandstorm') {
+      const wash = ctx.createLinearGradient(0, 0, w, h);
+      wash.addColorStop(0, `rgba(210, 160, 88, ${0.18 * fade})`);
+      wash.addColorStop(0.5, `rgba(182, 130, 64, ${0.14 * fade})`);
+      wash.addColorStop(1, `rgba(104, 66, 30, ${0.2 * fade})`);
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 32; i++) {
+        const lane = ((i * 47.9 + seed * 15.3) % (h + 140)) - 70;
+        const speed = 0.7 + (i % 5) * 0.12;
+        const x = ((i * 0.163 + seed * 0.017 + p * speed) % 1) * (w + 300) - 150;
+        const len = 120 + (i % 5) * 58;
+        const wave = Math.sin(t * 2.0 + i * 1.6 + p * 5) * 20;
+        ctx.strokeStyle = i % 3 === 0 ? `rgba(250, 222, 164, ${0.38 * fade})` : `rgba(224, 178, 106, ${0.26 * fade})`;
+        ctx.lineWidth = 1.4 + (i % 3) * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, lane + wave * 0.4);
+        ctx.lineTo(x + len * 0.35, lane + wave);
+        ctx.lineTo(x + len * 0.7, lane + wave * 0.3);
+        ctx.lineTo(x + len, lane + wave * 0.8);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 52; i++) {
+        const gx = ((i * 0.241 + seed * 0.013 + p * (0.6 + (i % 4) * 0.12)) % 1) * (w + 140) - 70;
+        const gy = ((i * 61.7 + seed * 6.1 + p * 60) % (h + 80)) - 40;
+        ctx.fillStyle = `rgba(244, 210, 148, ${(0.32 + (i % 3) * 0.14) * fade})`;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 1.1 + (i % 3) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     } else if (id === 'fog') {
@@ -4317,6 +4467,17 @@ export class Renderer {
     if (game.weatherId && game.weatherId !== 'snow') return 0;
     if (game.weather && game.weather.snow != null && !(game.weather.snow > 0)) return 0;
     return clamp(b.intensity || 0, 0, 1);
+  }
+
+  dustWallIntensity(game) {
+    if (!game) return 0;
+    if (game.phase === 'intermission' || game.roundOver) return 0;
+    const w = game.dustWall;
+    if (!w) return 0;
+    if (w.state && w.state !== 'active') return 0;
+    if (game.weatherId && game.weatherId !== 'sandstorm') return 0;
+    if (game.weather && game.weather.sand != null && !(game.weather.sand > 0)) return 0;
+    return clamp(w.intensity || 0, 0, 1);
   }
 
   weatherLampRadius(lamp, game) {
