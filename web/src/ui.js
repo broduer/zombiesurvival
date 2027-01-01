@@ -349,6 +349,7 @@ const GUIDE_ENEMY_TIPS = {
   supply_runner: 'Chase it down first — its glowing pack drops a bonus bundle of points, boards, ammo and a weapon component for the squad.',
   screamer: 'When a Screamer winds up its shriek, back away or kill it first — the scream briefly speeds every zombie near it and an alert shows in the HUD.',
   brute: 'Meet a Brute in the open and sidestep its heavy swing — the strike knocks survivors back and tears through barricades much faster, and its health climbs every wave.',
+  spitter: 'Its globs splash into brief acid pools — keep moving out of the splash and break line of sight to stop the next lob.',
   butcher: 'Dodge the ground slam, keep moving, and repair barricades after he leaves.',
   nightmare: 'Keep your distance until the blink lands, then punish it before it strikes again.',
   bonemesh: 'Strafe the bone fan and thin out the summoned horde before focusing the boss.',
@@ -390,11 +391,12 @@ function guideZombieSpecial(def) {
   if (def.supplyRunner) bits.push('Carries a glowing supply backpack and drops a bonus bundle for the squad when killed');
   if (def.screamer) bits.push('Periodically winds up a piercing shriek that briefly speeds nearby zombies');
   if (def.brute) bits.push('Heavy strike knocks survivors back and damages barricades faster');
+  if (def.spitter) bits.push('Lobs corrosive globs that leave brief damaging puddles on the floor');
   if (def.waveHpGrowth) bits.push('Health scales up with each wave');
   if (def.toxic) bits.push('Toxic claws slow survivors');
   if (def.lunge) bits.push('Lunges across open ground');
   if (def.explosive) bits.push('Bursts into toxic bile on death');
-  if (def.ranged) bits.push('Lobs toxic globs from range');
+  if (def.ranged && !def.spitter) bits.push('Lobs toxic globs from range');
   if (def.spawnsCrab) bits.push('Spawns a headcrab when killed');
   if (def.small) bits.push('Small, fast target');
   if (!bits.length) bits.push('Standard melee attacker');
@@ -452,6 +454,8 @@ function codexIconSvg(category, id, def = null) {
         return base + '<circle cx="12" cy="12" r="5"/><path d="M9.5 11h.01M14.5 11h.01M10 14.5c1.2 1.2 2.8 1.2 4 0M18 7.5c1.4 1.2 1.4 3.8 0 5M21 5c2.4 2.2 2.4 7.8 0 10M6 7.5c-1.4 1.2-1.4 3.8 0 5M3 5c-2.4 2.2-2.4 7.8 0 10"/></svg>';
       case 'brute':
         return base + '<path d="M6 12V9.5a1.5 1.5 0 0 1 3 0V11M9 10.5V8a1.5 1.5 0 0 1 3 0V11M12 11V8.5a1.5 1.5 0 0 1 3 0V11M15 11v-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-5-5v-3a1.5 1.5 0 0 1 3 0"/></svg>';
+      case 'spitter':
+        return base + '<path d="M9 3h6M10 3v5.5L5.6 16a2 2 0 0 0 1.8 3h9.2a2 2 0 0 0 1.8-3L14 8.5V3"/><path d="M8 14h8M12 18.5v2.5"/></svg>';
       case 'butcher':
         return base + '<path d="M5 4h9l3 5-3 4H5zM5 13h9v3H5zM8 16v5h3v-5"/><circle cx="15.5" cy="5.5" r="1"/></svg>';
       case 'nightmare':
@@ -5654,6 +5658,14 @@ export class UI {
         [bossDef ? 'Boss round' : 'First wave', bossDef ? `Wave ${def.wave}` : `Wave ${def.minWave}+`],
       ];
       const special = bossDef ? GUIDE_BOSS_ABILITY[id] || def.desc : guideZombieSpecial(def);
+      const hazards =
+        !bossDef && def.spitter
+          ? [
+              'Corrosive globs: lobs slow globs from range that splash into an acid puddle on the floor where they land.',
+              'Acid puddle: lasts about 3 seconds and damages anyone standing in it every 0.4 seconds — step out of the pool to stop the burning.',
+              'Cover: break line of sight or duck behind walls and barricades to block the lobbed globs.',
+            ]
+          : null;
       return {
         category,
         id,
@@ -5664,7 +5676,7 @@ export class UI {
         desc: def.desc,
         stats,
         special,
-        hazards: null,
+        hazards,
         tip: GUIDE_ENEMY_TIPS[id] || 'Keep your distance, watch its pattern and finish it cleanly.',
         hint: bossDef ? 'Defeat this boss in a run to unlock.' : 'Kill this zombie type in a run to unlock.',
         icon: codexIconSvg('enemies', id),

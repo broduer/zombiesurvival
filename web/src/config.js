@@ -1152,6 +1152,27 @@ export const ZOMBIES = {
     eye: '#ffb347',
     shape: 'brute',
   },
+  spitter: {
+    id: 'spitter',
+    name: 'Spitter',
+    desc: 'A hunched spitter that lobs corrosive globs from range. Each glob splashes into a brief pool of acid that burns anything standing in it.',
+    hp: 150,
+    speed: 82,
+    dmg: 11,
+    attackDelay: 1.1,
+    radius: 13,
+    killPoints: 5,
+    minWave: 2,
+    weight: 1.2,
+    growth: 0.25,
+    spawnCost: 3,
+    ranged: true,
+    spitter: true,
+    color: '#8f9a52',
+    dark: '#555c2c',
+    eye: '#d8ff52',
+    shape: 'spitter',
+  },
 };
 
 // ---------- Elite zombie affixes ----------
@@ -2447,6 +2468,6 @@ export const TIPS = [
   'At Rooftop Mall the skylight warning lamps flicker before glass falls — clear the marked zone, barricades and all.',
 ];
 
-export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner', 'screamer', 'brute'];
+export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner', 'screamer', 'brute', 'spitter'];
 
 export const MAP_UNLOCK_HINT = 'No map is locked. Each has its own layout, mood and barricade choke points.';

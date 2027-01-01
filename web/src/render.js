@@ -2649,6 +2649,7 @@ export class Renderer {
     this.drawTraps(ctx, game);
     this.drawBarrels(ctx, game);
     this.drawFirePatches(ctx, game);
+    this.drawCorrosivePuddles(ctx, game);
     this.drawStormWarnings(ctx, game);
     this.drawExtractionZone(ctx, game);
 
@@ -6559,6 +6560,45 @@ export class Renderer {
     }
   }
 
+  drawCorrosivePuddles(ctx, game) {
+    const t = game.time;
+    for (const pd of game.corrosivePuddles || []) {
+      const fade = clamp(pd.life / 0.6, 0, 1);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 7 + pd.seed);
+      const r = pd.radius;
+      ctx.save();
+      ctx.translate(pd.x, pd.y);
+      ctx.globalAlpha = fade;
+      const grad = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+      grad.addColorStop(0, 'rgba(190,245,92,0.42)');
+      grad.addColorStop(0.6, 'rgba(120,190,55,0.28)');
+      grad.addColorStop(0.86, 'rgba(80,130,35,0.18)');
+      grad.addColorStop(1, 'rgba(60,100,30,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.94 + pulse * 0.06), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(205,255,110,${0.28 + pulse * 0.2})`;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -t * 9;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 6; i++) {
+        const ph = (t * 0.9 + i * 0.31 + pd.seed) % 1;
+        const a = i * 2.1 + pd.seed;
+        const d = r * (0.18 + 0.5 * ((i * 3) % 4) / 4);
+        ctx.fillStyle = `rgba(225,255,140,${(1 - ph) * 0.55})`;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 1.5 + ph * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   drawFirePatches(ctx, game) {
     const t = game.time;
     for (const fp of game.firePatches || []) {
@@ -7780,6 +7820,18 @@ export class Renderer {
       ctx.arc(z.x, z.y + 2, r * 2.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (shape === 'spitter') {
+      const pulse = 0.55 + Math.sin(t * 4.6 + z.seed) * 0.2;
+      ctx.save();
+      const aura = ctx.createRadialGradient(z.x, z.y + 2, r * 0.35, z.x, z.y + 2, r * 2.2);
+      aura.addColorStop(0, `rgba(206,250,96,${0.2 * pulse})`);
+      aura.addColorStop(0.55, `rgba(150,200,60,${0.08 * pulse})`);
+      aura.addColorStop(1, 'rgba(130,180,50,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     // Elite affix aura and ring
     if (z.eliteDef) {
@@ -8087,6 +8139,19 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
       }
+    } else if (shape === 'spitter') {
+      // acid sacs along the back and stained chest
+      ctx.fillStyle = 'rgba(176, 232, 86, 0.55)';
+      for (let i = 0; i < 3; i++) {
+        const a = i * 1.1 + 2.4;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.6, r * (0.22 + (i % 2) * 0.05), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(120, 160, 50, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.24, r * 0.18, r * 0.34, r * 0.24, 0.2, 0, Math.PI * 2);
+      ctx.fill();
     } else if (shape === 'brute') {
       // heavy harness straps and scarred chest
       ctx.strokeStyle = 'rgba(44, 30, 22, 0.85)';
@@ -8309,6 +8374,17 @@ export class Renderer {
         ctx.lineWidth = 1.3;
         ctx.stroke();
       }
+    }
+    if (def.spitter) {
+      const gulp = 0.5 + 0.5 * Math.sin(t * 4 + z.seed);
+      ctx.fillStyle = 'rgba(184, 236, 84, 0.88)';
+      ctx.beginPath();
+      ctx.arc(headX + headR * 0.72, 0, headR * 0.34 * (0.85 + gulp * 0.25), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(42, 62, 20, 0.72)';
+      ctx.beginPath();
+      ctx.arc(headX + headR * 0.78, 0, headR * 0.14, 0, Math.PI * 2);
+      ctx.fill();
     }
     if (shape === 'bonemesh') {
       // skull-like face plate
@@ -8683,15 +8759,15 @@ export class Renderer {
         ctx.restore();
       } else if (p.type === 'glob') {
         ctx.save();
-        ctx.fillStyle = 'rgba(160,220,70,0.28)';
+        ctx.fillStyle = p.corrosive ? 'rgba(214,255,90,0.3)' : 'rgba(160,220,70,0.28)';
         ctx.beginPath();
         ctx.arc(p.x, p.y, 10 + Math.sin(t * 18 + p.seed) * 1.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#b9f24d';
+        ctx.fillStyle = p.corrosive ? '#d8ff55' : '#b9f24d';
         ctx.beginPath();
         ctx.arc(p.x, p.y, 5.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#4c7a1e';
+        ctx.fillStyle = p.corrosive ? '#5a7a1e' : '#4c7a1e';
         ctx.beginPath();
         ctx.arc(p.x - 1.5, p.y - 1.5, 2, 0, Math.PI * 2);
         ctx.fill();

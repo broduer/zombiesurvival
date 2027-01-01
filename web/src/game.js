@@ -107,6 +107,10 @@ const SCREAMER_BUFF_TIME = 4;
 const SCREAMER_SPAWN_ALERT_TIME = 3;
 const BRUTE_KNOCKBACK = 280;
 const BRUTE_BARRICADE_DAMAGE_MUL = 2;
+const SPITTER_PUDDLE_RADIUS = 46;
+const SPITTER_PUDDLE_LIFE = 3;
+const SPITTER_PUDDLE_TICK_INTERVAL = 0.4;
+const SPITTER_PUDDLE_TICK_DAMAGE = 5;
 const COOP_BLEEDOUT_TIME = 12;
 const COOP_REVIVE_TIME = 2.0;
 const COOP_REVIVE_RADIUS = 82;
@@ -501,6 +505,7 @@ export class Game {
     this.turrets = [];
     this.traps = [];
     this.firePatches = [];
+    this.corrosivePuddles = [];
     this.barrels = (this.map.barrels || []).map((b) => ({
       ...b,
       radius: b.radius || 13,
@@ -2276,6 +2281,9 @@ export class Game {
     // Fire patches left by Molotov cocktails
     this.updateFirePatches(dt);
 
+    // Corrosive acid puddles left by Spitter globs
+    this.updateCorrosivePuddles(dt);
+
     // Projectiles & bullets
     this.updateBullets(dt);
     this.updateProjectiles(dt);
@@ -2385,6 +2393,7 @@ export class Game {
       if (def.supplyRunner && (this.mode !== 'survivor' || this.bossRush)) continue;
       if (def.screamer && (this.mode !== 'survivor' || this.bossRush)) continue;
       if (def.brute && (this.mode !== 'survivor' || this.bossRush)) continue;
+      if (def.spitter && (this.mode !== 'survivor' || this.bossRush)) continue;
       const weight = def.weight * (1 + (this.wave - def.minWave) * def.growth);
       options.push({ id: def.id, def, weight, spawnCost: def.spawnCost });
     }
@@ -4170,6 +4179,28 @@ export class Game {
     }
   }
 
+  updateCorrosivePuddles(dt) {
+    if (!this.corrosivePuddles || !this.corrosivePuddles.length) return;
+    for (let i = this.corrosivePuddles.length - 1; i >= 0; i--) {
+      const pd = this.corrosivePuddles[i];
+      pd.life -= dt;
+      if (pd.life <= 0) {
+        this.corrosivePuddles.splice(i, 1);
+        continue;
+      }
+      pd.tick -= dt;
+      if (pd.tick <= 0) {
+        pd.tick += SPITTER_PUDDLE_TICK_INTERVAL;
+        for (const h of this.getAliveHumans()) {
+          const rr = pd.radius + h.radius * 0.3;
+          if (dist2(h.x, h.y, pd.x, pd.y) <= rr * rr) {
+            this.damageHuman(h, SPITTER_PUDDLE_TICK_DAMAGE * this.humanDamageMul(), 'spitter', {});
+          }
+        }
+      }
+    }
+  }
+
   deployTurret(i = 0) {
     const p = this.players[i] || this.player;
     if (!p) return;
@@ -5783,6 +5814,26 @@ export class Game {
         this.hooks.updateHud?.(this);
         continue;
       }
+      // Spitter lob: corrosive glob that leaves a damaging pool
+      if (def.spitter && targetD > 85 && targetD < 360 && z.specialCd <= 0 && this.hasLineOfSight(z.x, z.y, target.x, target.y)) {
+        z.specialCd = 3.0 + Math.random() * 0.7;
+        z.angle = Math.atan2(target.y - z.y, target.x - z.x);
+        this.projectiles.push({
+          type: 'glob',
+          x: z.x + Math.cos(z.angle) * 14,
+          y: z.y + Math.sin(z.angle) * 14,
+          vx: Math.cos(z.angle) * 235,
+          vy: Math.sin(z.angle) * 235,
+          dmg: def.dmg * this.humanDamageMul(),
+          life: 1.8,
+          seed: Math.random() * 8,
+          radius: 6,
+          corrosive: true,
+        });
+        this.audio.zombieGroan('bloated', 0.7);
+        this.spawnMist(z.x + Math.cos(z.angle) * 14, z.y + Math.sin(z.angle) * 14, 5);
+        continue;
+      }
       // Special ranged spit
       if (def.ranged && targetD > 85 && targetD < 360 && z.specialCd <= 0 && this.hasLineOfSight(z.x, z.y, target.x, target.y)) {
         z.specialCd = 2.7 + Math.random() * 0.8;
@@ -6468,7 +6519,10 @@ export class Game {
       // Moving projectiles
       p.life -= dt;
       if (p.life <= 0) {
-        if (p.type === 'glob') this.spawnToxicSplat(p.x, p.y);
+        if (p.type === 'glob') {
+          if (p.corrosive) this.spawnCorrosivePool(p.x, p.y);
+          else this.spawnToxicSplat(p.x, p.y);
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -6484,7 +6538,8 @@ export class Game {
           if (p.type === 'bolt' && p.explosive) {
             this.explodeBolt(p);
           } else if (p.type === 'glob') {
-            this.spawnToxicSplat(p.x, p.y);
+            if (p.corrosive) this.spawnCorrosivePool(p.x, p.y);
+            else this.spawnToxicSplat(p.x, p.y);
           } else if (p.type === 'bone') {
             this.spawnSparks(nx, ny, 3, '#e8e0cb');
           } else {
@@ -6542,9 +6597,12 @@ export class Game {
             const rr = h.radius + p.radius + 2;
             if (dist2(p.x, p.y, h.x, h.y) <= rr * rr) {
               const ang = Math.atan2(p.vy, p.vx);
-              this.damageHuman(h, p.dmg, p.owner === 'zombiePlayer' ? 'zombiePlayer' : 'projectile', { angle: ang, slow: p.type === 'glob' ? 1.6 : 0 });
+              this.damageHuman(h, p.dmg, p.owner === 'zombiePlayer' ? 'zombiePlayer' : 'projectile', { angle: ang, slow: p.type === 'glob' && !p.corrosive ? 1.6 : 0 });
               this.spawnBlood(p.x, p.y, 3, ang);
-              if (p.type === 'glob') this.spawnToxicSplat(p.x, p.y, true);
+              if (p.type === 'glob') {
+                if (p.corrosive) this.spawnCorrosivePool(p.x, p.y);
+                else this.spawnToxicSplat(p.x, p.y, true);
+              }
               this.projectiles.splice(i, 1);
               remove = true;
               break;
@@ -8170,6 +8228,36 @@ export class Game {
         drag: 1.2,
       });
     }
+  }
+
+  spawnCorrosivePool(x, y) {
+    this.corrosivePuddles.push({
+      x,
+      y,
+      radius: SPITTER_PUDDLE_RADIUS,
+      life: SPITTER_PUDDLE_LIFE,
+      maxLife: SPITTER_PUDDLE_LIFE,
+      tick: SPITTER_PUDDLE_TICK_INTERVAL,
+      seed: Math.random() * 10,
+    });
+    if (this.corrosivePuddles.length > 48) this.corrosivePuddles.shift();
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(18, 70);
+      this.addParticle({
+        kind: 'rect',
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: rand(0.2, 0.45),
+        maxLife: 0.45,
+        size: rand(2, 3.6),
+        color: '#d6ff55',
+        drag: 3,
+      });
+    }
+    this.addParticle({ kind: 'smoke', x, y, vx: 0, vy: -6, life: 0.4, maxLife: 0.4, size: 9, color: 'rgba(210,245,90,0.35)', drag: 1.5 });
   }
 
   spawnToxicSplat(x, y, onHuman = false) {
