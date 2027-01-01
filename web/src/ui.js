@@ -348,6 +348,7 @@ const GUIDE_ENEMY_TIPS = {
   lacerator: 'Kill it cleanly and back away — a headcrab bursts out of the body.',
   supply_runner: 'Chase it down first — its glowing pack drops a bonus bundle of points, boards, ammo and a weapon component for the squad.',
   screamer: 'When a Screamer winds up its shriek, back away or kill it first — the scream briefly speeds every zombie near it and an alert shows in the HUD.',
+  brute: 'Meet a Brute in the open and sidestep its heavy swing — the strike knocks survivors back and tears through barricades much faster, and its health climbs every wave.',
   butcher: 'Dodge the ground slam, keep moving, and repair barricades after he leaves.',
   nightmare: 'Keep your distance until the blink lands, then punish it before it strikes again.',
   bonemesh: 'Strafe the bone fan and thin out the summoned horde before focusing the boss.',
@@ -388,6 +389,8 @@ function guideZombieSpecial(def) {
   const bits = [];
   if (def.supplyRunner) bits.push('Carries a glowing supply backpack and drops a bonus bundle for the squad when killed');
   if (def.screamer) bits.push('Periodically winds up a piercing shriek that briefly speeds nearby zombies');
+  if (def.brute) bits.push('Heavy strike knocks survivors back and damages barricades faster');
+  if (def.waveHpGrowth) bits.push('Health scales up with each wave');
   if (def.toxic) bits.push('Toxic claws slow survivors');
   if (def.lunge) bits.push('Lunges across open ground');
   if (def.explosive) bits.push('Bursts into toxic bile on death');
@@ -447,6 +450,8 @@ function codexIconSvg(category, id, def = null) {
         return base + '<path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><rect x="5" y="7" width="14" height="13" rx="2"/><path d="M9 4v3M15 4v3M9 12h6M12 9v6M2.5 11v4M21.5 11v4"/></svg>';
       case 'screamer':
         return base + '<circle cx="12" cy="12" r="5"/><path d="M9.5 11h.01M14.5 11h.01M10 14.5c1.2 1.2 2.8 1.2 4 0M18 7.5c1.4 1.2 1.4 3.8 0 5M21 5c2.4 2.2 2.4 7.8 0 10M6 7.5c-1.4 1.2-1.4 3.8 0 5M3 5c-2.4 2.2-2.4 7.8 0 10"/></svg>';
+      case 'brute':
+        return base + '<path d="M6 12V9.5a1.5 1.5 0 0 1 3 0V11M9 10.5V8a1.5 1.5 0 0 1 3 0V11M12 11V8.5a1.5 1.5 0 0 1 3 0V11M15 11v-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a5 5 0 0 1-5-5v-3a1.5 1.5 0 0 1 3 0"/></svg>';
       case 'butcher':
         return base + '<path d="M5 4h9l3 5-3 4H5zM5 13h9v3H5zM8 16v5h3v-5"/><circle cx="15.5" cy="5.5" r="1"/></svg>';
       case 'nightmare':

@@ -105,6 +105,8 @@ const SCREAMER_SHRIEK_RADIUS = 230;
 const SCREAMER_SPEED_MUL = 1.4;
 const SCREAMER_BUFF_TIME = 4;
 const SCREAMER_SPAWN_ALERT_TIME = 3;
+const BRUTE_KNOCKBACK = 280;
+const BRUTE_BARRICADE_DAMAGE_MUL = 2;
 const COOP_BLEEDOUT_TIME = 12;
 const COOP_REVIVE_TIME = 2.0;
 const COOP_REVIVE_RADIUS = 82;
@@ -2382,6 +2384,7 @@ export class Game {
       if (def.maxAlive && this.zombies.filter((z) => !z.dead && z.def?.id === def.id).length >= def.maxAlive) continue;
       if (def.supplyRunner && (this.mode !== 'survivor' || this.bossRush)) continue;
       if (def.screamer && (this.mode !== 'survivor' || this.bossRush)) continue;
+      if (def.brute && (this.mode !== 'survivor' || this.bossRush)) continue;
       const weight = def.weight * (1 + (this.wave - def.minWave) * def.growth);
       options.push({ id: def.id, def, weight, spawnCost: def.spawnCost });
     }
@@ -5577,7 +5580,9 @@ export class Game {
     const def = ZOMBIES[defId];
     if (!def) return null;
     const sp = this.pickSpawnPoint(false);
-    const hp = Math.round(def.hp * (this.mode === 'zombie' ? 1 : this.difficulty.hp));
+    const diffHp = this.mode === 'zombie' ? 1 : this.difficulty.hp;
+    const waveHpMul = def.waveHpGrowth ? 1 + Math.max(0, this.wave - def.minWave) * def.waveHpGrowth : 1;
+    const hp = Math.round(def.hp * diffHp * waveHpMul);
     const z = this.createZombie(def, sp.x + rand(-6, 6), sp.y + rand(-6, 6), hp, {});
     this.zombies.push(z);
     if (this.canSpawnElite(def) && Math.random() < ELITE_SPAWN_CHANCE) {
@@ -5604,12 +5609,12 @@ export class Game {
   }
 
   canSpawnElite(def) {
-    return this.mode === 'survivor' && !this.bossRush && !!def && !def.isBoss && !def.supplyRunner && !def.screamer;
+    return this.mode === 'survivor' && !this.bossRush && !!def && !def.isBoss && !def.supplyRunner && !def.screamer && !def.brute;
   }
 
   makeElite(z, affixId) {
     if (!z || z.isBoss || z.isPlayerZombie || this.mode === 'zombie' || this.bossRush) return z;
-    if (z.def?.supplyRunner || z.def?.screamer) return z;
+    if (z.def?.supplyRunner || z.def?.screamer || z.def?.brute) return z;
     const affix = ELITE_AFFIXES[affixId];
     if (!affix) return z;
     z.isElite = true;
@@ -5890,7 +5895,11 @@ export class Game {
         this.damageHuman(target, def.dmg * this.humanDamageMul(), z, {
           slow: def.toxic ? 1.4 : 0,
           angle: z.angle,
+          knock: def.brute ? BRUTE_KNOCKBACK : 0,
         });
+        if (def.brute) {
+          this.shake = Math.min(18, this.shake + (target.isPlayer ? 7 : 3));
+        }
         this.spawnBlood(target.x - Math.cos(z.angle) * 8, target.y - Math.sin(z.angle) * 8, 4, z.angle + Math.PI);
         if (target.isPlayer) this.audio.hitFlesh();
         continue;
@@ -6162,7 +6171,8 @@ export class Game {
 
   zombieHitBarricade(z, slot) {
     if (!slot.boards.length) return;
-    const dmg = z.isBoss ? 56 : z.def.dmg * 2.35 + 6;
+    let dmg = z.isBoss ? 56 : z.def.dmg * 2.35 + 6;
+    if (z.def?.brute) dmg *= BRUTE_BARRICADE_DAMAGE_MUL;
     if (this.time - (this._lastBoardHitSound || 0) > 0.13) {
       this._lastBoardHitSound = this.time;
       this.audio.build();

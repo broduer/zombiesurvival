@@ -1130,6 +1130,28 @@ export const ZOMBIES = {
     eye: '#ff7a9c',
     shape: 'zombie',
   },
+  brute: {
+    id: 'brute',
+    name: 'Brute',
+    desc: 'A hulking dead with a bone-crushing swing. Its heavy strike knocks survivors back and tears through barricades faster, and its health climbs with every wave.',
+    hp: 420,
+    speed: 56,
+    dmg: 22,
+    attackDelay: 1.45,
+    radius: 17,
+    killPoints: 8,
+    minWave: 3,
+    weight: 0.35,
+    growth: 0.02,
+    spawnCost: 5.5,
+    maxAlive: 1,
+    brute: true,
+    waveHpGrowth: 0.12,
+    color: '#9a6a52',
+    dark: '#5c3a2a',
+    eye: '#ffb347',
+    shape: 'brute',
+  },
 };
 
 // ---------- Elite zombie affixes ----------
@@ -2425,6 +2447,6 @@ export const TIPS = [
   'At Rooftop Mall the skylight warning lamps flicker before glass falls — clear the marked zone, barricades and all.',
 ];
 
-export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner', 'screamer'];
+export const BESTIARY_ORDER = ['fresh', 'classic', 'headcrab', 'ghoul', 'fast', 'bloated', 'poison', 'lurker', 'lacerator', 'supply_runner', 'screamer', 'brute'];
 
 export const MAP_UNLOCK_HINT = 'No map is locked. Each has its own layout, mood and barricade choke points.';

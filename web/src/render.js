@@ -2908,6 +2908,12 @@ export class Renderer {
       const charging = sc.windup > 0 && sc.windupType === 'shriek';
       cutLight(sc.x, sc.y, charging ? 165 : 92, (charging ? 0.55 : 0.3) + scPulse * 0.25);
     }
+    // Brutes loom with a faint ember glow
+    for (const bz of game.zombies) {
+      if (bz.dead || !bz.def?.brute) continue;
+      const bPulse = 0.5 + 0.5 * Math.sin(game.time * 4 + bz.seed);
+      cutLight(bz.x, bz.y, 78, 0.2 + bPulse * 0.16);
+    }
     // Elite affix auras glow faintly in the dark
     for (const ez of game.zombies) {
       if (ez.dead || !ez.eliteDef) continue;
@@ -7762,6 +7768,18 @@ export class Renderer {
       ctx.arc(z.x, z.y + 2, ar, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (shape === 'brute') {
+      const pulse = 0.55 + Math.sin(t * 3.4 + z.seed) * 0.2;
+      ctx.save();
+      const aura = ctx.createRadialGradient(z.x, z.y + 2, r * 0.35, z.x, z.y + 2, r * 2.3);
+      aura.addColorStop(0, `rgba(255,150,95,${0.17 * pulse})`);
+      aura.addColorStop(0.55, `rgba(215,100,60,${0.08 * pulse})`);
+      aura.addColorStop(1, 'rgba(200,85,50,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y + 2, r * 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     // Elite affix aura and ring
     if (z.eliteDef) {
@@ -7908,7 +7926,7 @@ export class Renderer {
     }
 
     // Torso base with shading
-    const bw = shape === 'bloated' || shape === 'poison' ? 1.14 : shape === 'butcher' || shape === 'bonemesh' ? 1.12 : shape === 'fast' ? 0.92 : 1.04;
+    const bw = shape === 'bloated' || shape === 'poison' ? 1.14 : shape === 'brute' ? 1.24 : shape === 'butcher' || shape === 'bonemesh' ? 1.12 : shape === 'fast' ? 0.92 : 1.04;
     ctx.fillStyle = dark;
     ctx.beginPath();
     ctx.ellipse(-1.6, bob * 0.15 + 1.5, r * bw * 0.98, r * 0.92 * bw, 0, 0, Math.PI * 2);
@@ -8069,6 +8087,21 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
       }
+    } else if (shape === 'brute') {
+      // heavy harness straps and scarred chest
+      ctx.strokeStyle = 'rgba(44, 30, 22, 0.85)';
+      ctx.lineWidth = Math.max(2.6, r * 0.18);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.68, -r * 0.56);
+      ctx.lineTo(r * 0.56, r * 0.48);
+      ctx.moveTo(-r * 0.68, r * 0.56);
+      ctx.lineTo(r * 0.56, -r * 0.48);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(110, 24, 22, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.12, r * 0.26, r * 0.34, r * 0.2, 0.3, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // torn shirt / exposed ribs on default undead
       ctx.fillStyle = 'rgba(20, 24, 22, 0.34)';
@@ -8146,8 +8179,8 @@ export class Renderer {
 
     // Reaching arms with elbows, hands and claws
     const armSwing = Math.sin(t * 4.5 + z.seed) * (def.small ? 1.5 : 2.6);
-    const armLen = r * (shape === 'fast' || shape === 'lurker' ? 1.52 : 1.34);
-    const armThick = Math.max(3.2, r * 0.32);
+    const armLen = r * (shape === 'fast' || shape === 'lurker' ? 1.52 : shape === 'brute' ? 1.42 : 1.34);
+    const armThick = Math.max(3.2, r * (shape === 'brute' ? 0.42 : 0.32));
     for (const side of [-1, 1]) {
       const shoulderY = side * r * 0.62;
       const elbowX = r * 0.62;
@@ -8177,7 +8210,7 @@ export class Renderer {
       // hand + claws
       ctx.fillStyle = skin;
       ctx.beginPath();
-      ctx.arc(handX, handY, r * 0.24, 0, Math.PI * 2);
+      ctx.arc(handX, handY, r * (shape === 'brute' ? 0.32 : 0.24), 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.55)';
       ctx.lineWidth = 1.1;
@@ -8185,7 +8218,7 @@ export class Renderer {
       ctx.strokeStyle = flash ? '#fff' : dark;
       ctx.lineWidth = Math.max(1.4, r * 0.13);
       ctx.lineCap = 'round';
-      const clawLen = r * (shape === 'fast' || shape === 'lurker' || shape === 'butcher' ? 0.55 : 0.34);
+      const clawLen = r * (shape === 'brute' ? 0.18 : shape === 'fast' || shape === 'lurker' || shape === 'butcher' ? 0.55 : 0.34);
       for (let c = -1; c <= 1; c++) {
         ctx.beginPath();
         ctx.moveTo(handX + r * 0.12, handY + c * r * 0.12);
@@ -8234,7 +8267,7 @@ export class Renderer {
 
     // Head with jaw, teeth and luminous eyes
     const headX = r * 0.54;
-    const headR = r * (shape === 'bloated' ? 0.5 : shape === 'bonemesh' ? 0.56 : 0.55);
+    const headR = r * (shape === 'bloated' ? 0.5 : shape === 'bonemesh' ? 0.56 : shape === 'brute' ? 0.46 : 0.55);
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath();
     ctx.arc(headX - r * 0.08, r * 0.08, headR * 1.08, 0, Math.PI * 2);
@@ -8320,6 +8353,16 @@ export class Renderer {
       ctx.beginPath();
       ctx.moveTo(headX + r * 0.42, -r * 0.3);
       ctx.lineTo(headX + r * 0.42, r * 0.1);
+      ctx.stroke();
+    } else if (shape === 'brute') {
+      // heavy brow ridge
+      ctx.strokeStyle = 'rgba(32, 16, 12, 0.78)';
+      ctx.lineWidth = Math.max(1.8, r * 0.12);
+      ctx.beginPath();
+      ctx.moveTo(headX + r * 0.02, -r * 0.24);
+      ctx.lineTo(headX + r * 0.4, -r * 0.14);
+      ctx.moveTo(headX + r * 0.02, r * 0.24);
+      ctx.lineTo(headX + r * 0.4, r * 0.14);
       ctx.stroke();
     }
     // eyes
