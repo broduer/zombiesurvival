@@ -180,7 +180,7 @@ export class TrainingRange {
     this.weapon = WEAPONS.battleaxe_pistol;
     this.role = ROLES.assault;
     this.trinkets = [];
-    this.mult = { dmgMul: 1, speedMul: 1, reloadMul: 1, attackSpeedMul: 1 };
+    this.mult = { dmgMul: 1, speedMul: 1, reloadMul: 1, attackSpeedMul: 1, killPointsMul: 1, cachePointsMul: 1, scrapMul: 1 };
     this.weatherId = 'clear';
     this.weather = WEATHERS.clear;
     this.lightningTimer = 0;
@@ -758,13 +758,16 @@ export class TrainingRange {
     this.weapon = WEAPONS[this.state.weaponId] || WEAPONS.crowbar;
     this.role = ROLES[this.state.roleId] || ROLES.assault;
     this.trinkets = this.state.trinketIds.map((id) => TRINKETS[id]).filter(Boolean);
-    const mult = { dmgMul: 1, speedMul: 1, reloadMul: 1, attackSpeedMul: 1 };
+    const mult = { dmgMul: 1, speedMul: 1, reloadMul: 1, attackSpeedMul: 1, killPointsMul: 1, cachePointsMul: 1, scrapMul: 1 };
     const applyEffects = (effects) => {
       if (!effects) return;
       if (effects.dmgMul) mult.dmgMul *= effects.dmgMul;
       if (effects.speedMul) mult.speedMul *= effects.speedMul;
       if (effects.reloadMul) mult.reloadMul *= effects.reloadMul;
       if (effects.attackSpeedMul) mult.attackSpeedMul *= effects.attackSpeedMul;
+      if (effects.killPointsMul) mult.killPointsMul *= effects.killPointsMul;
+      if (effects.cachePointsMul) mult.cachePointsMul *= effects.cachePointsMul;
+      if (effects.scrapMul) mult.scrapMul *= effects.scrapMul;
     };
     applyEffects(this.role.effects);
     for (const tr of this.trinkets) applyEffects(tr.effects);

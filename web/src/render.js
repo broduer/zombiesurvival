@@ -6117,43 +6117,73 @@ export class Renderer {
         }
         ctx.globalAlpha = 1;
       } else if (p.type.startsWith('trinket_')) {
+        const tid = p.type.slice(8);
         const pulse = 0.72 + 0.28 * Math.sin(t * 5 + p.seed);
         ctx.strokeStyle = `rgba(255,214,120,${0.35 + pulse * 0.4})`;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
         ctx.stroke();
-        // chain loop
-        ctx.strokeStyle = '#c9a24e';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(0, -9.5, 3.2, Math.PI * 0.15, Math.PI * 0.85, true);
-        ctx.stroke();
-        // amulet body
-        const tg = ctx.createLinearGradient(0, -9, 0, 9);
-        tg.addColorStop(0, '#fff1bd');
-        tg.addColorStop(0.55, '#f0b541');
-        tg.addColorStop(1, '#9a6a1e');
-        ctx.fillStyle = tg;
-        ctx.beginPath();
-        ctx.moveTo(0, -8.5);
-        ctx.lineTo(8, 0);
-        ctx.lineTo(0, 9.5);
-        ctx.lineTo(-8, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#6b4612';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        // gem centre
-        ctx.fillStyle = '#e2533c';
-        ctx.beginPath();
-        ctx.arc(0, 0.4, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.beginPath();
-        ctx.arc(-0.8, -0.5, 0.9, 0, Math.PI * 2);
-        ctx.fill();
+        if (tid === 'lucky_coin') {
+          const cg = ctx.createRadialGradient(-2.5, -3, 1, 0, 0, 9);
+          cg.addColorStop(0, '#fff4c4');
+          cg.addColorStop(0.55, '#f0b541');
+          cg.addColorStop(1, '#9a6a1e');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#6b4612';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(107,70,18,0.75)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.8, 0, Math.PI * 2);
+          ctx.stroke();
+          if (Math.sin(t * 4 + p.seed) > 0.55) {
+            ctx.strokeStyle = 'rgba(255,246,200,0.9)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(9, -10);
+            ctx.lineTo(9, -4);
+            ctx.moveTo(6, -7);
+            ctx.lineTo(12, -7);
+            ctx.stroke();
+          }
+        } else {
+          // chain loop
+          ctx.strokeStyle = '#c9a24e';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, -9.5, 3.2, Math.PI * 0.15, Math.PI * 0.85, true);
+          ctx.stroke();
+          // amulet body
+          const tg = ctx.createLinearGradient(0, -9, 0, 9);
+          tg.addColorStop(0, '#fff1bd');
+          tg.addColorStop(0.55, '#f0b541');
+          tg.addColorStop(1, '#9a6a1e');
+          ctx.fillStyle = tg;
+          ctx.beginPath();
+          ctx.moveTo(0, -8.5);
+          ctx.lineTo(8, 0);
+          ctx.lineTo(0, 9.5);
+          ctx.lineTo(-8, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#6b4612';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          // gem centre
+          ctx.fillStyle = '#e2533c';
+          ctx.beginPath();
+          ctx.arc(0, 0.4, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.55)';
+          ctx.beginPath();
+          ctx.arc(-0.8, -0.5, 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         const pg = ctx.createLinearGradient(-9, -9, 9, 9);
         pg.addColorStop(0, '#ffe28f');
@@ -9062,6 +9092,34 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r * (1.15 - a), 0, Math.PI * 2);
         ctx.stroke();
+      } else if (p.kind === 'sparkle') {
+        const s = p.size * (0.7 + a * 0.5);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1, p.size * 0.28);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - s, p.y);
+        ctx.lineTo(p.x + s, p.y);
+        ctx.moveTo(p.x, p.y - s);
+        ctx.lineTo(p.x, p.y + s);
+        ctx.moveTo(p.x - s * 0.45, p.y - s * 0.45);
+        ctx.lineTo(p.x + s * 0.45, p.y + s * 0.45);
+        ctx.moveTo(p.x - s * 0.45, p.y + s * 0.45);
+        ctx.lineTo(p.x + s * 0.45, p.y - s * 0.45);
+        ctx.stroke();
+      } else if (p.kind === 'coin') {
+        const r = p.size * (0.75 + a * 0.25);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#8a5c16';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.arc(p.x - r * 0.28, p.y - r * 0.28, r * 0.24, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         ctx.fillStyle = p.color;
         ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);

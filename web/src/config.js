@@ -890,6 +890,16 @@ export const TRINKETS = {
     unlock: 8,
     effects: { maxHp: 50 },
   },
+  lucky_coin: {
+    id: 'lucky_coin',
+    name: 'Lucky Coin',
+    icon: 'coins',
+    desc: '+10% points and scrap earned from kills and caches.',
+    price: 35,
+    worth: 25,
+    unlock: 1,
+    effects: { killPointsMul: 1.1, cachePointsMul: 1.1, scrapMul: 1.1 },
+  },
 };
 
 export const SHOP_SUPPLIES = [

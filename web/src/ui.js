@@ -119,6 +119,7 @@ import {
   defaultProfile,
   normalizeCareer,
   prefersTouch,
+  unlockFieldGuide,
   TARGET_MOTION_IDS,
   normalizeTargetMotion,
   targetMotionLabel,
@@ -201,6 +202,7 @@ const TRAINING_TRINKET_ICONS = {
   thick_skin: 'heart',
   regeneration: 'heart',
   vitality: 'heart',
+  lucky_coin: 'coins',
 };
 
 function formatHistoryDate(ts) {
@@ -334,6 +336,7 @@ function iconSvg(name) {
 const GUIDE_TABS = [
   { id: 'enemies', label: 'Enemies' },
   { id: 'weapons', label: 'Weapons' },
+  { id: 'trinkets', label: 'Trinkets' },
   { id: 'maps', label: 'Maps' },
   { id: 'weather', label: 'Weather' },
 ];
@@ -493,6 +496,12 @@ function codexIconSvg(category, id, def = null) {
       default:
         return base + '<path d="M19 4l1.5 1.5-9 9-2-2 9-9zM11 13l-3 3M5 19l4-4M4 20l2-2"/></svg>';
     }
+  }
+  if (category === 'trinkets') {
+    if (def?.icon === 'coins') {
+      return base + '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.4"/><path d="M12 9v6M10.2 10.5h2.6a1.6 1.6 0 0 1 0 3.2h-2.6"/></svg>';
+    }
+    return base + '<path d="M12 3l7 5-7 13L5 8zM12 6l-4 3 4 8 4-8z"/></svg>';
   }
   if (category === 'weather') {
     switch (id) {
@@ -1613,6 +1622,7 @@ export class UI {
     } else {
       items = items.filter((x) => loadoutKind(x) !== kind);
       items.push(id);
+      if (kind === 'trinket' && TRINKETS[id]) unlockFieldGuide(this.profile, 'trinkets', id);
       if (kind === 'tool' && id !== 'tool_none') {
         // fine
       }
@@ -4051,7 +4061,7 @@ export class UI {
       ? dismantle
           .map(
             (d) =>
-              `<div class="wb-dismantle-item"><div><b>${esc(d.def.name)}</b><small>${d.slot === 'gun' ? 'Equipped firearm' : 'Equipped melee'}</small></div><button class="shop-buy" data-scrap="${d.slot}" type="button">BREAK DOWN · +${game.getScrapValue(d.def)} SCRAP</button></div>`
+              `<div class="wb-dismantle-item"><div><b>${esc(d.def.name)}</b><small>${d.slot === 'gun' ? 'Equipped firearm' : 'Equipped melee'}</small></div><button class="shop-buy" data-scrap="${d.slot}" type="button">BREAK DOWN · +${game.getScrapValue(d.def, p)} SCRAP</button></div>`
           )
           .join('')
       : '<p class="muted tiny">No weapons equipped to dismantle.</p>';
@@ -5672,6 +5682,7 @@ export class UI {
   guideIds(tab) {
     if (tab === 'enemies') return GUIDE_ENEMY_ORDER.filter((id) => ZOMBIES[id] || BOSSES[id]);
     if (tab === 'weapons') return [...GUIDE_BASE_WEAPON_ORDER, ...WEAPON_VARIANT_ORDER].filter((id) => WEAPONS[id]);
+    if (tab === 'trinkets') return Object.keys(TRINKETS).filter((id) => TRINKETS[id]);
     if (tab === 'maps') return MAP_LIST.map((m) => m.id);
     if (tab === 'weather') return WEATHER_ORDER.filter((id) => WEATHERS[id]);
     return [];
@@ -5772,6 +5783,53 @@ export class UI {
         tip: guideWeaponTip(def),
         hint: def.isVariant ? 'Craft this variant at the Workbench to unlock.' : 'Use this weapon in a run to unlock.',
         icon: codexIconSvg('weapons', id, def),
+      };
+    }
+    if (category === 'trinkets') {
+      const def = TRINKETS[id];
+      if (!def) return null;
+      const killPct = def.effects?.killPointsMul ? Math.round((def.effects.killPointsMul - 1) * 100) : 0;
+      const cachePct = def.effects?.cachePointsMul ? Math.round((def.effects.cachePointsMul - 1) * 100) : 0;
+      const scrapPct = def.effects?.scrapMul ? Math.round((def.effects.scrapMul - 1) * 100) : 0;
+      const stats =
+        id === 'lucky_coin'
+          ? [
+              ['Kill points', `+${killPct}%`],
+              ['Cache rewards', `+${cachePct}%`],
+              ['Scrap gain', `+${scrapPct}%`],
+              ['Shop price', `◆ ${def.price}`],
+              ['Worth', `${def.worth}w`],
+              ['Run slots', `${MAX_TRINKETS_IN_RUN} max`],
+              ['Unlock', `Level ${def.unlock || 1}`],
+            ]
+          : [
+              ['Effect', def.desc],
+              ['Shop price', `◆ ${def.price}`],
+              ['Worth', `${def.worth}w`],
+              ['Run slots', `${MAX_TRINKETS_IN_RUN} max`],
+              ['Unlock', `Level ${def.unlock || 1}`],
+            ];
+      const special =
+        id === 'lucky_coin'
+          ? 'Kills, cache pickups and scrap payouts are boosted by a small percentage; collecting loot occasionally flashes a gold coin sparkle.'
+          : def.desc;
+      return {
+        category,
+        id,
+        unlocked,
+        categoryLabel: 'Trinket',
+        name: def.name,
+        subtitle: 'Run upgrade · Arsenal trinket',
+        desc: def.desc,
+        stats,
+        special,
+        hazards: null,
+        tip:
+          id === 'lucky_coin'
+            ? 'Worth equipping when you plan to farm points, search caches and dismantle spare weapons for scrap.'
+            : 'Stack up to three trinkets that cover different weaknesses in your loadout.',
+        hint: 'Equip or find this trinket in a run to unlock.',
+        icon: codexIconSvg('trinkets', id, def),
       };
     }
     if (category === 'maps') {

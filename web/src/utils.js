@@ -313,7 +313,7 @@ export function normalizeRunHistory(raw) {
 }
 
 export function defaultFieldGuide() {
-  return { enemies: {}, weapons: {}, maps: {} };
+  return { enemies: {}, weapons: {}, maps: {}, trinkets: {} };
 }
 
 export function defaultDailyRewardTrack() {
@@ -382,12 +382,13 @@ export function normalizeFieldGuide(raw) {
     enemies: cleanUnlockBucket(raw.enemies),
     weapons: cleanUnlockBucket(raw.weapons),
     maps: cleanUnlockBucket(raw.maps),
+    trinkets: cleanUnlockBucket(raw.trinkets),
   };
 }
 
 export function unlockFieldGuide(profile, category, id) {
   if (!profile || !id) return false;
-  if (!['enemies', 'weapons', 'maps'].includes(category)) return false;
+  if (!['enemies', 'weapons', 'maps', 'trinkets'].includes(category)) return false;
   const base = normalizeFieldGuide(profile.fieldGuide);
   if (base[category][id]) return false;
   base[category][id] = true;

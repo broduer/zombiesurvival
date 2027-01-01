@@ -167,6 +167,7 @@ const SUPPLY_RUNNER_POINTS = 30;
 const SUPPLY_RUNNER_BOARDS = 3;
 const SUPPLY_RUNNER_AMMO_FRAC = 0.2;
 const SUPPLY_BUNDLE_PICKUP_LIFE = 35;
+const LUCKY_COIN_SPARKLE_CHANCE = 0.35;
 const ENDLESS_EXTRACTION_MIN_WAVE = 3;
 const EXTRACTION_XP_BONUS = 0.2;
 const COMBO_TIER_BONUS = 0.1;
@@ -613,6 +614,9 @@ export class Game {
         dmgTakenMul: 1,
         speedMul: 1,
         pointsMul: 1,
+        killPointsMul: 1,
+        cachePointsMul: 1,
+        scrapMul: 1,
         reloadMul: 1,
         attackSpeedMul: 1,
         reserveMul: 1,
@@ -786,7 +790,10 @@ export class Game {
     p.weapons.gun = gunId;
     p.toolId = toolId;
     p.melee = WEAPONS[meleeId] || WEAPONS.crowbar;
-    if (trinketId) p.trinkets = [trinketId];
+    if (trinketId) {
+      p.trinkets = [trinketId];
+      unlockFieldGuide(this.profile, 'trinkets', trinketId);
+    }
     if (meleeId) unlockFieldGuide(this.profile, 'weapons', meleeId);
     if (gunId && WEAPONS[gunId]) {
       const def = WEAPONS[gunId];
@@ -831,6 +838,9 @@ export class Game {
       dmgTakenMul: 1,
       speedMul: 1,
       pointsMul: 1,
+      killPointsMul: 1,
+      cachePointsMul: 1,
+      scrapMul: 1,
       reloadMul: 1,
       attackSpeedMul: 1,
       reserveMul: 1,
@@ -850,6 +860,9 @@ export class Game {
       if (effects.dmgTakenMul) mult.dmgTakenMul *= effects.dmgTakenMul;
       if (effects.speedMul) mult.speedMul *= effects.speedMul;
       if (effects.pointsMul) mult.pointsMul *= effects.pointsMul;
+      if (effects.killPointsMul) mult.killPointsMul *= effects.killPointsMul;
+      if (effects.cachePointsMul) mult.cachePointsMul *= effects.cachePointsMul;
+      if (effects.scrapMul) mult.scrapMul *= effects.scrapMul;
       if (effects.reloadMul) mult.reloadMul *= effects.reloadMul;
       if (effects.attackSpeedMul) mult.attackSpeedMul *= effects.attackSpeedMul;
       if (effects.reserveMul) mult.reserveMul *= effects.reserveMul;
@@ -3233,7 +3246,9 @@ export class Game {
     const trinketIds = Object.keys(TRINKETS);
     const trinketId = trinketIds.length ? pick(trinketIds) : null;
     const trinketDef = trinketId ? TRINKETS[trinketId] : null;
-    this.addPoints(AIRDROP_POINTS, x, y - 28, false);
+    const airdropPoints = Math.max(1, Math.round(AIRDROP_POINTS * (p.mult.cachePointsMul || 1)));
+    this.addPoints(airdropPoints, x, y - 28, false);
+    this.maybeLuckySparkle(x, y - 12, p);
     for (const pl of this.players) {
       if (!pl.alive) continue;
       pl.boards = (pl.boards || 0) + AIRDROP_BOARDS;
@@ -3254,7 +3269,7 @@ export class Game {
     this.stats.airdropsOpened = (this.stats.airdropsOpened || 0) + 1;
     this.airdropLog.push({
       wave: Math.max(1, this.wave),
-      points: AIRDROP_POINTS,
+      points: airdropPoints,
       boards: AIRDROP_BOARDS,
       trinketId,
       trinketName: trinketDef?.name || 'Trinket',
@@ -3277,7 +3292,7 @@ export class Game {
       });
     }
     this.hooks.notify?.(
-      `Airdrop opened: +${AIRDROP_POINTS} points, +${AIRDROP_BOARDS} boards, ammo and a ${trinketDef?.name || 'trinket'} pickup!`,
+      `Airdrop opened: +${airdropPoints} points, +${AIRDROP_BOARDS} boards, ammo and a ${trinketDef?.name || 'trinket'} pickup!`,
       'gold'
     );
     this.audio.pickup?.();
@@ -4592,6 +4607,7 @@ export class Game {
     }
     this.audio.pickup();
     this.addFloating(s.x, s.y - 18, '+Loot', '#f0d27a', false);
+    this.maybeLuckySparkle(s.x, s.y - 10, p);
     this.hooks.notify?.(msg, 'gold');
   }
 
@@ -4662,7 +4678,12 @@ export class Game {
     b.progress = b.target;
     this.stats.bountiesCompleted = (this.stats.bountiesCompleted || 0) + 1;
     const reward = b.reward || { points: 0, scrap: 0 };
-    const scrapMul = this.getMutatorScarcityMul() * (this.perks?.scrapMul || 1);
+    const luckyScrapMul = Math.max(
+      1,
+      ...(this.players || []).map((pl) => (pl?.mult?.scrapMul && pl.mult.scrapMul > 0 ? pl.mult.scrapMul : 1)),
+      this.player?.mult?.scrapMul || 1
+    );
+    const scrapMul = this.getMutatorScarcityMul() * (this.perks?.scrapMul || 1) * luckyScrapMul;
     if (reward.scrap) reward.scrap = Math.max(1, Math.round(reward.scrap * scrapMul));
     if (reward.points) this.addPoints(reward.points, undefined, undefined, true);
     if (reward.scrap) {
@@ -5377,8 +5398,12 @@ export class Game {
       }
       const pts = Math.max(1, z.killPoints || z.def.killPoints || 1);
       const comboMul = this.getComboPointsMul();
-      const award = comboMul !== 1 ? Math.max(1, Math.ceil(pts * comboMul - 1e-9)) : pts;
+      const rewardOwner = opts.owner && opts.owner.mult ? opts.owner : this.player || (this.players && this.players[0]) || null;
+      const luckyKillMul = rewardOwner?.mult?.killPointsMul || 1;
+      const awardMul = comboMul * luckyKillMul;
+      const award = awardMul !== 1 ? Math.max(1, Math.ceil(pts * awardMul - 1e-9)) : pts;
       this.addPoints(award, z.x, z.y - z.radius - 12, false);
+      if (luckyKillMul > 1) this.maybeLuckySparkle(z.x, z.y - z.radius, rewardOwner);
       this.registerComboKill();
     }
     if (z.isBoss) {
@@ -5390,7 +5415,9 @@ export class Game {
       this.recordBounty('bossKills', 1);
       if (!credits) {
         const pts = Math.max(1, z.killPoints || 60);
-        this.addPoints(pts, z.x, z.y - z.radius - 12, false);
+        const luckyKillMul = this.player?.mult?.killPointsMul || 1;
+        const award = luckyKillMul !== 1 ? Math.max(1, Math.ceil(pts * luckyKillMul - 1e-9)) : pts;
+        this.addPoints(award, z.x, z.y - z.radius - 12, false);
       }
     }
     if (this.activeBoss === z) {
@@ -5477,9 +5504,10 @@ export class Game {
     this.hooks.notify?.(`${z.name} dropped a supply bundle — grab it for the squad!`, 'gold');
   }
 
-  collectSupplyRunnerBundle(x, y) {
+  collectSupplyRunnerBundle(x, y, p = this.player || (this.players && this.players[0])) {
     const scarceMul = this.getMutatorScarcityMul();
-    const points = Math.max(1, Math.round(SUPPLY_RUNNER_POINTS * scarceMul));
+    const luckyMul = p?.mult?.cachePointsMul || 1;
+    const points = Math.max(1, Math.round(SUPPLY_RUNNER_POINTS * scarceMul * luckyMul));
     const boards = Math.max(1, Math.round(SUPPLY_RUNNER_BOARDS * scarceMul));
     const compId = pick(COMPONENT_ORDER);
     const comp = COMPONENTS[compId];
@@ -5519,10 +5547,10 @@ export class Game {
     return { finalCost: Math.max(0, afterVoucher - discount), discount, voucherDiscount };
   }
 
-  getScrapValue(def) {
+  getScrapValue(def, p = this.player) {
     if (!def) return 0;
     const base = def.isVariant ? Math.max(6, Math.round((def.price || 40) / 4)) : Math.max(3, Math.round((def.price || def.worth || 15) / 5));
-    const mul = this.getMutatorScarcityMul() * (this.perks?.scrapMul || 1);
+    const mul = this.getMutatorScarcityMul() * (this.perks?.scrapMul || 1) * (p?.mult?.scrapMul || 1);
     return mul === 1 ? base : Math.max(1, Math.round(base * mul));
   }
 
@@ -5593,7 +5621,7 @@ export class Game {
       p.reloading = false;
       p.attackCd = 0.15;
     }
-    const value = this.getScrapValue(def);
+    const value = this.getScrapValue(def, p);
     p.scrap = (p.scrap || 0) + value;
     this.audio.build();
     this.hooks.notify?.(`Dismantled ${def.name} into ${value} scrap`, 'teal');
@@ -5734,6 +5762,7 @@ export class Game {
       const info = charge(trinket.price);
       if (!info) return deny('Not enough points');
       p.trinkets.push(id);
+      unlockFieldGuide(this.profile, 'trinkets', id);
       this.recomputeMultipliers(false, p);
       return done(`Installed ${trinket.name}`, info);
     }
@@ -7453,11 +7482,11 @@ export class Game {
         const gained = Math.round(p.hp - before);
         this.addFloating(p.x, p.y - 24, `+${gained}`, '#6de39c', true);
       } else if (pk.type === 'points') {
-        const pts = Math.max(1, Math.round(12 * scarceMul));
+        const pts = Math.max(1, Math.round(12 * scarceMul * (p.mult.cachePointsMul || 1)));
         this.addPoints(pts, p.x, p.y - 24, false);
         this.hooks.notify?.(`Found a cache of points! +${pts}`, 'gold');
       } else if (pk.type === 'supply_pack') {
-        this.collectSupplyRunnerBundle(pk.x, pk.y);
+        this.collectSupplyRunnerBundle(pk.x, pk.y, p);
       } else if (pk.type.startsWith('comp_')) {
         const cid = pk.type.slice(5);
         const comp = COMPONENTS[cid];
@@ -7472,14 +7501,17 @@ export class Game {
         if (!tr) continue;
         if (!p.trinkets.includes(tid) && p.trinkets.length < MAX_TRINKETS_IN_RUN) {
           p.trinkets.push(tid);
+          unlockFieldGuide(this.profile, 'trinkets', tid);
           this.recomputeMultipliers(false, p);
           this.addFloating(p.x, p.y - 24, tr.name, '#ffd678', true);
           this.hooks.notify?.(`Installed trinket: ${tr.name}`, 'gold');
+          if (tid === 'lucky_coin') this.spawnLuckyCoinSparkle(p.x, p.y - 12);
         } else {
           this.addPoints(25, p.x, p.y - 24, false);
           this.hooks.notify?.('Duplicate trinket converted into +25 points', 'gold');
         }
       }
+      this.maybeLuckySparkle(p.x, p.y - 12, p);
       this.audio.pickup();
       this.pickups.splice(i, 1);
     }
@@ -8484,6 +8516,52 @@ export class Game {
       });
     }
     this.addParticle({ kind: 'smoke', x, y, vx: 0, vy: -8, life: 0.45, maxLife: 0.45, size: 10, color: 'rgba(160,210,80,0.35)', drag: 1.5 });
+  }
+
+  hasLuckyCoin(p = this.player || (this.players && this.players[0])) {
+    return !!(p && Array.isArray(p.trinkets) && p.trinkets.includes('lucky_coin'));
+  }
+
+  maybeLuckySparkle(x, y, p = this.player || (this.players && this.players[0]), chance = LUCKY_COIN_SPARKLE_CHANCE) {
+    if (!this.hasLuckyCoin(p)) return false;
+    if (Math.random() > chance) return false;
+    this.spawnLuckyCoinSparkle(x, y);
+    return true;
+  }
+
+  spawnLuckyCoinSparkle(x, y) {
+    this.addParticle({ kind: 'ring', x, y, r: 16, vx: 0, vy: 0, life: 0.3, maxLife: 0.3, size: 2.4, color: 'rgba(255,214,120,0.8)', drag: 0 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rand(-0.3, 0.3);
+      const sp = rand(25, 70);
+      this.addParticle({
+        kind: 'sparkle',
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 20,
+        life: rand(0.35, 0.6),
+        maxLife: 0.6,
+        size: rand(3, 5.5),
+        color: '#ffe9a6',
+        drag: 2.4,
+      });
+    }
+    this.addParticle({
+      kind: 'coin',
+      x,
+      y: y - 6,
+      vx: rand(-12, 12),
+      vy: rand(-54, -36),
+      life: 0.65,
+      maxLife: 0.65,
+      size: 8,
+      color: '#ffd678',
+      drag: 1.2,
+    });
+    if (Array.isArray(this.lights)) {
+      this.lights.push({ x, y, r: 46, color: '#ffd678', life: 0.22, maxLife: 0.22 });
+    }
   }
 
   telegraphRing(x, y, radius) {
