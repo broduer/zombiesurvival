@@ -212,6 +212,9 @@ export class AudioEngine {
       this.tone('triangle', 720 * p, 180, 0.13, 0.35);
       this.noise(0.07, 0.28, 'highpass', 2200, 900, 0.6);
       this.tone('sine', 120, 70, 0.09, 0.3);
+    } else if (kind === 'flame') {
+      this.noise(0.11, 0.32, 'bandpass', 760 * p, 280, 0.8);
+      this.noise(0.07, 0.18, 'highpass', 2500, 1100, 0.5);
     } else {
       this.noise(0.11, 0.52, 'bandpass', 2000 * p, 600, 0.9);
       this.tone('triangle', 230 * p, 85, 0.07, 0.26);

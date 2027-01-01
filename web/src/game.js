@@ -505,6 +505,7 @@ export class Game {
     this.turrets = [];
     this.traps = [];
     this.firePatches = [];
+    this.flameCones = [];
     this.corrosivePuddles = [];
     this.barrels = (this.map.barrels || []).map((b) => ({
       ...b,
@@ -594,7 +595,7 @@ export class Game {
       activeSlot: 'melee',
       gun: null,
       melee: WEAPONS.crowbar,
-      ammoReserves: { pistol: 0, shotgun: 0, smg: 0, rifle: 0, bolts: 0 },
+      ammoReserves: { pistol: 0, shotgun: 0, smg: 0, rifle: 0, bolts: 0, fuel: 0 },
       components: { barrel: 0, sawblade: 0, energy_core: 0, propane: 0 },
       scrap: 0,
       shopVoucher: false,
@@ -656,6 +657,7 @@ export class Game {
       reticleHot: false,
       mouseWorld: { x: 0, y: 0 },
       grenadeCd: 0,
+      flamePatchCd: 0,
       repairTickAccum: 0,
     };
   }
@@ -2332,6 +2334,13 @@ export class Game {
       l.life -= dt;
       if (l.life <= 0) this.lights.splice(i, 1);
     }
+    if (this.flameCones && this.flameCones.length) {
+      for (let i = this.flameCones.length - 1; i >= 0; i--) {
+        const fc = this.flameCones[i];
+        fc.life -= dt;
+        if (fc.life <= 0) this.flameCones.splice(i, 1);
+      }
+    }
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const f = this.floatingTexts[i];
       f.life -= dt;
@@ -3569,6 +3578,7 @@ export class Game {
     p.attackCd = Math.max(0, p.attackCd - dt);
     p.shoveCd = Math.max(0, p.shoveCd - dt);
     p.dashCd = Math.max(0, p.dashCd - dt);
+    p.flamePatchCd = Math.max(0, (p.flamePatchCd || 0) - dt);
     p.slowTimer = Math.max(0, p.slowTimer - dt);
     p.hurtTimer += dt;
     if (p.swingAnim > 0) p.swingAnim = Math.max(0, p.swingAnim - dt);
@@ -3866,6 +3876,10 @@ export class Game {
       const missing = def.clip - gun.clip;
       baseDmg += (def.eraseBonus * missing) / def.clip;
     }
+    if (def.flame) {
+      this.fireFlamePulse(p, def, baseDmg);
+      return;
+    }
     for (let n = 0; n < pellets; n++) {
       const spreadRad = ((def.spread || 2) * Math.PI) / 180;
       const a = p.aimAngle + (Math.random() - 0.5) * 2 * spreadRad;
@@ -3909,6 +3923,116 @@ export class Game {
         drag: 3,
       });
     }
+  }
+
+  fireFlamePulse(p, def, baseDmg) {
+    const originX = p.x + Math.cos(p.aimAngle) * 15;
+    const originY = p.y + Math.sin(p.aimAngle) * 15;
+    const range = def.range || 140;
+    const half = ((def.spread ?? 26) * Math.PI) / 180;
+    this.flameCones.push({
+      x: originX,
+      y: originY,
+      angle: p.aimAngle,
+      range,
+      halfAngle: half,
+      life: 0.09,
+      maxLife: 0.09,
+      seed: Math.random() * 10,
+    });
+    if (this.flameCones.length > 24) this.flameCones.shift();
+    let hits = 0;
+    for (const z of this.zombies) {
+      if (z.dead) continue;
+      const dx = z.x - p.x;
+      const dy = z.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range + z.radius) continue;
+      const ang = Math.atan2(dy, dx);
+      const edge = d > 0.001 ? Math.atan2(z.radius, d) : 0;
+      if (Math.abs(angleDiff(ang, p.aimAngle)) > half + edge) continue;
+      if (!this.hasLineOfSight(p.x, p.y, z.x, z.y, true)) continue;
+      this.damageZombie(z, baseDmg, {
+        source: 'player',
+        owner: p,
+        weaponId: def.id,
+        knock: def.knock || 0,
+        angle: ang,
+        showNumber: false,
+      });
+      if (!z.dead) this.applyFlameBurn(z, def, p, 'player');
+      hits++;
+    }
+    this.stats.bulletsFired += 1;
+    if (hits > 0) this.stats.bulletsHit += 1;
+    if ((p.flamePatchCd || 0) <= 0) {
+      p.flamePatchCd = (def.flamePatchEvery || 0.24) / (p.mult.attackSpeedMul || 1);
+      const ang = p.aimAngle + (Math.random() - 0.5) * 2 * half * 0.6;
+      let px = p.x;
+      let py = p.y;
+      for (let d = 16; d <= range * 0.85; d += 12) {
+        const nx = p.x + Math.cos(ang) * d;
+        const ny = p.y + Math.sin(ang) * d;
+        if (this.pointBlockedWalls(nx, ny)) break;
+        px = nx;
+        py = ny;
+      }
+      if (dist2(px, py, p.x, p.y) > 16 * 16) {
+        this.firePatches.push({
+          x: px,
+          y: py,
+          radius: def.flamePatchRadius || 28,
+          life: def.flamePatchLife || 1.6,
+          maxLife: def.flamePatchLife || 1.6,
+          tick: 0.05,
+          tickInterval: def.flamePatchTick || 0.35,
+          tickDamage: def.flamePatchDamage || 3,
+          weaponId: def.id,
+          ownerPlayer: p,
+          seed: Math.random() * 10,
+          smokeAccum: 0,
+        });
+        if (this.firePatches.length > 96) this.firePatches.shift();
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = p.aimAngle + rand(-half, half) * 0.75;
+      const d = rand(18, range * 0.9);
+      this.addParticle({
+        kind: i % 2 === 0 ? 'rect' : 'smoke',
+        x: p.x + Math.cos(a) * d,
+        y: p.y + Math.sin(a) * d,
+        vx: Math.cos(a) * rand(20, 80),
+        vy: Math.sin(a) * rand(20, 80),
+        life: rand(0.12, 0.26),
+        maxLife: 0.26,
+        size: i % 2 === 0 ? rand(2, 3.6) : rand(5, 8),
+        color: i % 2 === 0 ? (i === 0 ? '#ffd27a' : '#ff8b42') : 'rgba(84,66,56,0.3)',
+        drag: 3,
+      });
+    }
+    this.lights.push({
+      x: p.x + Math.cos(p.aimAngle) * range * 0.55,
+      y: p.y + Math.sin(p.aimAngle) * range * 0.55,
+      r: 96,
+      color: '#ff9a4a',
+      life: 0.08,
+      maxLife: 0.08,
+    });
+    this.audio.shoot(def.sfx || 'flame');
+    this.shake = Math.min(12, this.shake + 0.25);
+  }
+
+  applyFlameBurn(z, def, owner, source = 'player') {
+    if (!z || z.dead || !def) return;
+    const time = def.flameBurnTime ?? 2;
+    z.burnTimer = Math.max(z.burnTimer || 0, time);
+    z.burnTickInterval = def.flameBurnTick ?? 0.35;
+    z.burnDamage = def.flameBurnDamage ?? 3;
+    if (!(z.burnTick > 0)) z.burnTick = z.burnTickInterval;
+    z.burnOwner = owner || null;
+    z.burnWeaponId = def.id || null;
+    z.burnSource = source;
   }
 
   doMeleeAttack(i = 0) {
@@ -4145,14 +4269,15 @@ export class Game {
       patch.tick -= dt;
       patch.smokeAccum += dt;
       if (patch.tick <= 0) {
-        patch.tick += MOLOTOV_TICK_INTERVAL;
+        patch.tick += patch.tickInterval || MOLOTOV_TICK_INTERVAL;
         for (const z of this.zombies) {
           if (z.dead) continue;
           const rr = patch.radius + z.radius * 0.5;
           if (dist2(z.x, z.y, patch.x, patch.y) <= rr * rr) {
-            this.damageZombie(z, MOLOTOV_TICK_DAMAGE, {
+            this.damageZombie(z, patch.tickDamage ?? MOLOTOV_TICK_DAMAGE, {
               source: 'player',
               owner: patch.ownerPlayer || null,
+              weaponId: patch.weaponId || null,
               knock: 0,
               showNumber: false,
             });
@@ -5702,6 +5827,13 @@ export class Game {
       screamBuffTimer: 0,
       screamFx: 0,
       screamFxRadius: 0,
+      burnTimer: 0,
+      burnTick: 0,
+      burnTickInterval: 0.35,
+      burnDamage: 3,
+      burnOwner: null,
+      burnWeaponId: null,
+      burnSource: 'player',
       windup: 0,
       windupType: null,
       telegraph: 0,
@@ -5749,6 +5881,21 @@ export class Game {
       z.screamBuffTimer = Math.max(0, (z.screamBuffTimer || 0) - dt);
       z.screamFx = Math.max(0, (z.screamFx || 0) - dt);
       if (z.telegraph > 0) z.telegraph -= dt;
+      if ((z.burnTimer || 0) > 0) {
+        z.burnTimer = Math.max(0, z.burnTimer - dt);
+        z.burnTick = (z.burnTick || 0) - dt;
+        if (z.burnTimer > 0 && z.burnTick <= 0.0001) {
+          z.burnTick = z.burnTickInterval || 0.35;
+          this.damageZombie(z, z.burnDamage || 3, {
+            source: z.burnSource || 'player',
+            owner: z.burnOwner || null,
+            weaponId: z.burnWeaponId || null,
+            knock: 0,
+            showNumber: false,
+          });
+          if (z.dead) continue;
+        }
+      }
 
       // Knockback motion (a rooted zombie stays put)
       if ((z.rootTimer || 0) <= 0) {

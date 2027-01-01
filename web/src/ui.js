@@ -257,6 +257,8 @@ function iconSvg(name) {
       return base + '<path d="M12 2l6 6-6 14L6 8zm0 4.5L8.7 9.8 12 17.5l3.3-7.7z"/></svg>';
     case 'flame':
       return base + '<path d="M12 2c2 4 5 6 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-5 .5 1.5 1.2 2.4 2 3 .2-3 .7-5.5 1-8z"/></svg>';
+    case 'flamethrower':
+      return base + '<path d="M3 9h7v6H3zM4.5 6h4v3h-4zM10 11h5l2-2v6l-2-2h-5z"/><path d="M19.5 10c1.3 1.2 1.9 2.1 1.9 3.1a1.9 1.9 0 0 1-3.8 0c0-1 .6-1.9 1.9-3.1z"/></svg>';
     case 'shield':
       return base + '<path d="M12 2l8 3v6c0 5-3.4 8.6-8 11-4.6-2.4-8-6-8-11V5z"/></svg>';
     case 'boot':
@@ -405,6 +407,7 @@ function guideZombieSpecial(def) {
 
 function guideWeaponSpecial(def) {
   const bits = [];
+  if (def.flame) bits.push('Short-range cone of flame that sets zombies burning and leaves small fire patches');
   if (def.explosive) bits.push(`Explosive impact (${def.explosive.radius} radius, ${def.explosive.dmg} damage)`);
   if (def.ricochet) bits.push('Rounds ricochet once off walls');
   if (def.pierce > 0) bits.push(`Pierces ${def.pierce + 1} targets`);
@@ -420,6 +423,7 @@ function guideWeaponSpecial(def) {
 
 function guideWeaponTip(def) {
   if (def.isVariant) return 'Craft it at the Workbench to keep the base weapon rhythm with upgraded stats; check ammo before a wave.';
+  if (def.flame) return 'Get close and sweep the cone across packs — burning and fire patches add up, but the fuel drains fast, so reload before the horde closes in.';
   if (def.explosive) return 'Fire into packed groups and away from your own feet — the blast hurts survivors too.';
   if (def.pierce > 0) return 'Line up a corridor of zombies before firing so one bolt skewers the whole column.';
   if (def.ricochet) return 'Bounce rounds around corners when zombies bunch up in a doorway.';
@@ -478,6 +482,8 @@ function codexIconSvg(category, id, def = null) {
         return base + '<path d="M1 10h19v3h-8l-3 2H6v-3H1zM8 7h6v3"/></svg>';
       case 'crossbow':
         return base + '<path d="M12 3l4 6H8zM11 9v11M5 15l7-4 7 4M4 14l8 4 8-4"/></svg>';
+      case 'flamethrower':
+        return base + '<path d="M3 9h6v6H3zM4.5 6h3v3h-3zM9 11h5l2-2v6l-2-2H9z"/><path d="M19 10c1.4 1.2 2 2.2 2 3.2a2 2 0 0 1-4 0c0-1 .6-2 2-3.2z"/></svg>';
       default:
         return base + '<path d="M19 4l1.5 1.5-9 9-2-2 9-9zM11 13l-3 3M5 19l4-4M4 20l2-2"/></svg>';
     }
@@ -556,6 +562,9 @@ function itemUnlock(id) {
 function weaponStatsLine(w) {
   if (w.class === 'melee') {
     return `DMG ${w.dmg} · RANGE ${w.range} · SWING ${w.delay}s`;
+  }
+  if (w.flame) {
+    return `DMG ${w.dmg}/tick · CLIP ${w.clip} · CONE ${w.range} · BURN`;
   }
   return `DMG ${w.dmg}${w.pellets > 1 ? '×' + w.pellets : ''} · CLIP ${w.clip} · ${w.delay}s${w.auto ? ' · AUTO' : ''}`;
 }
@@ -8067,7 +8076,9 @@ export class UI {
         const meta =
           w.class === 'melee'
             ? `Melee · DMG ${w.dmg} · Range ${w.range}`
-            : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
+            : w.flame
+              ? `Flame · DMG ${w.dmg}/tick · Cone ${w.range} · Clip ${w.clip}`
+              : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
         return this.trainingCard({
           kind: 'weapon',
           id,
@@ -8115,7 +8126,9 @@ export class UI {
     const weaponMeta =
       w.class === 'melee'
         ? `Melee · DMG ${w.dmg} · Range ${w.range}`
-        : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
+        : w.flame
+          ? `Flame · DMG ${w.dmg}/tick · Cone ${w.range} · Clip ${w.clip} · Burn ${w.flameBurnTime}s`
+          : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
     return `<div class="training-loadout-row">
         <span>Weapon</span>
         <b>${esc(w.name)}${w.isVariant ? ' <em>CRAFTED</em>' : ''}</b>

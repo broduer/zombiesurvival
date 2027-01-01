@@ -2719,6 +2719,7 @@ export class Renderer {
     this.drawBullets(ctx, game);
     this.drawProjectiles(ctx, game);
     this.drawParticles(ctx, game);
+    this.drawFlameCones(ctx, game);
 
     // Subway express train and track warnings
     this.drawTrain(ctx, game);
@@ -2941,6 +2942,15 @@ export class Renderer {
       const k = clamp(fp.life / Math.max(0.1, fp.maxLife || 4.5), 0, 1);
       const flick = 0.72 + 0.28 * Math.sin(game.time * 11 + fp.seed);
       cutLight(fp.x, fp.y, fp.radius * 3 * (0.72 + 0.28 * k), 0.28 + 0.62 * flick * k);
+    }
+    // Flamethrower cones light the corridor ahead
+    for (const fc of game.flameCones || []) {
+      cutLight(
+        fc.x + Math.cos(fc.angle) * fc.range * 0.45,
+        fc.y + Math.sin(fc.angle) * fc.range * 0.45,
+        fc.range * 0.9,
+        0.7
+      );
     }
     // Storm strike warning circles and impact flashes
     for (const w of game.stormStrikeWarnings || []) {
@@ -6599,6 +6609,59 @@ export class Renderer {
     }
   }
 
+  drawFlameCones(ctx, game) {
+    const t = game.time;
+    for (const fc of game.flameCones || []) {
+      const k = clamp(fc.life / Math.max(0.001, fc.maxLife || 0.09), 0, 1);
+      const reach = fc.range * (0.86 + 0.14 * k);
+      const half = fc.halfAngle || 0.45;
+      ctx.save();
+      ctx.translate(fc.x, fc.y);
+      ctx.rotate(fc.angle);
+      ctx.globalCompositeOperation = 'lighter';
+      const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, reach);
+      grad.addColorStop(0, `rgba(255,232,156,${0.34 * k})`);
+      grad.addColorStop(0.32, `rgba(255,162,62,${0.28 * k})`);
+      grad.addColorStop(0.7, `rgba(238,92,32,${0.17 * k})`);
+      grad.addColorStop(1, 'rgba(176,48,18,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, reach, -half, half);
+      ctx.closePath();
+      ctx.fill();
+      const core = ctx.createRadialGradient(0, 0, 2, 0, 0, reach * 0.64);
+      core.addColorStop(0, `rgba(255,246,204,${0.3 * k})`);
+      core.addColorStop(0.5, `rgba(255,190,82,${0.16 * k})`);
+      core.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, reach * 0.64, -half * 0.55, half * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      for (let i = -1; i <= 1; i++) {
+        const a = i * half * 0.42 + Math.sin(t * 21 + fc.seed + i * 1.7) * 0.08;
+        const len = reach * (0.72 + 0.12 * Math.sin(t * 17 + i + fc.seed));
+        const tipX = Math.cos(a) * len;
+        const tipY = Math.sin(a) * len;
+        const w = 6 + 2 * Math.sin(t * 19 + i);
+        const tongue = ctx.createLinearGradient(0, 0, tipX, tipY);
+        tongue.addColorStop(0, `rgba(255,236,170,${0.32 * k})`);
+        tongue.addColorStop(0.6, `rgba(255,140,52,${0.2 * k})`);
+        tongue.addColorStop(1, 'rgba(200,60,20,0)');
+        ctx.fillStyle = tongue;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(tipX - Math.sin(a) * w, tipY + Math.cos(a) * w);
+        ctx.lineTo(tipX + Math.sin(a) * w, tipY - Math.cos(a) * w);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   drawFirePatches(ctx, game) {
     const t = game.time;
     for (const fp of game.firePatches || []) {
@@ -7668,6 +7731,50 @@ export class Renderer {
       ctx.lineTo(25.5, 2.4);
       ctx.closePath();
       ctx.fill();
+    } else if (icon === 'flamethrower') {
+      ctx.translate(0, 0.6);
+      // paired fuel cylinders strapped to the back of the gun
+      const tank = ctx.createLinearGradient(0, -5, 0, 5);
+      tank.addColorStop(0, '#a84a2c');
+      tank.addColorStop(0.5, '#7c3520');
+      tank.addColorStop(1, '#4a1f16');
+      ctx.fillStyle = tank;
+      this.roundRect(ctx, -8, -5, 15, 3.8, 1.7);
+      ctx.fill();
+      ctx.stroke();
+      this.roundRect(ctx, -8, 1.2, 15, 3.8, 1.7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(-6, -4.2, 10, 1);
+      ctx.fillRect(-6, 2, 10, 1);
+      // hose loop
+      ctx.strokeStyle = '#23282e';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-4, 5);
+      ctx.quadraticCurveTo(-6, 8.4, -1, 9.2);
+      ctx.stroke();
+      // receiver and nozzle
+      const metal = ctx.createLinearGradient(0, -3.4, 0, 3.4);
+      metal.addColorStop(0, '#6d7a86');
+      metal.addColorStop(0.4, '#414a53');
+      metal.addColorStop(1, '#1e252b');
+      ctx.fillStyle = metal;
+      this.roundRect(ctx, 5, -3.2, 12, 6.4, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#242c33';
+      this.roundRect(ctx, 16, -2.4, 13, 4.8, 1.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillRect(17, -1.9, 10, 1);
+      // pilot light at the nozzle
+      ctx.fillStyle = 'rgba(255,190,90,0.9)';
+      ctx.beginPath();
+      ctx.ellipse(31, 0, 2.6, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // shotgun / rifle / smg
       const longGun = icon === 'shotgun' || icon === 'rifle';
@@ -8534,6 +8641,29 @@ export class Renderer {
       ctx.arc(z.x, z.y + 2, r * 1.24, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if ((z.burnTimer || 0) > 0) {
+      const flick = 0.62 + 0.38 * Math.sin(t * 18 + z.seed);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) {
+        const ang = t * 5 + i * 2.1 + z.seed;
+        const fx = z.x + Math.cos(ang) * r * 0.5;
+        const fy = z.y + Math.sin(ang) * r * 0.35 - r * 0.45;
+        const flameH = r * (0.7 + 0.25 * Math.sin(t * 17 + i + z.seed));
+        const g = ctx.createLinearGradient(fx, fy + 4, fx, fy - flameH);
+        g.addColorStop(0, `rgba(255,220,130,${0.78 * flick})`);
+        g.addColorStop(0.55, `rgba(255,120,40,${0.62 * flick})`);
+        g.addColorStop(1, 'rgba(180,40,20,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(fx - 3, fy + 3);
+        ctx.quadraticCurveTo(fx - 4, fy - flameH * 0.4, fx + Math.sin(t * 13 + i) * 1.5, fy - flameH);
+        ctx.quadraticCurveTo(fx + 4, fy - flameH * 0.35, fx + 3, fy + 3);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
     if (def?.screamer) {

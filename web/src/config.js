@@ -54,6 +54,7 @@ export const AMMO = {
   smg: { name: 'SMG Rounds', reserve: 140, pickup: 30, color: '#e8c85b' },
   rifle: { name: 'Rifle Rounds', reserve: 140, pickup: 32, color: '#c7d6e0' },
   bolts: { name: 'Crossbow Bolts', reserve: 18, pickup: 4, color: '#59d0c8' },
+  fuel: { name: 'Flamethrower Fuel', reserve: 160, pickup: 40, color: '#ff9a4a' },
 };
 
 const melee = (def) => ({
@@ -489,6 +490,34 @@ export const WEAPONS = {
     unlock: 9,
     sfx: 'rifle',
   }),
+  flamethrower: gun({
+    id: 'flamethrower',
+    name: 'Flamethrower',
+    icon: 'flamethrower',
+    desc: 'A short-range cone of burning fuel. Ignites zombies and leaves small fire patches, but drains fuel fast.',
+    dmg: 5,
+    clip: 45,
+    delay: 0.07,
+    spread: 26,
+    reload: 1.9,
+    ammo: 'fuel',
+    range: 140,
+    knock: 0,
+    auto: true,
+    flame: true,
+    flameBurnTime: 2,
+    flameBurnTick: 0.35,
+    flameBurnDamage: 3,
+    flamePatchEvery: 0.24,
+    flamePatchRadius: 28,
+    flamePatchLife: 1.6,
+    flamePatchTick: 0.35,
+    flamePatchDamage: 3,
+    worth: 75,
+    price: 85,
+    unlock: 6,
+    sfx: 'flame',
+  }),
 };
 
 // ---------- Weapon components, assembly variants & scrap ----------
@@ -906,6 +935,7 @@ export const SHOP_AMMO = [
   { id: 'ammo_smg', cat: 'ammo', name: 'SMG Rounds', icon: 'ammo', ammo: 'smg', amount: 90, cost: 12, desc: '+90 SMG rounds.' },
   { id: 'ammo_rifle', cat: 'ammo', name: 'Rifle Rounds', icon: 'ammo', ammo: 'rifle', amount: 90, amountAlt: 90, cost: 15, desc: '+90 rifle rounds.' },
   { id: 'ammo_bolts', cat: 'ammo', name: 'Crossbow Bolts', icon: 'ammo', ammo: 'bolts', amount: 12, cost: 12, desc: '+12 crossbow bolts.' },
+  { id: 'ammo_fuel', cat: 'ammo', name: 'Flamethrower Fuel', icon: 'flame', ammo: 'fuel', amount: 80, cost: 15, desc: '+80 flamethrower fuel.' },
 ];
 
 // ---------- Zombies ----------

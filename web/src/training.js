@@ -154,6 +154,8 @@ export class TrainingRange {
       dustWall: null,
       hailBurst: null,
       weatherTransition: null,
+      flameCones: [],
+      firePatches: [],
     };
 
     this.running = false;
@@ -202,6 +204,9 @@ export class TrainingRange {
     this.particles = [];
     this.bullets = [];
     this.slashes = [];
+    this.flameCones = [];
+    this.firePatches = [];
+    this.flamePatchCd = 0;
     this.muzzle = null;
     this.deadTimer = 0;
     this.hitFlash = 0;
@@ -720,6 +725,8 @@ export class TrainingRange {
     g.dustWall = this.dustWall;
     g.hailBurst = this.hailBurst;
     g.weatherTransition = this.weatherTransition;
+    g.flameCones = this.flameCones;
+    g.firePatches = this.firePatches;
     g.phase = 'wave';
     g.roundOver = false;
   }
@@ -772,6 +779,7 @@ export class TrainingRange {
     this.reloadTimer = 0;
     this.reloadTotal = 0;
     this.attackCd = 0;
+    this.flamePatchCd = 0;
   }
 
   clearPracticeTracking() {
@@ -912,6 +920,10 @@ export class TrainingRange {
       slowTimer: 0,
       rootTimer: 0,
       slowed: 0,
+      burnTimer: 0,
+      burnTick: 0,
+      burnTickInterval: 0.35,
+      burnDamage: 3,
       attackCd: 0,
       lungeCd: 1,
       lungeTimer: 0,
@@ -1138,6 +1150,8 @@ export class TrainingRange {
       if (this.target && !this.target.dead) {
         this.target.hp = this.target.hpMax;
         this.target.hitFlash = 0;
+        this.target.burnTimer = 0;
+        this.target.burnTick = 0;
       }
       this._emitStats(true);
       return;
@@ -1149,6 +1163,8 @@ export class TrainingRange {
     } else {
       this.target.hp = this.target.hpMax;
       this.target.hitFlash = 0;
+      this.target.burnTimer = 0;
+      this.target.burnTick = 0;
       this.deadTimer = 0;
     }
     this._emitStats(true);
@@ -1173,6 +1189,8 @@ export class TrainingRange {
     this.bullets.length = 0;
     this.floating.length = 0;
     this.slashes.length = 0;
+    this.flameCones.length = 0;
+    this.firePatches.length = 0;
     this.muzzle = null;
     this.shake = 0;
     this.recoil = 0;
@@ -1184,6 +1202,8 @@ export class TrainingRange {
     this.floating.length = 0;
     this.particles.length = 0;
     this.slashes.length = 0;
+    this.flameCones.length = 0;
+    this.firePatches.length = 0;
     this.muzzle = null;
     this.deadTimer = 0;
     this.hitFlash = 0;
@@ -1323,8 +1343,18 @@ export class TrainingRange {
     this._updateDrill(dt);
     this._updateWeatherFx(dt);
     this.attackCd = Math.max(0, this.attackCd - dt);
+    this.flamePatchCd = Math.max(0, (this.flamePatchCd || 0) - dt);
     h.swingAnim = Math.max(0, h.swingAnim - dt);
     if (this.target) this.target.hitFlash = Math.max(0, this.target.hitFlash - dt);
+    if (this.target && !this.target.dead && (this.target.burnTimer || 0) > 0) {
+      const t = this.target;
+      t.burnTimer = Math.max(0, t.burnTimer - dt);
+      t.burnTick = (t.burnTick || 0) - dt;
+      if (t.burnTimer > 0 && t.burnTick <= 0.0001) {
+        t.burnTick = t.burnTickInterval || 0.35;
+        this._applyDamage(t.burnDamage || 3, { kind: 'firearm' });
+      }
+    }
     if (this.target && !this.target.dead) {
       const t = this.target;
       t.attackCd = Math.max(0, (Number(t.attackCd) || 0) - dt);
@@ -1427,6 +1457,31 @@ export class TrainingRange {
       }
     }
     this.triggerQueued = false;
+
+    // Flamethrower cones and small fire patches
+    for (let i = this.flameCones.length - 1; i >= 0; i--) {
+      const fc = this.flameCones[i];
+      fc.life -= dt;
+      if (fc.life <= 0) this.flameCones.splice(i, 1);
+    }
+    for (let i = this.firePatches.length - 1; i >= 0; i--) {
+      const fp = this.firePatches[i];
+      fp.life -= dt;
+      if (fp.life <= 0) {
+        this.firePatches.splice(i, 1);
+        continue;
+      }
+      fp.tick = (fp.tick || 0) - dt;
+      if (fp.tick <= 0) {
+        fp.tick += fp.tickInterval || 0.35;
+        if (this.target && !this.target.dead) {
+          const rr = fp.radius + this.target.radius * 0.5;
+          if (dist2(this.target.x, this.target.y, fp.x, fp.y) <= rr * rr) {
+            this._applyDamage(fp.tickDamage || 3, { kind: 'firearm' });
+          }
+        }
+      }
+    }
 
     // Bullets
     for (let i = this.bullets.length - 1; i >= 0; i--) {
@@ -1533,10 +1588,18 @@ export class TrainingRange {
     this.shake = Math.min(10, this.shake + (def.sfx === 'heavy' ? 3 : 1.2));
   }
 
+  _applyTargetBurn(def) {
+    const t = this.target;
+    if (!t || t.dead) return;
+    t.burnTimer = Math.max(t.burnTimer || 0, def.flameBurnTime ?? 2);
+    t.burnTickInterval = def.flameBurnTick ?? 0.35;
+    t.burnDamage = def.flameBurnDamage ?? 3;
+    if (!(t.burnTick > 0)) t.burnTick = t.burnTickInterval;
+  }
+
   _fireGun() {
     const h = this.human;
     const def = this.weapon;
-    const pellets = Math.max(1, def.pellets || 1);
     this.clip = Math.max(0, this.clip - 1);
     if (h.gun) h.gun.clip = this.clip;
     const delay = Math.max(0.05, (def.delay || 0.2) / (this.mult.attackSpeedMul || 1));
@@ -1552,6 +1615,85 @@ export class TrainingRange {
       const missing = clipMax - this.clip;
       baseDmg += (def.eraseBonus * missing) / clipMax;
     }
+    if (def.flame) {
+      const range = def.range || 140;
+      const half = ((def.spread ?? 26) * Math.PI) / 180;
+      this.flameCones.push({
+        x: originX,
+        y: originY,
+        angle: h.aimAngle,
+        range,
+        halfAngle: half,
+        life: 0.09,
+        maxLife: 0.09,
+        seed: Math.random() * 10,
+      });
+      if (this.flameCones.length > 24) this.flameCones.shift();
+      let hit = false;
+      const t = this.target;
+      if (t && !t.dead) {
+        const dx = t.x - h.x;
+        const dy = t.y - h.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= range + t.radius && d > 0.001) {
+          const ang = Math.atan2(dy, dx);
+          const edge = Math.atan2(t.radius, d);
+          if (Math.abs(angleDiff(ang, h.aimAngle)) <= half + edge) {
+            const applied = this._applyDamage(baseDmg, { kind: 'firearm', vx: dx, vy: dy });
+            this._recordShotHit(shot?.id, applied, t.dead);
+            if (!t.dead) this._applyTargetBurn(def);
+            this._recordHeatmap(t.x, t.y, true);
+            this._spawnHitParticles(t.x - Math.cos(ang) * 4, t.y - Math.sin(ang) * 4, h.aimAngle, '#ffb068');
+            hit = true;
+          }
+        }
+      }
+      if (!hit) {
+        const mx = clamp(h.x + Math.cos(h.aimAngle) * range * 0.8, 8, ARENA_W - 8);
+        const my = clamp(h.y + Math.sin(h.aimAngle) * range * 0.8, 8, ARENA_H - 8);
+        this._recordHeatmap(mx, my, false);
+      }
+      this.stats.shotsFired += 1;
+      if (hit) this.stats.hits += 1;
+      if ((this.flamePatchCd || 0) <= 0) {
+        this.flamePatchCd = (def.flamePatchEvery || 0.24) / (this.mult.attackSpeedMul || 1);
+        const ang = h.aimAngle + (Math.random() - 0.5) * 2 * half * 0.6;
+        const d = rand(range * 0.45, range * 0.9);
+        const px = clamp(h.x + Math.cos(ang) * d, 14, ARENA_W - 14);
+        const py = clamp(h.y + Math.sin(ang) * d, 14, ARENA_H - 14);
+        this.firePatches.push({
+          x: px,
+          y: py,
+          radius: def.flamePatchRadius || 28,
+          life: def.flamePatchLife || 1.6,
+          maxLife: def.flamePatchLife || 1.6,
+          tick: 0.05,
+          tickInterval: def.flamePatchTick || 0.35,
+          tickDamage: def.flamePatchDamage || 3,
+          seed: Math.random() * 10,
+        });
+        if (this.firePatches.length > 24) this.firePatches.shift();
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = h.aimAngle + rand(-half, half) * 0.75;
+        const dd = rand(18, range * 0.9);
+        this.particles.push({
+          x: h.x + Math.cos(a) * dd,
+          y: h.y + Math.sin(a) * dd,
+          vx: Math.cos(a) * rand(20, 80),
+          vy: Math.sin(a) * rand(20, 80),
+          life: rand(0.12, 0.26),
+          maxLife: 0.26,
+          size: i % 2 === 0 ? rand(1.8, 3.6) : rand(4.5, 7),
+          color: i % 2 === 0 ? (i === 0 ? '#ffd27a' : '#ff8b42') : 'rgba(84,66,56,0.3)',
+        });
+      }
+      this.muzzle = { x: originX, y: originY, angle: h.aimAngle, life: 0.05, maxLife: 0.05, size: 12 };
+      this.audio?.shoot?.(def.sfx || 'flame');
+      if (this.clip <= 0) this._startReload();
+      return;
+    }
+    const pellets = Math.max(1, def.pellets || 1);
     for (let n = 0; n < pellets; n++) {
       const spreadRad = ((def.spread ?? 2) * Math.PI) / 180;
       const a = h.aimAngle + (Math.random() - 0.5) * 2 * spreadRad;
@@ -2177,6 +2319,8 @@ export class TrainingRange {
 
     // World-space scene
     ctx.save();
+    this.drawGame.flameCones = this.flameCones;
+    this.drawGame.firePatches = this.firePatches;
     ctx.translate(this.offsetX + shakeX, this.offsetY + shakeY);
     ctx.scale(this.scale, this.scale);
     const tools = this.drawTools;
@@ -2243,6 +2387,7 @@ export class TrainingRange {
     }
     // boss ability preview telegraph rings
     this._drawBossPreviewTelegraph(ctx);
+    this.drawTools.drawFirePatches(ctx, this.drawGame);
     // shadows
     const drawShadow = (x, y, rx, ry) => {
       ctx.fillStyle = 'rgba(0,0,0,0.42)';
@@ -2258,6 +2403,7 @@ export class TrainingRange {
     }
     // player
     this.drawTools.drawHuman(ctx, this.human, this.drawGame);
+    this.drawTools.drawFlameCones(ctx, this.drawGame);
     this._drawHeatmap(ctx);
     this._drawBossPreviewEffects(ctx);
 
