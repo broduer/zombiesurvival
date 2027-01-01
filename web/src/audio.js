@@ -242,6 +242,19 @@ export class AudioEngine {
     this.noise(0.07, 0.25, 'bandpass', 1700, 600, 1.4);
   }
 
+  chainsaw() {
+    if (!this.ctx) return;
+    const p = 0.94 + Math.random() * 0.12;
+    this.tone('sawtooth', 96 * p, 82 * p, 0.11, 0.22);
+    this.noise(0.12, 0.4, 'bandpass', 1180 * p, 520, 1.8);
+  }
+
+  chainsawStall() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 74, 30, 0.38, 0.26);
+    this.noise(0.2, 0.24, 'lowpass', 560, 160, 0.8);
+  }
+
   hitFlesh() {
     this.noise(0.08, 0.25, 'bandpass', 1100, 450, 1.2, 0, this.sfxGain);
   }

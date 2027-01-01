@@ -7468,6 +7468,58 @@ export class Renderer {
         ctx.fill();
         return;
       }
+      if (id === 'chainsaw') {
+        const rev = (h.chainsawRev || 0) > 0 || (h.swingAnim || 0) > 0;
+        ctx.translate(0, rev ? Math.sin(t * 70) * 0.35 : 0);
+        // motor housing
+        const body = ctx.createLinearGradient(0, -4.4, 0, 4.4);
+        body.addColorStop(0, '#e39a42');
+        body.addColorStop(0.5, '#b85e22');
+        body.addColorStop(1, '#6e3414');
+        ctx.fillStyle = body;
+        this.roundRect(ctx, 1.5, -4.4, 13, 8.8, 2.2);
+        ctx.fill();
+        ctx.strokeStyle = '#1b1f23';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // top handle
+        ctx.strokeStyle = '#242a2f';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(4, -4.2);
+        ctx.quadraticCurveTo(8, -7.8, 12, -4.6);
+        ctx.stroke();
+        // guide bar and chain teeth
+        const bar = ctx.createLinearGradient(14, -2.4, 31, 2.4);
+        bar.addColorStop(0, '#8b959c');
+        bar.addColorStop(0.6, '#c4ccd1');
+        bar.addColorStop(1, '#eef2f4');
+        ctx.fillStyle = bar;
+        this.roundRect(ctx, 14, -2.4, 21, 4.8, 1.9);
+        ctx.fill();
+        ctx.strokeStyle = '#252c31';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.strokeStyle = rev ? '#f7fbff' : '#b9c1c7';
+        ctx.lineWidth = 1.2;
+        const toothShift = rev ? Math.floor((t * 32) % 2) : 0;
+        for (let i = 0; i < 7; i++) {
+          const tx = 15.5 + ((i + toothShift * 0.5) / 7) * 18.5;
+          const edge = i % 2 === 0 ? -1 : 1;
+          ctx.beginPath();
+          ctx.moveTo(tx, edge * 2.3);
+          ctx.lineTo(tx + 1.1, edge * 3.7);
+          ctx.stroke();
+        }
+        if (rev) {
+          ctx.fillStyle = `rgba(255,${120 + 70 * Math.sin(t * 28)},55,0.6)`;
+          ctx.beginPath();
+          ctx.arc(29.2, 0, 2 + Math.sin(t * 30) * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
       // grip
       ctx.fillStyle = '#3a2a1d';
       this.roundRect(ctx, -1.5, -1.7, 11, 3.4, 1.6);

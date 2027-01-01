@@ -259,6 +259,8 @@ function iconSvg(name) {
       return base + '<path d="M12 2c2 4 5 6 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-5 .5 1.5 1.2 2.4 2 3 .2-3 .7-5.5 1-8z"/></svg>';
     case 'flamethrower':
       return base + '<path d="M3 9h7v6H3zM4.5 6h4v3h-4zM10 11h5l2-2v6l-2-2h-5z"/><path d="M19.5 10c1.3 1.2 1.9 2.1 1.9 3.1a1.9 1.9 0 0 1-3.8 0c0-1 .6-1.9 1.9-3.1z"/></svg>';
+    case 'chainsaw':
+      return base + '<path d="M2 8h6v8H2zM8 10h13v4H8zM9 7.5l2 1.5v1.5L9 9zm3 0l2 1.5v1.5L12 9zm3 0l2 1.5v1.5L15 9zm3 0l2 1.5v1.5L18 9zM9 14.5l2 1.5v1.5l-2-1.5zm3 0l2 1.5v1.5l-2-1.5zm3 0l2 1.5v1.5l-2-1.5zm3 0l2 1.5v1.5l-2-1.5z"/></svg>';
     case 'shield':
       return base + '<path d="M12 2l8 3v6c0 5-3.4 8.6-8 11-4.6-2.4-8-6-8-11V5z"/></svg>';
     case 'boot':
@@ -407,6 +409,7 @@ function guideZombieSpecial(def) {
 
 function guideWeaponSpecial(def) {
   const bits = [];
+  if (def.chainsaw) bits.push('Rapid damage ticks while revved; the heat meter overheats and forces a short cooldown instead of using ammo');
   if (def.flame) bits.push('Short-range cone of flame that sets zombies burning and leaves small fire patches');
   if (def.explosive) bits.push(`Explosive impact (${def.explosive.radius} radius, ${def.explosive.dmg} damage)`);
   if (def.ricochet) bits.push('Rounds ricochet once off walls');
@@ -423,6 +426,7 @@ function guideWeaponSpecial(def) {
 
 function guideWeaponTip(def) {
   if (def.isVariant) return 'Craft it at the Workbench to keep the base weapon rhythm with upgraded stats; check ammo before a wave.';
+  if (def.chainsaw) return 'Hold the trigger to saw through a target in fast ticks, then ease off before the heat meter fills — overheating locks the saw for a few seconds.';
   if (def.flame) return 'Get close and sweep the cone across packs — burning and fire patches add up, but the fuel drains fast, so reload before the horde closes in.';
   if (def.explosive) return 'Fire into packed groups and away from your own feet — the blast hurts survivors too.';
   if (def.pierce > 0) return 'Line up a corridor of zombies before firing so one bolt skewers the whole column.';
@@ -484,6 +488,8 @@ function codexIconSvg(category, id, def = null) {
         return base + '<path d="M12 3l4 6H8zM11 9v11M5 15l7-4 7 4M4 14l8 4 8-4"/></svg>';
       case 'flamethrower':
         return base + '<path d="M3 9h6v6H3zM4.5 6h3v3h-3zM9 11h5l2-2v6l-2-2H9z"/><path d="M19 10c1.4 1.2 2 2.2 2 3.2a2 2 0 0 1-4 0c0-1 .6-2 2-3.2z"/></svg>';
+      case 'chainsaw':
+        return base + '<path d="M3 8h5v8H3zM8 10h13v4H8zM9 7.5l2 1.5M12 7.5l2 1.5M15 7.5l2 1.5M18 7.5l2 1.5M9 16.5l2-1.5M12 16.5l2-1.5M15 16.5l2-1.5M18 16.5l2-1.5"/><path d="M4.5 5.5h2v2.5h-2z"/></svg>';
       default:
         return base + '<path d="M19 4l1.5 1.5-9 9-2-2 9-9zM11 13l-3 3M5 19l4-4M4 20l2-2"/></svg>';
     }
@@ -561,6 +567,9 @@ function itemUnlock(id) {
 
 function weaponStatsLine(w) {
   if (w.class === 'melee') {
+    if (w.chainsaw) {
+      return `DMG ${w.dmg}/tick · RANGE ${w.range} · HEAT ${w.heatMax}`;
+    }
     return `DMG ${w.dmg} · RANGE ${w.range} · SWING ${w.delay}s`;
   }
   if (w.flame) {
@@ -2547,7 +2556,18 @@ export class UI {
       wName = p.melee?.name || 'Bare Fists';
       ammoBig = '—';
       ammoReserve = '';
-      if (p.weapons.gun && p.gun) ammoReserve = `gun: ${p.gun.clip} / ${p.ammoReserves[p.gun.def.ammo] || 0}`;
+      if (p.melee?.chainsaw) {
+        const heatMax = p.melee.heatMax || 100;
+        if ((p.chainsawCooldown || 0) > 0) {
+          ammoBig = `${Math.ceil(p.chainsawCooldown)}s`;
+          ammoReserve = 'VENTING';
+        } else {
+          ammoBig = `${Math.round(clamp((p.chainsawHeat || 0) / heatMax, 0, 1) * 100)}%`;
+          ammoReserve = 'HEAT';
+        }
+      } else if (p.weapons.gun && p.gun) {
+        ammoReserve = `gun: ${p.gun.clip} / ${p.ammoReserves[p.gun.def.ammo] || 0}`;
+      }
     }
     if (slotLabel !== this._slotLabel) {
       this._slotLabel = slotLabel;
@@ -2566,9 +2586,15 @@ export class UI {
       $id('ammo-reserve').textContent = ammoReserve;
     }
     const reloadTrack = $id('reload-track');
+    reloadTrack.classList.remove('heat', 'overheat');
     if (p.reloading && p.gun) {
       reloadTrack.classList.remove('hidden');
       $id('reload-fill').style.width = `${clamp(1 - p.reloadTimer / p.reloadTotal, 0, 1) * 100}%`;
+    } else if (p.alive && p.activeSlot === 'melee' && p.melee?.chainsaw) {
+      reloadTrack.classList.remove('hidden');
+      const heatRatio = clamp((p.chainsawHeat || 0) / (p.melee.heatMax || 100), 0, 1);
+      $id('reload-fill').style.width = `${Math.round(heatRatio * 100)}%`;
+      reloadTrack.classList.add((p.chainsawCooldown || 0) > 0 ? 'overheat' : 'heat');
     } else {
       reloadTrack.classList.add('hidden');
     }
@@ -3245,6 +3271,10 @@ export class UI {
     } else if (p.activeSlot === 'gun' && p.gun) {
       wName = p.gun.def.name;
       ammo = `${p.gun.clip} / ${p.ammoReserves[p.gun.def.ammo] || 0}`;
+    } else if (p.activeSlot === 'melee' && p.melee?.chainsaw) {
+      wName = p.melee.name;
+      const heatPct = Math.round(clamp((p.chainsawHeat || 0) / (p.melee.heatMax || 100), 0, 1) * 100);
+      ammo = (p.chainsawCooldown || 0) > 0 ? `VENT ${p.chainsawCooldown.toFixed(1)}s` : `HEAT ${heatPct}%`;
     } else if (p.gun) {
       ammo = `gun: ${p.gun.clip}`;
     }
@@ -3384,6 +3414,7 @@ export class UI {
       $id('ammo-reserve').textContent = ammoReserve;
     }
     $id('reload-track').classList.add('hidden');
+    $id('reload-track').classList.remove('heat', 'overheat');
     const pts = game.points;
     if (pts !== this._pts) {
       this._pts = pts;
@@ -5697,7 +5728,16 @@ export class UI {
       const isMelee = def.class === 'melee';
       const baseDef = def.isVariant ? WEAPONS[def.variantOf] : null;
       const comp = def.component ? COMPONENTS[def.component] : null;
-      const stats = isMelee
+      const stats = def.chainsaw
+        ? [
+            ['Damage per tick', fmtNum(def.dmg)],
+            ['Tick delay', `${def.delay}s`],
+            ['Range', fmtNum(def.range)],
+            ['Heat capacity', fmtNum(def.heatMax)],
+            ['Overheat cooldown', `${def.chainsawCooldown}s`],
+            ['Knockback', fmtNum(def.knock || 0)],
+          ]
+        : isMelee
         ? [
             ['Damage', fmtNum(def.dmg)],
             ['Swing', `${def.delay}s`],
@@ -8075,7 +8115,9 @@ export class UI {
         if (!w) return '';
         const meta =
           w.class === 'melee'
-            ? `Melee · DMG ${w.dmg} · Range ${w.range}`
+            ? w.chainsaw
+              ? `Melee · DMG ${w.dmg}/tick · Heat ${w.heatMax} · Range ${w.range}`
+              : `Melee · DMG ${w.dmg} · Range ${w.range}`
             : w.flame
               ? `Flame · DMG ${w.dmg}/tick · Cone ${w.range} · Clip ${w.clip}`
               : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;
@@ -8125,7 +8167,9 @@ export class UI {
     const weatherDef = WEATHERS[state.weatherId] || WEATHERS.clear;
     const weaponMeta =
       w.class === 'melee'
-        ? `Melee · DMG ${w.dmg} · Range ${w.range}`
+        ? w.chainsaw
+          ? `Melee · DMG ${w.dmg}/tick · Heat ${w.heatMax} · Cooldown ${w.chainsawCooldown}s`
+          : `Melee · DMG ${w.dmg} · Range ${w.range}`
         : w.flame
           ? `Flame · DMG ${w.dmg}/tick · Cone ${w.range} · Clip ${w.clip} · Burn ${w.flameBurnTime}s`
           : `Firearm · DMG ${w.dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} · Clip ${w.clip}`;

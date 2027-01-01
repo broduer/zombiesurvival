@@ -241,6 +241,10 @@ export class TrainingRange {
     this.reloadTotal = 0;
     this.clip = 0;
     this.attackCd = 0;
+    this.chainsawHeat = 0;
+    this.chainsawCooldown = 0;
+    this.chainsawCooldownMax = 0;
+    this.chainsawCoolTimer = 0;
     this._lastStatsEmit = 0;
 
     this.drill = null;
@@ -273,6 +277,7 @@ export class TrainingRange {
       gun: null,
       melee: WEAPONS.crowbar,
       weapons: { melee: 'crowbar', gun: null },
+      chainsawRev: 0,
     };
   }
 
@@ -780,6 +785,11 @@ export class TrainingRange {
     this.reloadTotal = 0;
     this.attackCd = 0;
     this.flamePatchCd = 0;
+    this.chainsawHeat = 0;
+    this.chainsawCooldown = 0;
+    this.chainsawCooldownMax = 0;
+    this.chainsawCoolTimer = 0;
+    h.chainsawRev = 0;
   }
 
   clearPracticeTracking() {
@@ -870,10 +880,14 @@ export class TrainingRange {
     h.moving = false;
     h.walkPhase = 0;
     h.swingAnim = 0;
+    h.chainsawRev = 0;
     h.reloading = false;
     this.reloading = false;
     this.reloadTimer = 0;
     this.attackCd = 0;
+    this.chainsawHeat = 0;
+    this.chainsawCooldown = 0;
+    this.chainsawCoolTimer = 0;
     this.clip = this.weapon.class === 'gun' ? this.weapon.clip || 1 : 0;
     if (h.gun) h.gun.clip = this.clip;
     const aimX = this.target ? this.target.x : TARGET_START.x;
@@ -1191,6 +1205,10 @@ export class TrainingRange {
     this.slashes.length = 0;
     this.flameCones.length = 0;
     this.firePatches.length = 0;
+    this.chainsawHeat = 0;
+    this.chainsawCooldown = 0;
+    this.chainsawCoolTimer = 0;
+    this.human.chainsawRev = 0;
     this.muzzle = null;
     this.shake = 0;
     this.recoil = 0;
@@ -1344,6 +1362,26 @@ export class TrainingRange {
     this._updateWeatherFx(dt);
     this.attackCd = Math.max(0, this.attackCd - dt);
     this.flamePatchCd = Math.max(0, (this.flamePatchCd || 0) - dt);
+    if (this.weapon?.chainsaw) {
+      if ((this.chainsawCooldown || 0) > 0) {
+        this.chainsawCooldown = Math.max(0, this.chainsawCooldown - dt);
+        const cdMax = this.chainsawCooldownMax || this.weapon.chainsawCooldown || 2.2;
+        this.chainsawHeat = Math.max(0, Math.min(1, this.chainsawCooldown / cdMax) * (this.weapon.heatMax || 100));
+        if (this.chainsawCooldown <= 0) this.chainsawHeat = 0;
+      } else if ((this.chainsawHeat || 0) > 0) {
+        this.chainsawCoolTimer = (this.chainsawCoolTimer || 0) + dt;
+        if (this.chainsawCoolTimer >= (this.weapon.heatCoolDelay ?? 0.5)) {
+          this.chainsawHeat = Math.max(0, this.chainsawHeat - (this.weapon.heatCoolPerSec ?? 40) * dt);
+        }
+      } else {
+        this.chainsawCoolTimer = 0;
+      }
+    } else if (this.chainsawHeat || this.chainsawCooldown) {
+      this.chainsawHeat = 0;
+      this.chainsawCooldown = 0;
+      this.chainsawCoolTimer = 0;
+    }
+    h.chainsawRev = Math.max(0, (h.chainsawRev || 0) - dt);
     h.swingAnim = Math.max(0, h.swingAnim - dt);
     if (this.target) this.target.hitFlash = Math.max(0, this.target.hitFlash - dt);
     if (this.target && !this.target.dead && (this.target.burnTimer || 0) > 0) {
@@ -1540,52 +1578,78 @@ export class TrainingRange {
   _doMeleeAttack() {
     const h = this.human;
     const def = this.weapon;
+    const isChainsaw = !!def.chainsaw;
+    if (isChainsaw && (this.chainsawCooldown || 0) > 0) {
+      this.attackCd = 0.05;
+      return;
+    }
     const speedMul = this.mult.attackSpeedMul || 1;
     this.attackCd = Math.max(0.05, (def.delay || 0.5) / speedMul);
-    h.swingDur = 0.2;
-    h.swingAnim = 0.2;
+    if (isChainsaw) {
+      h.swingDur = 0.08;
+      h.swingAnim = 0.08;
+      h.chainsawRev = 0.16;
+      this.chainsawCoolTimer = 0;
+      if (!this._lastChainsawSound || this.time - this._lastChainsawSound > 0.16) {
+        this._lastChainsawSound = this.time;
+        this.audio?.chainsaw?.();
+      }
+    } else {
+      h.swingDur = 0.2;
+      h.swingAnim = 0.2;
+      this.audio?.melee?.(def.sfx === 'heavy' ? 'heavy' : 'light');
+    }
     this.stats.shotsFired += 1;
     const shot = this._recordShotStart();
     const swingRange = def.range || 46;
     const missX = clamp(h.x + Math.cos(h.aimAngle) * swingRange, 8, ARENA_W - 8);
     const missY = clamp(h.y + Math.sin(h.aimAngle) * swingRange, 8, ARENA_H - 8);
-    this.audio?.melee?.(def.sfx === 'heavy' ? 'heavy' : 'light');
-    this.slashes.push({
-      x: h.x,
-      y: h.y,
-      angle: h.aimAngle,
-      range: swingRange,
-      arc: def.arc || 1.5,
-      life: 0.16,
-      maxLife: 0.16,
-      heavy: def.sfx === 'heavy',
-    });
-    if (!this.target || this.target.dead) {
-      this._recordHeatmap(missX, missY, false);
-      return;
+    if (!isChainsaw) {
+      this.slashes.push({
+        x: h.x,
+        y: h.y,
+        angle: h.aimAngle,
+        range: swingRange,
+        arc: def.arc || 1.5,
+        life: 0.16,
+        maxLife: 0.16,
+        heavy: def.sfx === 'heavy',
+      });
     }
-    const dx = this.target.x - h.x;
-    const dy = this.target.y - h.y;
-    const d = Math.hypot(dx, dy);
-    const ang = Math.atan2(dy, dx);
-    if (d > swingRange + this.target.radius) {
+    if (this.target && !this.target.dead) {
+      const dx = this.target.x - h.x;
+      const dy = this.target.y - h.y;
+      const d = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      if (d <= swingRange + this.target.radius && Math.abs(angleDiff(ang, h.aimAngle)) <= (def.arc || 1.5) / 2 + 0.12) {
+        let dmg = (def.dmg || 10) * this.mult.dmgMul;
+        if (def.headcrabMul && this.state.targetId === 'headcrab') dmg *= def.headcrabMul;
+        if (def.executeBonus && this.target.hp / this.target.hpMax < 0.35) dmg *= def.executeBonus;
+        this.stats.hits += 1;
+        const applied = this._applyDamage(dmg, { vx: dx, vy: dy, melee: true });
+        const killed = !!this.target?.dead;
+        this._recordShotHit(shot?.id, applied, killed);
+        this._recordHeatmap(this.target.x, this.target.y, true);
+        this._spawnHitParticles(this.target.x - Math.cos(ang) * 6, this.target.y - Math.sin(ang) * 6, ang, '#ffbfa0');
+        this.audio?.meleeHit?.();
+        this.shake = Math.min(10, this.shake + (isChainsaw ? 0.5 : def.sfx === 'heavy' ? 3 : 1.2));
+      } else {
+        this._recordHeatmap(missX, missY, false);
+      }
+    } else {
       this._recordHeatmap(missX, missY, false);
-      return;
     }
-    if (Math.abs(angleDiff(ang, h.aimAngle)) > (def.arc || 1.5) / 2 + 0.12) {
-      this._recordHeatmap(missX, missY, false);
-      return;
+    if (isChainsaw) {
+      const heatMax = def.heatMax || 100;
+      this.chainsawHeat = Math.min(heatMax, (this.chainsawHeat || 0) + (def.heatPerTick || 5));
+      if (this.chainsawHeat >= heatMax) {
+        this.chainsawCooldownMax = def.chainsawCooldown || 2.2;
+        this.chainsawCooldown = this.chainsawCooldownMax;
+        this.chainsawHeat = heatMax;
+        h.chainsawRev = 0;
+        this.audio?.chainsawStall?.();
+      }
     }
-    let dmg = (def.dmg || 10) * this.mult.dmgMul;
-    if (def.headcrabMul && this.state.targetId === 'headcrab') dmg *= def.headcrabMul;
-    if (def.executeBonus && this.target.hp / this.target.hpMax < 0.35) dmg *= def.executeBonus;
-    this.stats.hits += 1;
-    const applied = this._applyDamage(dmg, { vx: dx, vy: dy, melee: true });
-    this._recordShotHit(shot?.id, applied, this.target?.dead);
-    this._recordHeatmap(this.target.x, this.target.y, true);
-    this._spawnHitParticles(this.target.x - Math.cos(ang) * 6, this.target.y - Math.sin(ang) * 6, ang, '#ffbfa0');
-    this.audio?.meleeHit?.();
-    this.shake = Math.min(10, this.shake + (def.sfx === 'heavy' ? 3 : 1.2));
   }
 
   _applyTargetBurn(def) {
@@ -2733,6 +2797,29 @@ export class TrainingRange {
       ctx.fill();
       ctx.fillStyle = this.reloading ? '#7fe3f5' : '#ffd678';
       ctx.fillText(ammoText, bx, by);
+      ctx.restore();
+    } else if (this.weapon.class === 'melee' && this.weapon.chainsaw) {
+      ctx.save();
+      const heatMax = this.weapon.heatMax || 100;
+      const cooling = (this.chainsawCooldown || 0) > 0;
+      const ratio = clamp((this.chainsawHeat || 0) / heatMax, 0, 1);
+      const label = cooling ? `VENTING ${this.chainsawCooldown.toFixed(1)}s` : `HEAT ${Math.round(ratio * 100)}%`;
+      const bx = this.offsetX + 16;
+      const by = this.offsetY + ARENA_H * this.scale - 14;
+      ctx.fillStyle = 'rgba(7, 8, 11, 0.7)';
+      tools.roundRect(ctx, bx - 7, by - 26, 128, 31, 4);
+      ctx.fill();
+      ctx.font = '700 10px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = cooling ? '#ff6a55' : '#ffd678';
+      ctx.fillText(label, bx, by - 12);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      tools.roundRect(ctx, bx, by - 8, 112, 4, 2);
+      ctx.fill();
+      ctx.fillStyle = cooling ? '#e24343' : ratio > 0.75 ? '#ff8a45' : '#f0b541';
+      tools.roundRect(ctx, bx, by - 8, Math.max(2, 112 * ratio), 4, 2);
+      ctx.fill();
       ctx.restore();
     }
   }

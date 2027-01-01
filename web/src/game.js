@@ -658,6 +658,11 @@ export class Game {
       mouseWorld: { x: 0, y: 0 },
       grenadeCd: 0,
       flamePatchCd: 0,
+      chainsawHeat: 0,
+      chainsawCooldown: 0,
+      chainsawCooldownMax: 0,
+      chainsawCoolTimer: 0,
+      chainsawRev: 0,
       repairTickAccum: 0,
     };
   }
@@ -3582,6 +3587,27 @@ export class Game {
     p.slowTimer = Math.max(0, p.slowTimer - dt);
     p.hurtTimer += dt;
     if (p.swingAnim > 0) p.swingAnim = Math.max(0, p.swingAnim - dt);
+    if (p.melee?.chainsaw) {
+      if ((p.chainsawCooldown || 0) > 0) {
+        p.chainsawCooldown = Math.max(0, p.chainsawCooldown - dt);
+        const cdMax = p.chainsawCooldownMax || p.melee.chainsawCooldown || 2.2;
+        p.chainsawHeat = Math.max(0, Math.min(1, p.chainsawCooldown / cdMax) * (p.melee.heatMax || 100));
+        if (p.chainsawCooldown <= 0) p.chainsawHeat = 0;
+      } else if ((p.chainsawHeat || 0) > 0) {
+        p.chainsawCoolTimer = (p.chainsawCoolTimer || 0) + dt;
+        if (p.chainsawCoolTimer >= (p.melee.heatCoolDelay ?? 0.5)) {
+          p.chainsawHeat = Math.max(0, p.chainsawHeat - (p.melee.heatCoolPerSec ?? 40) * dt);
+        }
+      } else {
+        p.chainsawCoolTimer = 0;
+      }
+      p.chainsawRev = Math.max(0, (p.chainsawRev || 0) - dt);
+    } else if (p.chainsawHeat || p.chainsawCooldown || p.chainsawRev) {
+      p.chainsawHeat = 0;
+      p.chainsawCooldown = 0;
+      p.chainsawCoolTimer = 0;
+      p.chainsawRev = 0;
+    }
 
     // Regeneration trinket
     if (p.mult.regen > 0 && p.hurtTimer > 4 && p.hp < p.hpMax) {
@@ -4039,11 +4065,27 @@ export class Game {
     const p = this.players[i] || this.player;
     if (!p) return;
     const def = this.getActiveMeleeDef(p) || WEAPONS.fists;
+    if (def.chainsaw && (p.chainsawCooldown || 0) > 0) {
+      p.attackCd = 0.05;
+      return;
+    }
+    const isChainsaw = !!def.chainsaw;
     if (def.id) unlockFieldGuide(this.profile, 'weapons', def.id);
     p.attackCd = def.delay / p.mult.attackSpeedMul;
-    p.swingAnim = 0.2;
-    p.swingDur = 0.2;
-    this.audio.melee(def.sfx === 'heavy' ? 'heavy' : 'light');
+    if (isChainsaw) {
+      p.swingAnim = 0.08;
+      p.swingDur = 0.08;
+      p.chainsawRev = 0.16;
+      p.chainsawCoolTimer = 0;
+      if (this.time - (this._lastChainsawSound || 0) > 0.16) {
+        this._lastChainsawSound = this.time;
+        this.audio.chainsaw?.();
+      }
+    } else {
+      p.swingAnim = 0.2;
+      p.swingDur = 0.2;
+      this.audio.melee(def.sfx === 'heavy' ? 'heavy' : 'light');
+    }
     let hits = 0;
     const hitZombies = [];
     for (const z of this.zombies) {
@@ -4072,11 +4114,27 @@ export class Game {
         showNumber: true,
       });
       hits++;
-      this.spawnBlood(z.x - Math.cos(ang) * 6, z.y - Math.sin(ang) * 6, 7, ang);
+      this.spawnBlood(z.x - Math.cos(ang) * 6, z.y - Math.sin(ang) * 6, isChainsaw ? 4 : 7, ang);
     }
     if (hits > 0) {
-      this.audio.meleeHit();
-      this.shake = Math.min(12, this.shake + (def.sfx === 'heavy' ? 4 : 1.8));
+      if (!isChainsaw || this.time - (this._lastChainsawHitSound || 0) > 0.14) {
+        if (isChainsaw) this._lastChainsawHitSound = this.time;
+        this.audio.meleeHit();
+      }
+      this.shake = Math.min(12, this.shake + (isChainsaw ? 0.6 : def.sfx === 'heavy' ? 4 : 1.8));
+    }
+    if (isChainsaw) {
+      const heatMax = def.heatMax || 100;
+      p.chainsawHeat = Math.min(heatMax, (p.chainsawHeat || 0) + (def.heatPerTick || 5));
+      if (p.chainsawHeat >= heatMax) {
+        p.chainsawCooldownMax = def.chainsawCooldown || 2.2;
+        p.chainsawCooldown = p.chainsawCooldownMax;
+        p.chainsawHeat = heatMax;
+        p.chainsawRev = 0;
+        p.attackCd = Math.max(p.attackCd, 0.05);
+        this.audio.chainsawStall?.();
+        this.hooks.notify?.('Chainsaw overheated — venting heat!', 'red');
+      }
     }
     // chop through loose debris? no
   }

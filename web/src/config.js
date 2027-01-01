@@ -211,6 +211,28 @@ export const WEAPONS = {
     unlock: 7,
     sfx: 'heavy',
   }),
+  chainsaw: melee({
+    id: 'chainsaw',
+    name: 'Chainsaw',
+    icon: 'chainsaw',
+    desc: 'A roaring saw that cuts in rapid ticks while the trigger is held. The heat meter forces a short venting cooldown — no ammo needed.',
+    dmg: 12,
+    range: 50,
+    arc: 1.1,
+    delay: 0.1,
+    knock: 18,
+    cleave: 1,
+    chainsaw: true,
+    heatMax: 100,
+    heatPerTick: 5,
+    heatCoolDelay: 0.5,
+    heatCoolPerSec: 40,
+    chainsawCooldown: 2.2,
+    worth: 70,
+    price: 85,
+    unlock: 6,
+    sfx: 'chainsaw',
+  }),
 
   // --- Firearms ---
   peashooter: gun({
